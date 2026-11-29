@@ -334,6 +334,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
         <div className="text-[clamp(1.15rem,2vw,1.7rem)] leading-none font-bold text-[#39ff14]">
           <Digits value={total == null ? "—" : formatUsd(total)} />
         </div>
+        {!paperOn && view?.account.message ? <p className="mt-1 break-words text-[11px] leading-tight text-[#ffcc00]">{view.account.message}</p> : null}
         <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-[12px] uppercase">
           <Fact label="Portfolio" value={view?.account.connected ? formatUsd(view.account.portfolioValue) : "—"} />
           <Fact label="Unrealized" value={view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"} tone={toneOf(view?.account.unrealizedPnl)} />

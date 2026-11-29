@@ -70,10 +70,33 @@ async function krakenGet(path: string) {
   } catch {
     json = null;
   }
-  if (!response.ok) {
-    throw new Error(`Kraken Futures returned ${response.status}`);
-  }
+  const failed = !response.ok || rootError(json);
+  if (failed) throw new Error(futuresErrorText(response.status, json));
   return json;
+}
+
+function rootError(json: unknown) {
+  const root = asRecord(json);
+  if (!root) return false;
+  if (root.result === "error") return true;
+  if (typeof root.error === "string" && root.error.trim()) return true;
+  return Array.isArray(root.errors) && root.errors.length > 0;
+}
+
+function futuresErrorText(status: number, json: unknown) {
+  const root = asRecord(json);
+  const bits: string[] = [];
+  if (typeof root?.error === "string" && root.error.trim()) bits.push(root.error.trim());
+  if (Array.isArray(root?.errors)) {
+    for (const item of root.errors) {
+      if (typeof item === "string" && item.trim()) bits.push(item.trim());
+      const record = asRecord(item);
+      const text = typeof record?.message === "string" ? record.message : typeof record?.code === "string" ? record.code : "";
+      if (text.trim()) bits.push(text.trim());
+    }
+  }
+  const detail = bits.join("; ").replace(/[A-Za-z0-9+/=]{24,}/g, "").replace(/APIKey|Authent|Nonce|secret/gi, "credentials").replace(/\s+/g, " ").trim().slice(0, 160);
+  return detail ? `Kraken Futures ${detail} (HTTP ${status})` : `Kraken Futures returned ${status}`;
 }
 
 function readPosition(position: Record<string, unknown>): AccountPosition {
@@ -143,8 +166,10 @@ export function parseKrakenAccount(accountsJson: unknown, positionsJson: unknown
   for (const [name, value] of Object.entries(accounts)) {
     const account = asRecord(value);
     if (!account) continue;
-    const portfolio = finite(account.portfolioValue);
-    if (portfolio != null) portfolioValue = portfolio;
+    const direct = finite(account.portfolioValue);
+    const fallback = finite(account.marginEquity) ?? finite(account.balanceValue);
+    if (direct != null) portfolioValue = direct;
+    else if (fallback != null && (portfolioValue == null || name.toLowerCase() === "flex")) portfolioValue = fallback;
     const margin = finite(account.availableMargin);
     if (margin != null) availableMargin = margin;
     const reserved = readInitialMargin(account);
@@ -210,6 +235,20 @@ export function parseKrakenAccount(accountsJson: unknown, positionsJson: unknown
   }
 
   const usdcSource = cashUsdc != null ? "cash" : flexUsdc != null ? "flex" : null;
+  if (portfolioValue == null) {
+    return emptyAccount({
+      reason: "error",
+      message: "Kraken Futures returned no portfolio value.",
+      usdcWallet: cashUsdc ?? flexUsdc,
+      usdcSource,
+      availableMargin,
+      initialMargin,
+      unrealizedPnl,
+      positions,
+      orders,
+      updatedAt: now,
+    });
+  }
   return {
     connected: true,
     portfolioValue,
@@ -232,14 +271,25 @@ export async function fetchKrakenAccount(): Promise<AccountPayload> {
       krakenGet("/api/v3/openpositions"),
       krakenGet("/api/v3/openorders").catch(() => null),
     ]);
-    return parseKrakenAccount(accounts, positions, Date.now(), orders);
+    const parsed = parseKrakenAccount(accounts, positions, Date.now(), orders);
+    if (!parsed.connected && parsed.reason !== "not_configured") logAccountFailure(parsed.reason ?? "error", parsed.message);
+    return parsed;
   } catch (error) {
     const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
-    const message = timedOut ? "Kraken Futures did not answer in time." : error instanceof Error ? error.message : "Kraken Futures request failed";
+    const message = publicFuturesMessage(timedOut ? "Kraken Futures did not answer in time." : error instanceof Error ? error.message : "Kraken Futures request failed");
+    logAccountFailure("error", message);
     return emptyAccount({
       reason: "error",
-      message: message.replace(/APIKey|Authent|secret/gi, "credentials"),
+      message,
       updatedAt: Date.now(),
     });
   }
+}
+
+function publicFuturesMessage(message: string) {
+  return message.replace(/[A-Za-z0-9+/=]{24,}/g, "").replace(/APIKey|Authent|Nonce|secret/gi, "credentials").replace(/\s+/g, " ").trim().slice(0, 200);
+}
+
+function logAccountFailure(reason: string, message: string | undefined) {
+  console.error(`[kraken-account] ${reason}: ${publicFuturesMessage(message || "Kraken Futures account read failed.")}`);
 }
