@@ -20,7 +20,7 @@ import type { ActivityItem } from "../lib/types.ts";
 import { SESSION_COOKIE, checkPassword, readSessionToken, signSession } from "../lib/auth.ts";
 import { resetChatGateForTests } from "../lib/chat.ts";
 import { activityMatches, waitingForReply } from "../lib/feed.ts";
-import { parseKrakenAccount, signKrakenRequest } from "../lib/kraken.ts";
+import { fetchKrakenAccount, parseKrakenAccount, signKrakenRequest } from "../lib/kraken.ts";
 import { marginBreakdown, positionInitialMargin } from "../lib/margin.ts";
 import { realizedSeries } from "../lib/pnl.ts";
 import { ACCOUNT_POLL_MS, CLIENT_POLL_MS, LIQUIDATION_POLL_MS } from "../lib/poll.ts";
@@ -93,6 +93,60 @@ test("Kraken account parser reads flex value, cash USDC, and positions", () => {
   assert.equal(parsed.usdcSource, "cash");
   assert.equal(parsed.positions[0].symbol, "PF_XBTUSD");
   assert.equal(parsed.updatedAt, 10);
+
+  const marginEquity = parseKrakenAccount({ accounts: { flex: { marginEquity: 3325.5, totalUnrealized: 12 } } }, { openPositions: [] }, 3);
+  assert.equal(marginEquity.connected, true);
+  assert.equal(marginEquity.portfolioValue, 3325.5);
+  assert.equal(marginEquity.unrealizedPnl, 12);
+  const balanceValue = parseKrakenAccount({ accounts: { cash: { balanceValue: 50 }, flex: { balanceValue: 3100 } } }, { openPositions: [] }, 4);
+  assert.equal(balanceValue.portfolioValue, 3100);
+  const directWins = parseKrakenAccount({ accounts: { flex: { portfolioValue: 4000, marginEquity: 1, balanceValue: 2 } } }, { openPositions: [] }, 5);
+  assert.equal(directWins.portfolioValue, 4000);
+  const marginBeforeBalance = parseKrakenAccount({ accounts: { flex: { marginEquity: 20, balanceValue: 3 } } }, { openPositions: [] }, 6);
+  assert.equal(marginBeforeBalance.portfolioValue, 20);
+  const missing = parseKrakenAccount({ accounts: { flex: { availableMargin: 10 } } }, { openPositions: [] }, 7);
+  assert.equal(missing.connected, false);
+  assert.equal(missing.reason, "error");
+  assert.equal(missing.portfolioValue, null);
+  assert.match(missing.message ?? "", /no portfolio value/);
+});
+
+test("a failed Kraken account read logs the public error and not the key", async () => {
+  const previous = {
+    key: process.env.KRAKEN_FUTURES_API_KEY,
+    secret: process.env.KRAKEN_FUTURES_API_SECRET,
+  };
+  const originalFetch = globalThis.fetch;
+  const originalError = console.error;
+  const lines: string[] = [];
+  process.env.KRAKEN_FUTURES_API_KEY = "futures-read-key";
+  process.env.KRAKEN_FUTURES_API_SECRET = Buffer.from("futures-account-secret").toString("base64");
+  console.error = (...args: unknown[]) => {
+    lines.push(args.map(String).join(" "));
+  };
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/api/v3/accounts")) return Response.json({ result: "error", error: "apiLimitExceeded" }, { status: 200 });
+    return Response.json({ openPositions: [], openOrders: [] });
+  };
+  try {
+    const failed = await fetchKrakenAccount();
+    assert.equal(failed.connected, false);
+    assert.equal(failed.reason, "error");
+    assert.match(failed.message ?? "", /apiLimitExceeded/);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /\[kraken-account\] error: Kraken Futures apiLimitExceeded/);
+    assert.equal(lines[0].includes("futures-read-key"), false);
+    assert.equal(lines[0].includes("futures-account-secret"), false);
+    assert.equal(lines[0].toLowerCase().includes("authent"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    console.error = originalError;
+    if (previous.key == null) delete process.env.KRAKEN_FUTURES_API_KEY;
+    else process.env.KRAKEN_FUTURES_API_KEY = previous.key;
+    if (previous.secret == null) delete process.env.KRAKEN_FUTURES_API_SECRET;
+    else process.env.KRAKEN_FUTURES_API_SECRET = previous.secret;
+  }
 });
 
 test("an empty flex book uses initial margin, not the collateral haircut", () => {

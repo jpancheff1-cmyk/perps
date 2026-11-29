@@ -5,7 +5,6 @@ import { nextKrakenNonce, signKrakenRequest } from "./kraken";
 
 /** 2026-11-28 00:00 Europe/Sofia. Override with PROFIT_SINCE (ISO time or unix ms). */
 export const PROFIT_SINCE_MS = Date.parse("2026-11-27T22:00:00.000Z");
-const START_PORTFOLIO_WINDOW_MS = 5 * 60_000;
 
 /** History pool is 100 tokens per 10 minutes. count=1000 costs 3, so the log stays cached. */
 export const PROFIT_LOG_TTL_MS = 10 * 60_000;
@@ -56,16 +55,20 @@ export function profitSince(env = process.env.PROFIT_SINCE): number {
   return Number.isFinite(parsed) ? parsed : PROFIT_SINCE_MS;
 }
 
-/** Last futures portfolio snapshot within 5 minutes of the start, preferring one at or before it. */
+function profitBase(env = process.env.PROFIT_BASE): number | null {
+  if (!env || !env.trim()) return null;
+  const value = Number(env.trim().replace(/[$,]/g, ""));
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/** First futures portfolio snapshot at or after the start. PROFIT_BASE is used only when none exists. */
 export function startingPortfolio(since = profitSince()): number | null {
-  let before: { ts: number; equity: number } | null = null;
-  let after: { ts: number; equity: number } | null = null;
+  let first: { ts: number; equity: number } | null = null;
   for (const point of readEquity()) {
-    if (point.ts <= since && since - point.ts <= START_PORTFOLIO_WINDOW_MS && (!before || point.ts > before.ts)) before = point;
-    if (point.ts >= since && point.ts - since <= START_PORTFOLIO_WINDOW_MS && (!after || point.ts < after.ts)) after = point;
+    if (point.ts < since || !(point.equity > 0)) continue;
+    if (!first || point.ts < first.ts) first = point;
   }
-  const chosen = before ?? after;
-  return chosen && chosen.equity > 0 ? chosen.equity : null;
+  return first ? first.equity : profitBase();
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {

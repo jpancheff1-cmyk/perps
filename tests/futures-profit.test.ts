@@ -148,21 +148,24 @@ test("history account-log signs the query and the /api/history/v3 path", async (
   }
 });
 
-test("the percent uses the futures portfolio snapshot within five minutes of the start", async () => {
+test("the percent uses the first portfolio snapshot after the start, or PROFIT_BASE", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "profit-base-"));
   const previous = {
     dir: process.env.DATA_DIR,
     key: process.env.KRAKEN_FUTURES_API_KEY,
     secret: process.env.KRAKEN_FUTURES_API_SECRET,
+    base: process.env.PROFIT_BASE,
   };
   const originalFetch = globalThis.fetch;
   process.env.DATA_DIR = dir;
   process.env.KRAKEN_FUTURES_API_KEY = "read-key";
   process.env.KRAKEN_FUTURES_API_SECRET = Buffer.from("history-test-secret").toString("base64");
+  delete process.env.PROFIT_BASE;
   resetEquityForTests();
   resetFuturesProfitForTests();
   recordEquity(9000, PROFIT_SINCE_MS - 60 * 60_000);
-  recordEquity(2000, PROFIT_SINCE_MS - 60_000);
+  recordEquity(2000, PROFIT_SINCE_MS + 2 * 60 * 60_000);
+  recordEquity(4000, PROFIT_SINCE_MS + 5 * 60 * 60_000);
   globalThis.fetch = async () => Response.json({
     logs: [{ id: 1, date: "2026-11-28T01:00:00.000Z", info: "futures trade", asset: "usd", fee: "0", realized_pnl: "110" }],
   });
@@ -170,6 +173,16 @@ test("the percent uses the futures portfolio snapshot within five minutes of the
     const profit = await getFuturesProfit(3325, 0, PROFIT_SINCE_MS + 1000);
     assert.equal(profit.profit, 110);
     assert.equal(profit.depositPct, (110 / 2000) * 100);
+    resetEquityForTests();
+    resetFuturesProfitForTests();
+    fs.rmSync(path.join(dir, "equity.json"), { force: true });
+    process.env.PROFIT_BASE = "2,500";
+    const overridden = await getFuturesProfit(3325, 0, PROFIT_SINCE_MS + 1000);
+    assert.equal(overridden.depositPct, (110 / 2500) * 100);
+    recordEquity(1800, PROFIT_SINCE_MS + 60_000);
+    resetFuturesProfitForTests();
+    const snapshotWins = await getFuturesProfit(3325, 0, PROFIT_SINCE_MS + 1000);
+    assert.equal(snapshotWins.depositPct, (110 / 1800) * 100);
   } finally {
     globalThis.fetch = originalFetch;
     resetFuturesProfitForTests();
@@ -181,5 +194,7 @@ test("the percent uses the futures portfolio snapshot within five minutes of the
     else process.env.KRAKEN_FUTURES_API_KEY = previous.key;
     if (previous.secret == null) delete process.env.KRAKEN_FUTURES_API_SECRET;
     else process.env.KRAKEN_FUTURES_API_SECRET = previous.secret;
+    if (previous.base == null) delete process.env.PROFIT_BASE;
+    else process.env.PROFIT_BASE = previous.base;
   }
 });
