@@ -1,7 +1,8 @@
 import fs from "fs";
 import path from "path";
 import { finite } from "./format";
-import type { BotsView, DcaCoinView, DcaView, XStockPosition, XStocksView } from "./types";
+import { DCA_BALANCE, DCA_EMPTY, DCA_NO_EARN, DCA_NO_SPOT, DCA_OFFLINE } from "./dca-copy";
+import type { BotsView, DcaBuyView, DcaCoinView, DcaView, EarnPayload, SpotPayload, XStockPosition, XStocksView } from "./types";
 
 const DCA_COINS = ["ZBCN", "PLUME", "VELO", "PEAQ"];
 const SIGNAL_CAP = 2_000;
@@ -245,6 +246,8 @@ function dcaView(stored: DStore | null, prices: Map<string, number>): DcaView {
       coins: DCA_COINS.map((coin) => ({ coin, qty: null, investedUsd: null, avgCost: null, price: null, valueUsd: null, upnl: null })),
       buys: null,
       lastBuy: null,
+      recent: [],
+      note: null,
     };
   }
   const coins: DcaCoinView[] = coinBook(stored).map((coin) => {
@@ -270,6 +273,7 @@ function dcaView(stored: DStore | null, prices: Map<string, number>): DcaView {
   const totalInvested = stored.totalInvestedUsd ?? (investedKnown.length ? investedKnown.reduce((sum, value) => sum + value, 0) : null);
   const valueUsd = valueKnown.length ? valueKnown.reduce((sum, value) => sum + value, 0) : null;
   const last = stored.buys.reduce((max, buy) => Math.max(max, buy.ts), 0);
+  const recent: DcaBuyView[] = [...stored.buys].sort((a, b) => b.ts - a.ts || a.coin.localeCompare(b.coin)).slice(0, 4);
   return {
     status: stored.status || "not_started",
     nextRun: stored.nextRun,
@@ -279,7 +283,75 @@ function dcaView(stored: DStore | null, prices: Map<string, number>): DcaView {
     coins,
     buys: stored.buys.length,
     lastBuy: last > 0 ? last : null,
+    recent,
+    note: null,
   };
+}
+
+function coinSymbol(asset: string) {
+  const bare = asset.toUpperCase().replace(/\.(F|S|B|M|T)$/, "");
+  if (bare === "XXBT" || bare === "XBT") return "BTC";
+  if (bare === "XETH") return "ETH";
+  return bare;
+}
+
+function blankCoin(coin: string, qty: number | null, valueUsd: number | null): DcaCoinView {
+  return {
+    coin,
+    qty,
+    investedUsd: null,
+    avgCost: null,
+    price: qty != null && qty > 0 && valueUsd != null ? valueUsd / qty : null,
+    valueUsd,
+    upnl: null,
+  };
+}
+
+/** The bot file is the schedule. Spot and Earn fill holdings only when that file has no buys and no size. */
+export function withMarketDca(view: BotsView, spot: SpotPayload, earn: EarnPayload): BotsView {
+  const dca = view.dca;
+  const reported =
+    dca.coins.some((coin) => (coin.qty ?? 0) > 0 || (coin.investedUsd ?? 0) > 0) ||
+    (dca.buys ?? 0) > 0 ||
+    dca.nextRun != null ||
+    dca.lastBuy != null;
+  if (reported) return { ...view, dca: { ...dca, note: null } };
+
+  const wanted = new Set(DCA_COINS);
+  const found: DcaCoinView[] = [];
+  if (spot.connected) {
+    for (const asset of spot.assets) {
+      const coin = coinSymbol(asset.asset);
+      if (!wanted.has(coin) || asset.balance <= 0) continue;
+      if (found.some((item) => item.coin === coin)) continue;
+      found.push(blankCoin(coin, asset.balance, asset.usd));
+    }
+  }
+  if (earn.connected) {
+    for (const holding of earn.holdings ?? []) {
+      const coin = coinSymbol(holding.asset);
+      if (!wanted.has(coin) || found.some((item) => item.coin === coin)) continue;
+      if ((holding.qty ?? 0) <= 0 && (holding.valueUsd ?? 0) <= 0) continue;
+      found.push(blankCoin(coin, holding.qty, holding.valueUsd));
+    }
+  }
+  if (found.length) {
+    const values = found.map((coin) => coin.valueUsd).filter((value): value is number => value != null);
+    return {
+      ...view,
+      dca: {
+        ...dca,
+        coins: found,
+        valueUsd: values.length ? values.reduce((sum, value) => sum + value, 0) : null,
+        note: DCA_BALANCE,
+      },
+    };
+  }
+  let note = DCA_EMPTY;
+  if (!spot.connected && !earn.connected) note = DCA_OFFLINE;
+  else if (spot.connected && !earn.connected) note = DCA_NO_EARN;
+  else if (!spot.connected && earn.connected) note = DCA_NO_SPOT;
+  return { ...view, dca: { ...dca, coins: [], note } };
 }
 
 export function botsView(prices: Map<string, number> = new Map(), now = Date.now()): BotsView {

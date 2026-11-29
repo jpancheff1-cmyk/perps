@@ -1,6 +1,7 @@
-import { formatUsd } from "@/lib/format";
+import { formatQty, formatUsd } from "@/lib/format";
+import { DCA_EMPTY } from "@/lib/dca-copy";
 import { formatSofiaStamp } from "@/lib/time";
-import type { BotsView } from "@/lib/types";
+import type { BotsView, DcaBuyView, DcaCoinView, DcaView } from "@/lib/types";
 
 export function emptyBots(): BotsView {
   return {
@@ -14,8 +15,15 @@ export function emptyBots(): BotsView {
       coins: ["ZBCN", "PLUME", "VELO", "PEAQ"].map((coin) => ({ coin, qty: null, investedUsd: null, avgCost: null, price: null, valueUsd: null, upnl: null })),
       buys: null,
       lastBuy: null,
+      recent: [],
+      note: null,
     },
   };
+}
+
+function quiet(dca: DcaView) {
+  const held = (dca.coins ?? []).some((coin) => (coin.qty ?? 0) > 0 || (coin.valueUsd ?? 0) > 0 || (coin.investedUsd ?? 0) > 0);
+  return !held && (dca.buys ?? 0) === 0 && dca.nextRun == null && dca.lastBuy == null;
 }
 
 export function BotPanels({ bots }: { bots: BotsView }) {
@@ -41,17 +49,25 @@ export function BotPanels({ bots }: { bots: BotsView }) {
       </section>
       <section id="dca" className="g-dca fui-panel flex flex-col gap-0.5 px-2.5 py-1">
         <Head title="DCA spot" tag={status} tone={dca.status === "not_started" ? "yellow" : "green"} />
-        <dl className="grid grid-cols-4 gap-x-2">
-          <Cell label="In" value={money(dca.totalInvestedUsd)} />
-          <Cell label="Value" value={money(dca.valueUsd)} />
-          <Cell label="uPnL" value={money(dca.upnl)} tone={toneOf(dca.upnl)} />
-          <Cell label="Buys" value={count(dca.buys)} />
-        </dl>
-        <div className="grid gap-0.5">
-          <Line label="Status" value={status} />
-          <Line label="Next buy" value={dca.nextRun == null ? "—" : formatSofiaStamp(dca.nextRun)} />
-          <Line label="Last buy" value={dca.lastBuy == null ? "—" : formatSofiaStamp(dca.lastBuy)} />
-        </div>
+        {quiet(dca) ? (
+          <p className="text-[13px] leading-tight text-[#d7eef8]">{dca.note ?? DCA_EMPTY}</p>
+        ) : (
+          <>
+            {dca.note && <p className="text-[12px] leading-tight text-[#d7eef8]">{dca.note}</p>}
+            <dl className="grid grid-cols-4 gap-x-2">
+              <Cell label="In" value={money(dca.totalInvestedUsd)} />
+              <Cell label="Value" value={money(dca.valueUsd)} />
+              <Cell label="uPnL" value={money(dca.upnl)} tone={toneOf(dca.upnl)} />
+              <Cell label="Buys" value={count(dca.buys)} />
+            </dl>
+            <div className="grid gap-0.5">
+              <Line label="Holdings" value={holdingsLine(dca.coins ?? [])} />
+              <Line label="Recent" value={recentLine(dca.recent ?? [])} />
+              <Line label="Next buy" value={dca.nextRun == null ? "—" : formatSofiaStamp(dca.nextRun)} />
+              <Line label="Last buy" value={dca.lastBuy == null ? "—" : formatSofiaStamp(dca.lastBuy)} />
+            </div>
+          </>
+        )}
       </section>
     </>
   );
@@ -84,6 +100,17 @@ function Line({ label, value }: { label: string; value: string }) {
       <span className="truncate text-[#e7f6ff]">{value}</span>
     </p>
   );
+}
+
+function holdingsLine(coins: DcaCoinView[]) {
+  const held = coins.filter((coin) => (coin.qty ?? 0) > 0 || (coin.valueUsd ?? 0) > 0 || (coin.investedUsd ?? 0) > 0);
+  if (!held.length) return "—";
+  return held.map((coin) => `${coin.coin} ${formatQty(coin.qty)}`).join(" · ");
+}
+
+function recentLine(buys: DcaBuyView[]) {
+  if (!buys.length) return "—";
+  return buys.slice(0, 3).map((buy) => `${formatSofiaStamp(buy.ts)} ${buy.coin} ${money(buy.usdSpent)}`).join(" · ");
 }
 
 function money(value: number | null) {
