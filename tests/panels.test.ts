@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
+import { fetchKrakenHistory } from "../lib/kraken-history.ts";
 import { lastPaperboyScan } from "../lib/pipeline.ts";
 import type { FillInput } from "../lib/performance.ts";
-import { latestFillAt, recentCloses } from "../lib/recent-closes.ts";
+import { CLOSES_SINCE_MS, latestFillAt, recentCloses } from "../lib/recent-closes.ts";
 import type { ActivityItem } from "../lib/types.ts";
 
 function fill(id: string, symbol: string, side: "buy" | "sell", size: number, price: number, time: number): FillInput {
@@ -14,27 +15,92 @@ function item(id: string, source: ActivityItem["source"], type: ActivityItem["ty
   return { id, source, type, title, body: null, tradeId: null, trade: null, ts };
 }
 
-test("recent closes are the last ten Kraken round trips with entry, exit, and net pnl", () => {
+test("closed trades are every round trip since 1 Nov 2026 Sofia, newest first", () => {
+  assert.equal(new Date(CLOSES_SINCE_MS).toISOString(), "2026-10-31T22:00:00.000Z");
   const fills: FillInput[] = [];
   for (let index = 0; index < 12; index += 1) {
-    const open = 10_000 + index * 1_000;
+    const open = CLOSES_SINCE_MS + (index + 1) * 3_600_000;
     fills.push(fill(`o${index}`, "PF_ETHUSD", "buy", 1, 100 + index, open));
-    fills.push(fill(`c${index}`, "PF_ETHUSD", "sell", 1, 110 + index, open + 100));
+    fills.push(fill(`c${index}`, "PF_ETHUSD", "sell", 1, 110 + index, open + 60_000));
   }
-  fills.push(fill("so", "PF_XBTUSD", "sell", 2, 50, 30_000));
-  fills.push(fill("sc", "PF_XBTUSD", "buy", 2, 40, 31_000));
+  const newest = CLOSES_SINCE_MS + 20 * 3_600_000;
+  fills.push(fill("so", "PF_XBTUSD", "sell", 2, 50, newest));
+  fills.push(fill("sc", "PF_XBTUSD", "buy", 2, 40, newest + 60_000));
+  fills.push(fill("early-o", "PF_SOLUSD", "buy", 1, 10, CLOSES_SINCE_MS - 2 * 86_400_000));
+  fills.push(fill("early-c", "PF_SOLUSD", "sell", 1, 12, CLOSES_SINCE_MS - 86_400_000));
   const rows = recentCloses(fills, []);
-  assert.equal(rows.length, 10);
+  assert.equal(rows.length, 13);
+  assert.equal(rows.some((row) => row.coin === "SOL"), false);
   assert.equal(rows[0].coin, "BTC");
   assert.equal(rows[0].side, "short");
   assert.equal(rows[0].entry, 50);
   assert.equal(rows[0].exit, 40);
   assert.equal(rows[0].pnlUsd, 20);
-  assert.equal(rows[0].closedAt, 31_000);
+  assert.equal(rows[0].closedAt, newest + 60_000);
   assert.equal(rows[1].coin, "ETH");
   assert.equal(rows[1].entry, 111);
   assert.equal(rows[1].exit, 121);
   assert.equal(recentCloses([], []).length, 0);
+  const panel = fs.readFileSync(new URL("../components/desk-panels.tsx", import.meta.url), "utf8");
+  assert.match(panel, /overflow-y-auto/);
+  assert.match(panel, /Coin · side · entry → exit/);
+  assert.match(panel, /max-h-\[160px\]/);
+});
+
+test("closed-trade history pages until the fills cross 1 Nov and then stops", async () => {
+  const previous = { key: process.env.KRAKEN_FUTURES_API_KEY, secret: process.env.KRAKEN_FUTURES_API_SECRET };
+  const originalFetch = globalThis.fetch;
+  process.env.KRAKEN_FUTURES_API_KEY = "read-key";
+  process.env.KRAKEN_FUTURES_API_SECRET = Buffer.from("history-test-secret").toString("base64");
+  const calls: string[] = [];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.includes("/api/v3/fills") && !url.includes("lastFillTime")) {
+      const fills = Array.from({ length: 100 }, (_, index) => ({
+        fill_id: `nov-${index}`,
+        symbol: "PF_ETHUSD",
+        side: index % 2 ? "sell" : "buy",
+        size: 1,
+        price: 100,
+        fillTime: new Date(CLOSES_SINCE_MS + 10 * 86_400_000 - index * 1000).toISOString(),
+      }));
+      return Response.json({ result: "success", fills });
+    }
+    if (url.includes("/api/v3/fills")) {
+      return Response.json({
+        result: "success",
+        fills: [
+          {
+            fill_id: "october",
+            symbol: "PF_ETHUSD",
+            side: "sell",
+            size: 1,
+            price: 90,
+            fillTime: "2026-10-15T00:00:00.000Z",
+          },
+        ],
+      });
+    }
+    if (url.includes("/account-log")) return Response.json({ logs: [] });
+    throw new Error(`unexpected ${url}`);
+  };
+  try {
+    const history = await fetchKrakenHistory({ since: CLOSES_SINCE_MS, pageCap: 5, paceMs: 0 });
+    assert.equal(history.ok, true);
+    if (!history.ok) return;
+    assert.equal(history.fills.some((row) => row.id === "october"), true);
+    assert.equal(history.fills.filter((row) => row.id.startsWith("nov-")).length, 100);
+    assert.equal(calls.filter((url) => url.includes("/api/v3/fills")).length, 2);
+    assert.equal(history.truncated, false);
+    assert.equal(JSON.stringify(history).includes("history-test-secret"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previous.key == null) delete process.env.KRAKEN_FUTURES_API_KEY;
+    else process.env.KRAKEN_FUTURES_API_KEY = previous.key;
+    if (previous.secret == null) delete process.env.KRAKEN_FUTURES_API_SECRET;
+    else process.env.KRAKEN_FUTURES_API_SECRET = previous.secret;
+  }
 });
 
 test("the pipeline line uses the latest Paperboy brief and the latest Kraken fill", () => {

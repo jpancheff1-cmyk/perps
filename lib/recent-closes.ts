@@ -6,7 +6,9 @@ import { coinFromPerp } from "./universe";
 export type { RecentClose };
 
 const CACHE_MS = 60_000;
-const LIMIT = 10;
+
+/** 00:00 on 1 Nov 2026 in Europe/Sofia (EET, UTC+2). */
+export const CLOSES_SINCE_MS = Date.parse("2026-11-01T00:00:00+02:00");
 
 export type RecentBook = { trades: RecentClose[]; lastFillAt: number | null };
 
@@ -18,13 +20,12 @@ export function resetRecentClosesForTests() {
   inflight = null;
 }
 
-/** Last closed round trips from fills. Rows without an entry and exit price are left out. */
-export function recentCloses(fills: FillInput[], ledger: LedgerInput[] = [], limit = LIMIT): RecentClose[] {
+/** Every closed round trip on or after `since`, newest first. Rows without an entry and exit price are left out. */
+export function recentCloses(fills: FillInput[], ledger: LedgerInput[] = [], since = CLOSES_SINCE_MS): RecentClose[] {
   const built = buildRoundTrips(fills, ledger);
   return built.trades
-    .filter((trade): trade is typeof trade & { entry: number; exit: number } => trade.entry != null && trade.exit != null && Number.isFinite(trade.entry) && Number.isFinite(trade.exit))
+    .filter((trade): trade is typeof trade & { entry: number; exit: number } => trade.entry != null && trade.exit != null && Number.isFinite(trade.entry) && Number.isFinite(trade.exit) && trade.closedAt >= since)
     .sort((a, b) => b.closedAt - a.closedAt || b.openedAt - a.openedAt || a.symbol.localeCompare(b.symbol))
-    .slice(0, limit)
     .map((trade) => ({
       coin: coinFromPerp(trade.symbol),
       side: trade.side,
@@ -46,7 +47,7 @@ export function latestFillAt(fills: FillInput[]): number | null {
 }
 
 async function readBook(): Promise<RecentBook> {
-  const history = await fetchKrakenHistory();
+  const history = await fetchKrakenHistory({ since: CLOSES_SINCE_MS, pageCap: 80, paceMs: 200 });
   if (!history.ok) return { trades: [], lastFillAt: null };
   return { trades: recentCloses(history.fills, history.ledger), lastFillAt: latestFillAt(history.fills) };
 }
