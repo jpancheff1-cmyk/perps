@@ -34,12 +34,15 @@ test("live book starts at $1000 on the Sofia morning of 25 Nov 2026", () => {
   assert.equal(label, "25 Nov 2026");
 });
 
-test("futures nonces stay strictly increasing", () => {
-  const now = 1_700_000_000_000;
+test("futures nonces use microseconds and stay strictly increasing", () => {
+  const now = 1_800_000_000_000;
   const first = Number(nextKrakenNonce(now));
   const second = Number(nextKrakenNonce(now));
+  assert.ok(first >= now * 1000);
   assert.equal(second, first + 1);
-  assert.ok(Number(nextKrakenNonce()) > second);
+  const later = Number(nextKrakenNonce(now + 2));
+  assert.ok(later >= (now + 2) * 1000);
+  assert.ok(later > second);
 });
 
 test("round trips group scale-ins, partials, flips, fees, and funding", () => {

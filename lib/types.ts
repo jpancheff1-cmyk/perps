@@ -55,6 +55,8 @@ export type AccountPayload = {
   positions: AccountPosition[];
   orders: FuturesOrder[];
   updatedAt: number | null;
+  /** Set when this snapshot was kept after a later futures read failed. */
+  staleAt?: number | null;
 };
 
 export type Trade = {
@@ -240,7 +242,7 @@ export type FuturesQuote = { coin: string; price: number; change24: number };
 /** Public Kraken Futures mark, or last when mark is absent, keyed by contract symbol. */
 export type TickerPrice = { symbol: string; price: number };
 
-/** Futures profit since 2026-11-28 00:00 Europe/Sofia: realized PnL plus funding minus fees, plus open unrealized. */
+/** All-time futures profit: realized PnL plus funding minus fees, plus open unrealized. */
 export type FuturesProfit = {
   profit: number | null;
   method: "net-deposits" | "realized" | null;

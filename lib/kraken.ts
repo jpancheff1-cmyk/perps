@@ -6,9 +6,13 @@ const ALLOWED_PATHS = new Set(["/api/v3/accounts", "/api/v3/openpositions", "/ap
 
 let lastNonce = 0;
 
-/** Strictly increasing nonce shared by every read-only Futures request. */
+/**
+ * Microsecond nonce, strictly increasing across overlapping Futures reads.
+ * A trading bot on the same key often uses ms*1000, so a plain millisecond nonce comes back TOO_SMALL.
+ */
 export function nextKrakenNonce(now = Date.now()) {
-  lastNonce = now > lastNonce ? now : lastNonce + 1;
+  const tick = now * 1000;
+  lastNonce = tick > lastNonce ? tick : lastNonce + 1;
   return String(lastNonce);
 }
 
@@ -91,8 +95,10 @@ function futuresErrorText(status: number, json: unknown) {
     for (const item of root.errors) {
       if (typeof item === "string" && item.trim()) bits.push(item.trim());
       const record = asRecord(item);
-      const text = typeof record?.message === "string" ? record.message : typeof record?.code === "string" ? record.code : "";
-      if (text.trim()) bits.push(text.trim());
+      const code = typeof record?.code === "string" ? record.code.trim() : "";
+      const message = typeof record?.message === "string" ? record.message.trim() : "";
+      const text = [code, message].filter(Boolean).join(": ");
+      if (text) bits.push(text);
     }
   }
   const detail = bits.join("; ").replace(/[A-Za-z0-9+/=]{24,}/g, "").replace(/APIKey|Authent|Nonce|secret/gi, "credentials").replace(/\s+/g, " ").trim().slice(0, 160);
@@ -263,14 +269,23 @@ export function parseKrakenAccount(accountsJson: unknown, positionsJson: unknown
   };
 }
 
-export async function fetchKrakenAccount(): Promise<AccountPayload> {
-  if (!krakenConfigured()) return notConnectedAccount();
+let accountInflight: Promise<AccountPayload> | null = null;
+
+/** One account read at a time. A second caller waits for the read already in flight. */
+export function fetchKrakenAccount(): Promise<AccountPayload> {
+  if (!krakenConfigured()) return Promise.resolve(notConnectedAccount());
+  if (accountInflight) return accountInflight;
+  accountInflight = readKrakenAccount().finally(() => {
+    accountInflight = null;
+  });
+  return accountInflight;
+}
+
+async function readKrakenAccount(): Promise<AccountPayload> {
   try {
-    const [accounts, positions, orders] = await Promise.all([
-      krakenGet("/api/v3/accounts"),
-      krakenGet("/api/v3/openpositions"),
-      krakenGet("/api/v3/openorders").catch(() => null),
-    ]);
+    const accounts = await krakenGet("/api/v3/accounts");
+    const positions = await krakenGet("/api/v3/openpositions");
+    const orders = await krakenGet("/api/v3/openorders").catch(() => null);
     const parsed = parseKrakenAccount(accounts, positions, Date.now(), orders);
     if (!parsed.connected && parsed.reason !== "not_configured") logAccountFailure(parsed.reason ?? "error", parsed.message);
     return parsed;

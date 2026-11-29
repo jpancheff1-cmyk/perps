@@ -41,7 +41,11 @@ function state(): PollState {
 function merge(prev: DeskSnapshot, next: DeskSnapshot): DeskSnapshot {
   const keepAccount = !next.account.connected && next.account.reason !== "not_configured" && prev.account.connected;
   const account = keepAccount
-    ? { ...prev.account, message: next.account.message ?? "The last Kraken read failed. Showing the previous account." }
+    ? {
+        ...prev.account,
+        message: next.account.message ?? "The last Kraken read failed. Showing the previous account.",
+        staleAt: prev.account.updatedAt ?? Date.now(),
+      }
     : next.account;
   const spot =
     !next.spot.connected && next.spot.reason !== "not_configured" && prev.spot.connected

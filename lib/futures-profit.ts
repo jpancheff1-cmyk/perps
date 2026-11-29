@@ -3,9 +3,6 @@ import { signedFee } from "./performance";
 import { readEquity } from "./equity-store";
 import { nextKrakenNonce, signKrakenRequest } from "./kraken";
 
-/** 2026-11-28 00:00 Europe/Sofia. Override with PROFIT_SINCE (ISO time or unix ms). */
-export const PROFIT_SINCE_MS = Date.parse("2026-11-27T22:00:00.000Z");
-
 /** History pool is 100 tokens per 10 minutes. count=1000 costs 3, so the log stays cached. */
 export const PROFIT_LOG_TTL_MS = 10 * 60_000;
 const ERROR_TTL_MS = 30_000;
@@ -18,7 +15,7 @@ export type ProfitMethod = "net-deposits" | "realized";
 export type FuturesProfit = {
   profit: number | null;
   method: ProfitMethod | null;
-  /** Profit divided by the futures portfolio value at the start, when that snapshot exists. */
+  /** Profit divided by the earliest futures portfolio snapshot, when one exists. */
   depositPct: number | null;
   updatedAt: number | null;
   error?: string | null;
@@ -47,28 +44,20 @@ export function resetFuturesProfitForTests() {
   globalStore.__deskProfitLog = { cache: null, error: null, inflight: null };
 }
 
-export function profitSince(env = process.env.PROFIT_SINCE): number {
-  if (!env || !env.trim()) return PROFIT_SINCE_MS;
-  const numeric = Number(env.trim());
-  if (Number.isFinite(numeric) && numeric > 0) return numeric < 1e12 ? Math.round(numeric * 1000) : Math.round(numeric);
-  const parsed = Date.parse(env.trim());
-  return Number.isFinite(parsed) ? parsed : PROFIT_SINCE_MS;
-}
-
 function profitBase(env = process.env.PROFIT_BASE): number | null {
   if (!env || !env.trim()) return null;
   const value = Number(env.trim().replace(/[$,]/g, ""));
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
-/** First futures portfolio snapshot at or after the start. PROFIT_BASE is used only when none exists. */
-export function startingPortfolio(since = profitSince()): number | null {
-  let first: { ts: number; equity: number } | null = null;
+/** Earliest futures portfolio snapshot. PROFIT_BASE is used only when none exists. */
+export function startingPortfolio(): number | null {
+  let earliest: { ts: number; equity: number } | null = null;
   for (const point of readEquity()) {
-    if (point.ts < since || !(point.equity > 0)) continue;
-    if (!first || point.ts < first.ts) first = point;
+    if (!(point.equity > 0)) continue;
+    if (!earliest || point.ts < earliest.ts) earliest = point;
   }
-  return first ? first.equity : profitBase();
+  return earliest ? earliest.equity : profitBase();
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -114,7 +103,7 @@ function money(value: number) {
   return (Math.round(value * 100) / 100).toFixed(2);
 }
 
-export function summarizeProfitLog(rows: unknown[], truncated: boolean, since = profitSince()): Omit<LogSummary, "at"> {
+export function summarizeProfitLog(rows: unknown[], truncated: boolean): Omit<LogSummary, "at"> {
   let netDeposits = 0;
   let cashRows = 0;
   let reliable = !truncated;
@@ -125,8 +114,6 @@ export function summarizeProfitLog(rows: unknown[], truncated: boolean, since = 
   for (const value of rows) {
     const row = asRecord(value);
     if (!row || typeof row.info !== "string") continue;
-    const time = eventMillis(row.date ?? row.time);
-    if (time == null || time < since) continue;
     const info = row.info.trim().toLowerCase();
     if (isCashInfo(info)) {
       cashRows += 1;
@@ -234,12 +221,10 @@ function logRows(json: unknown) {
 
 async function loadLog(now: number): Promise<LogSummary | null> {
   const rows: unknown[] = [];
-  const since = profitSince();
-  let from = 0;
+  let from = 1;
   let truncated = false;
   for (let page = 0; page < PAGE_CAP; page += 1) {
-    const query = page === 0 ? `count=${PAGE_COUNT}&since=${since}&sort=asc` : `count=${PAGE_COUNT}&from=${from}&sort=asc`;
-    const json = await krakenGet(query);
+    const json = await krakenGet(`count=${PAGE_COUNT}&from=${from}&sort=asc`);
     const batch = logRows(json);
     if (batch.length === 0) break;
     rows.push(...batch);
@@ -271,10 +256,9 @@ export async function getFuturesProfit(portfolio: number | null, unrealized: num
           if (summary) {
             slot.cache = summary;
             slot.error = null;
-            const since = profitSince();
-            const base = startingPortfolio(since);
+            const base = startingPortfolio();
             const profit = summary.realizedNet + (unrealized ?? 0);
-            console.info(`[futures-profit] realized=${money(summary.realized)} funding=${money(summary.funding)} fees=${money(summary.fees)} unrealized=${unrealized == null ? "n/a" : money(unrealized)} total=${money(profit)} rows=${summary.rows} truncated=${summary.truncated} since=${new Date(since).toISOString()} base=${base == null ? "n/a" : money(base)}`);
+            console.info(`[futures-profit] realized=${money(summary.realized)} funding=${money(summary.funding)} fees=${money(summary.fees)} unrealized=${unrealized == null ? "n/a" : money(unrealized)} total=${money(profit)} rows=${summary.rows} truncated=${summary.truncated} base=${base == null ? "n/a" : money(base)}`);
           }
           return slot.cache;
         })

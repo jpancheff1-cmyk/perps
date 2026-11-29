@@ -336,7 +336,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
         </div>
         {!paperOn && view?.account.message ? <p className="mt-1 break-words text-[11px] leading-tight text-[#ffcc00]">{view.account.message}</p> : null}
         <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-[12px] uppercase">
-          <Fact label="Portfolio" value={view?.account.connected ? formatUsd(view.account.portfolioValue) : "—"} />
+          <Fact label="Futures" value={view?.account.portfolioValue != null && (view.account.connected || view.account.staleAt) ? formatUsd(view.account.portfolioValue) : "—"} note={view?.account.staleAt ? `stale ${formatSofiaTime(view.account.staleAt).slice(0, 5)}` : undefined} />
           <Fact label="Unrealized" value={view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"} tone={toneOf(view?.account.unrealizedPnl)} />
           <Fact label="Available" value={view?.account.connected ? formatUsd(view.account.availableMargin) : "—"} />
           <Fact label="Margin used" value={margin ? formatUsd(margin.marginUsed) : "—"} />
@@ -587,27 +587,27 @@ function TotalProfit({ profit }: { profit: DeskPayload["futuresProfit"] | undefi
   const tone = value == null || value === 0 ? "text-[#f4fbff]" : value > 0 ? "text-[#39ff14]" : "text-[#ff5a7a]";
   const pct = profit?.depositPct;
   return (
-    <div className="min-w-0 rounded border border-[#39ff14] px-1 py-0.5">
-      <div className="text-[11px] leading-tight text-[#9fd8ff]">Total profit</div>
+    <div className="min-w-0 rounded border-2 border-solid border-[#39ff14] bg-[#39ff14]/15 px-1.5 py-1">
+      <div className="text-[11px] leading-tight text-[#d8fff0]">Total profit</div>
       {value == null ? (
-        <div className="break-words text-[14px] font-semibold leading-tight text-[#ffcc00]">{profit?.error ?? "—"}</div>
+        <div className="break-words text-[14px] font-semibold leading-tight text-[#f4fbff]">{profit?.error ?? "—"}</div>
       ) : (
         <div className={`flex flex-wrap items-baseline gap-x-1 break-words text-[14px] font-semibold leading-tight tabular-nums ${tone}`}>
           <span>{formatUsd(value)}</span>
           {pct != null ? <span>{formatPct(pct, 1)}</span> : null}
         </div>
       )}
-      <div className="text-[10px] leading-tight text-[#9fd8ff]">since 28 Nov</div>
     </div>
   );
 }
 
-function Fact({ label, value, tone, plain = false }: { label: string; value: string; tone?: "up" | "down"; plain?: boolean }) {
+function Fact({ label, value, tone, plain = false, note }: { label: string; value: string; tone?: "up" | "down"; plain?: boolean; note?: string }) {
   const color = tone === "up" ? "text-[#39ff14]" : tone === "down" ? "text-[#ff5a7a]" : "text-[#f4fbff]";
   return (
     <div className="min-w-0">
       <dt className="text-[11px] leading-tight text-[#9fd8ff]">{label}</dt>
       <dd className={`break-words text-[14px] font-semibold leading-tight tabular-nums ${plain ? "normal-case" : ""} ${color}`}>{value}</dd>
+      {note ? <p className="text-[10px] leading-tight normal-case text-[#ffcc00]">{note}</p> : null}
     </div>
   );
 }
@@ -677,9 +677,10 @@ function EquityCurve({ points }: { points: { ts: number; equity: number }[] }) {
   );
 }
 
-/** Futures portfolio value, plus spot USD, plus Earn allocations in USD. A book that is not connected is left out. */
+/** Futures portfolio (kept when a later read fails), plus spot USD, plus Earn allocations in USD. */
 function connectedTotal(state: DeskPayload) {
-  const parts = [state.account.connected ? state.account.portfolioValue : null, state.spot.connected ? state.spot.totalUsd : null, state.earn.connected ? state.earn.totalUsd : null];
+  const futures = state.account.portfolioValue != null && (state.account.connected || state.account.staleAt) ? state.account.portfolioValue : null;
+  const parts = [futures, state.spot.connected ? state.spot.totalUsd : null, state.earn.connected ? state.earn.totalUsd : null];
   const known = parts.filter((value): value is number => value != null && Number.isFinite(value));
   if (known.length === 0) return null;
   return known.reduce((sum, value) => sum + value, 0);
