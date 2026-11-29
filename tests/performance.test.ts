@@ -34,14 +34,15 @@ test("live book starts at $1000 on the Sofia morning of 25 Nov 2026", () => {
   assert.equal(label, "25 Nov 2026");
 });
 
-test("futures nonces use microseconds and stay strictly increasing", () => {
+test("futures history nonces use nanoseconds and stay strictly increasing", () => {
   const now = 1_800_000_000_000;
-  const first = Number(nextKrakenNonce(now));
-  const second = Number(nextKrakenNonce(now));
-  assert.ok(first >= now * 1000);
-  assert.equal(second, first + 1);
-  const later = Number(nextKrakenNonce(now + 2));
-  assert.ok(later >= (now + 2) * 1000);
+  const scale = BigInt(1_000_000);
+  const first = BigInt(nextKrakenNonce(now));
+  const second = BigInt(nextKrakenNonce(now));
+  assert.ok(first >= BigInt(now) * scale);
+  assert.equal(second, first + BigInt(1));
+  const later = BigInt(nextKrakenNonce(now + 2));
+  assert.ok(later >= BigInt(now + 2) * scale);
   assert.ok(later > second);
 });
 

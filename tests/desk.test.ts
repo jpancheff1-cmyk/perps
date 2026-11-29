@@ -158,8 +158,11 @@ test("overlapping account reads share one futures fetch", async () => {
   let calls = 0;
   process.env.KRAKEN_FUTURES_API_KEY = "futures-read-key";
   process.env.KRAKEN_FUTURES_API_SECRET = Buffer.from("futures-account-secret").toString("base64");
-  globalThis.fetch = async (input) => {
+  const seen: { url: string; nonce?: string; authent?: string }[] = [];
+  globalThis.fetch = async (input, init) => {
     calls += 1;
+    const headers = init?.headers as { Nonce?: string; Authent?: string } | undefined;
+    seen.push({ url: String(input), nonce: headers?.Nonce, authent: headers?.Authent });
     await new Promise((resolve) => setTimeout(resolve, 40));
     const url = String(input);
     if (url.endsWith("/api/v3/accounts")) return Response.json({ accounts: { flex: { portfolioValue: 3392.68, marginEquity: 1 } } });
@@ -170,6 +173,10 @@ test("overlapping account reads share one futures fetch", async () => {
     assert.equal(first.portfolioValue, 3392.68);
     assert.equal(second.portfolioValue, 3392.68);
     assert.equal(calls, 3);
+    const accountCall = seen.find((call) => call.url.endsWith("/api/v3/accounts"));
+    assert.equal(accountCall?.nonce, undefined);
+    assert.equal(accountCall?.authent, signKrakenRequest(process.env.KRAKEN_FUTURES_API_SECRET ?? "", "", "", "/api/v3/accounts"));
+    assert.equal(seen.every((call) => call.nonce == null), true);
   } finally {
     globalThis.fetch = originalFetch;
     if (previous.key == null) delete process.env.KRAKEN_FUTURES_API_KEY;
@@ -245,6 +252,8 @@ test("wallet shows Kraken Earn and the shell is Trading.exe", () => {
   const desk = fs.readFileSync(new URL("../components/desk.tsx", import.meta.url), "utf8");
   assert.equal(/neural shell/i.test(desk), false);
   assert.match(desk, /title="Trading\.exe"/);
+  assert.match(desk, /label="Futures"/);
+  assert.match(desk, /label="Spot"/);
   assert.match(desk, /label="Kraken Earn"/);
   assert.match(desk, /return "key needed"/);
   const wallet = desk.slice(desk.indexOf('className="g-wallet'), desk.indexOf('className="g-osc'));

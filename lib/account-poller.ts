@@ -93,12 +93,13 @@ async function refreshSnapshot(): Promise<DeskSnapshot> {
 export function startAccountPoller() {
   const poll = state();
   if (poll.timer) return;
-  void refreshSnapshot();
   const timer = setInterval(() => {
     void refreshSnapshot();
   }, ACCOUNT_POLL_MS);
   (timer as unknown as { unref?: () => void }).unref?.();
   poll.timer = timer;
+  console.info(`[kraken-account] poller started pid=${process.pid}`);
+  void refreshSnapshot();
 }
 
 export async function getSnapshot(): Promise<DeskSnapshot> {
