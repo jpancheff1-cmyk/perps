@@ -275,11 +275,6 @@ test("DCA spot explains an empty bot report and keeps a Kraken balance when one 
   const previous = process.env.DATA_DIR;
   process.env.DATA_DIR = dir;
   resetBotsForTests();
-  const panel = fs.readFileSync(new URL("../components/bots-strip.tsx", import.meta.url), "utf8");
-  assert.match(panel, /dca\.note/);
-  assert.match(panel, /dca\.recent/);
-  assert.match(panel, /holdingsLine/);
-  assert.match(panel, /label="Recent"/);
   const empty = botsView();
   const spot = { connected: true, assets: [], totalUsd: 0, updatedAt: 1 };
   const earn = { connected: true, totalUsd: 0, rewardedUsd: 0, holdings: [], updatedAt: 1 };

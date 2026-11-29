@@ -39,7 +39,7 @@ test("390x844 desk does not scroll sideways", async (t) => {
     const measured = await page.send("Runtime.evaluate", {
       expression: `(() => {
         const root = document.documentElement;
-        const orders = [".g-wallet",".g-trades",".g-phase",".g-trace",".g-state",".g-x",".g-dca",".g-feed",".g-chat"].map((selector) => {
+        const orders = [".g-wallet",".g-trades",".g-phase",".g-trace",".g-state",".g-closes",".g-pipeline",".g-feed",".g-chat"].map((selector) => {
           const node = document.querySelector(selector);
           return node ? Number(getComputedStyle(node).order) : null;
         });

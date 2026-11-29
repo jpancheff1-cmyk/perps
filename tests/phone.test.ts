@@ -32,9 +32,11 @@ test("phone layout keeps the viewport, a closable dock, and a lighter background
   assert.equal(desk.includes("Directional · hedge"), false);
   assert.equal(desk.includes('tag="EDGE"'), false);
   assert.equal(desk.includes('tag="FAIR-P"'), false);
-  const bots = read("components/bots-strip.tsx");
-  assert.equal(bots.includes('label="10x"'), false);
-  assert.match(bots, /Paused/);
+  const panels = read("components/desk-panels.tsx");
+  assert.match(panels, /Closed trades/);
+  assert.match(panels, /no data/);
+  assert.equal(panels.includes("Xstocks"), false);
+  assert.equal(panels.includes("DCA spot"), false);
 
   const strip = read("components/kraken-strip.tsx");
   assert.equal(/read-only/i.test(strip), false);

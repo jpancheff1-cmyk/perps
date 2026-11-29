@@ -267,6 +267,15 @@ export type FuturesProfit = {
   error?: string | null;
 };
 
+export type RecentClose = {
+  coin: string;
+  side: "long" | "short";
+  entry: number;
+  exit: number;
+  pnlUsd: number;
+  closedAt: number;
+};
+
 export type DeskPayload = {
   account: AccountPayload;
   spot: SpotPayload;
@@ -276,6 +285,7 @@ export type DeskPayload = {
   items: ActivityItem[];
   trades: Trade[];
   bots: BotsView;
+  recentCloses: RecentClose[];
   equity: EquityPoint[];
   marketLiqs: MarketLiquidation[];
   quotes: FuturesQuote[];
