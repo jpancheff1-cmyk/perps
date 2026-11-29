@@ -22,7 +22,7 @@ import { paperView } from "@/lib/paper-view";
 import { equityPlot, equityStats } from "@/lib/equity-math";
 import { marginBreakdown } from "@/lib/margin";
 import { perpSymbol, UNIVERSE } from "@/lib/universe";
-import { formatCompact, formatPct, formatPrice, formatQty, formatUsd } from "@/lib/format";
+import { formatCompact, formatPrice, formatQty, formatUsd } from "@/lib/format";
 import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
 import { openRisk, type RecordedStop } from "@/lib/open-risk";
 import { CLIENT_POLL_MS } from "@/lib/poll";
@@ -589,18 +589,10 @@ function exposureRatio(state: DeskPayload | null) {
 function TotalProfit({ profit }: { profit: DeskPayload["futuresProfit"] | undefined }) {
   const value = profit?.profit ?? null;
   const tone = value == null || value === 0 ? "text-[#f4fbff]" : value > 0 ? "text-[#39ff14]" : "text-[#ff5a7a]";
-  const pct = profit?.depositPct;
   return (
-    <div className="min-w-0 rounded border-2 border-solid border-[#39ff14] bg-[#39ff14]/15 px-1.5 py-1">
-      <div className="text-[11px] leading-tight text-[#d8fff0]">Total profit</div>
-      {value == null ? (
-        <div className="break-words text-[14px] font-semibold leading-tight text-[#f4fbff]">{profit?.error ?? "—"}</div>
-      ) : (
-        <div className={`flex flex-nowrap items-baseline gap-x-1 whitespace-nowrap text-[13px] font-semibold leading-tight tabular-nums min-[1180px]:text-[14px] ${tone}`}>
-          <span>{formatUsd(value)}</span>
-          {pct != null ? <span>{formatPct(pct, 1)}</span> : null}
-        </div>
-      )}
+    <div className="flex min-w-0 items-baseline justify-between gap-1 self-start whitespace-nowrap rounded border-2 border-solid border-[#39ff14] bg-[#39ff14]/15 px-1 py-px text-[11px] leading-none">
+      <span className="font-medium text-[#d8fff0]">Total profit</span>
+      <span className={`font-semibold tabular-nums ${tone}`}>{value == null ? (profit?.error ?? "—") : formatUsd(value)}</span>
     </div>
   );
 }
