@@ -4,16 +4,17 @@ import { finite } from "./format";
 
 const ALLOWED_PATHS = new Set(["/api/v3/accounts", "/api/v3/openpositions", "/api/v3/openorders"]);
 
-let lastNonce = 0;
+let lastNonce = BigInt(0);
 
 /**
- * Microsecond nonce, strictly increasing across overlapping Futures reads.
- * A trading bot on the same key often uses ms*1000, so a plain millisecond nonce comes back TOO_SMALL.
+ * Nanosecond nonce for the history API, which accepts one.
+ * Derivatives account reads do not send a nonce: Kraken Futures marks it optional,
+ * and another client on this key already holds a larger nonce (TOO_SMALL).
  */
 export function nextKrakenNonce(now = Date.now()) {
-  const tick = now * 1000;
-  lastNonce = tick > lastNonce ? tick : lastNonce + 1;
-  return String(lastNonce);
+  const tick = BigInt(now) * BigInt(1_000_000);
+  lastNonce = tick > lastNonce ? tick : lastNonce + BigInt(1);
+  return lastNonce.toString();
 }
 
 export function krakenConfigured() {
@@ -55,14 +56,12 @@ async function krakenGet(path: string) {
   const key = process.env.KRAKEN_FUTURES_API_KEY;
   const secret = process.env.KRAKEN_FUTURES_API_SECRET;
   if (!key || !secret) throw new Error("Kraken Futures keys are not set");
-  const nonce = nextKrakenNonce();
-  const authent = signKrakenRequest(secret, "", nonce, path);
+  const authent = signKrakenRequest(secret, "", "", path);
   const response = await fetch(`https://futures.kraken.com/derivatives${path}`, {
     headers: {
       Accept: "application/json",
       APIKey: key,
       Authent: authent,
-      Nonce: nonce,
     },
     cache: "no-store",
     signal: AbortSignal.timeout(8_000),

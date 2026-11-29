@@ -253,6 +253,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
   const [fixture] = useState(() => demoDesk());
   const view = paperOn && paper && state ? paperView(state, paper) : demoOn ? fixture : state;
   const margin = view?.account.connected ? marginBreakdown(view.account) : null;
+  const futuresBook = view?.account.portfolioValue != null && (view.account.connected || view.account.staleAt) ? view.account.portfolioValue : null;
   const total = view ? connectedTotal(view) : null;
   const charts = view?.charts ?? [];
   const nodes = globeNodes(charts, view);
@@ -334,15 +335,18 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
         <div className="text-[clamp(1.15rem,2vw,1.7rem)] leading-none font-bold text-[#39ff14]">
           <Digits value={total == null ? "—" : formatUsd(total)} />
         </div>
+        <div className="mt-1 space-y-0.5 text-[12px]">
+          <BalanceLine label="Futures" value={futuresBook == null ? "—" : formatUsd(futuresBook)} note={view?.account.staleAt ? `stale ${formatSofiaTime(view.account.staleAt).slice(0, 5)}` : undefined} />
+          <BalanceLine label="Spot" value={view?.spot.connected ? formatUsd(view.spot.totalUsd) : "—"} />
+          <BalanceLine label="Kraken Earn" value={view?.earn.connected ? formatUsd(view.earn.totalUsd) : earnTile(view?.earn)} />
+        </div>
         {!paperOn && view?.account.message ? <p className="mt-1 break-words text-[11px] leading-tight text-[#ffcc00]">{view.account.message}</p> : null}
         <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-[12px] uppercase">
-          <Fact label="Futures" value={view?.account.portfolioValue != null && (view.account.connected || view.account.staleAt) ? formatUsd(view.account.portfolioValue) : "—"} note={view?.account.staleAt ? `stale ${formatSofiaTime(view.account.staleAt).slice(0, 5)}` : undefined} />
           <Fact label="Unrealized" value={view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"} tone={toneOf(view?.account.unrealizedPnl)} />
           <Fact label="Available" value={view?.account.connected ? formatUsd(view.account.availableMargin) : "—"} />
           <Fact label="Margin used" value={margin ? formatUsd(margin.marginUsed) : "—"} />
           {margin?.showHaircut ? <Fact label="Collateral haircut" value={formatUsd(margin.haircut)} /> : null}
           <Fact label="Open" value={view ? String(openCount) : "—"} />
-          <Fact label="Kraken Earn" value={earnTile(view?.earn)} plain={!view?.earn.connected} />
           <TotalProfit profit={view?.futuresProfit} />
         </dl>
       </section>
@@ -592,7 +596,7 @@ function TotalProfit({ profit }: { profit: DeskPayload["futuresProfit"] | undefi
       {value == null ? (
         <div className="break-words text-[14px] font-semibold leading-tight text-[#f4fbff]">{profit?.error ?? "—"}</div>
       ) : (
-        <div className={`flex flex-wrap items-baseline gap-x-1 break-words text-[14px] font-semibold leading-tight tabular-nums ${tone}`}>
+        <div className={`flex flex-nowrap items-baseline gap-x-1 whitespace-nowrap text-[13px] font-semibold leading-tight tabular-nums min-[1180px]:text-[14px] ${tone}`}>
           <span>{formatUsd(value)}</span>
           {pct != null ? <span>{formatPct(pct, 1)}</span> : null}
         </div>
@@ -677,7 +681,19 @@ function EquityCurve({ points }: { points: { ts: number; equity: number }[] }) {
   );
 }
 
-/** Futures portfolio (kept when a later read fails), plus spot USD, plus Earn allocations in USD. */
+function BalanceLine({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-2">
+      <span className="text-[11px] uppercase text-[#9fd8ff]">{label}</span>
+      <span className="text-right text-[14px] font-semibold tabular-nums text-[#f4fbff]">
+        {value}
+        {note ? <span className="ml-1 text-[10px] font-normal normal-case text-[#ffcc00]">{note}</span> : null}
+      </span>
+    </div>
+  );
+}
+
+/** Kraken futures portfolio, plus every spot balance valued in USD, plus Earn allocations. */
 function connectedTotal(state: DeskPayload) {
   const futures = state.account.portfolioValue != null && (state.account.connected || state.account.staleAt) ? state.account.portfolioValue : null;
   const parts = [futures, state.spot.connected ? state.spot.totalUsd : null, state.earn.connected ? state.earn.totalUsd : null];
