@@ -327,7 +327,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
         <span className="shrink-0 text-[15px] font-bold text-[#ff8aa0]">● Live feed</span>
         <div className="min-w-0 flex-1">{feedLine.length ? <Ticker bare items={feedLine} reduced={reduced} /> : <div className="px-3 py-2 text-[15px] uppercase">no liquidations</div>}</div>
       </div>
-      <DeskPanels closes={state?.recentCloses ?? []} items={state?.items ?? []} />
+      <DeskPanels closes={state?.recentCloses ?? []} items={state?.items ?? []} lastFillAt={state?.lastFillAt ?? null} />
       <section className="g-wallet fui-panel flex flex-col px-2 py-1">
         <PanelHead title="Wallet" tag={paperOn ? "PAPER" : view?.account.connected ? "LIVE" : "OFF"} tone={paperOn ? "yellow" : view?.account.connected ? "green" : "red"} />
         <div className="text-[clamp(1.15rem,2vw,1.7rem)] leading-none font-bold text-[#39ff14]">
