@@ -64,6 +64,19 @@ export function futuresMargin(symbol: string, size: number | null, price: number
   return (abs * price) / leverage;
 }
 
+/** Kraken positions use long/short. Orders use buy/sell. A negative size is a short even if the side says long. */
+export function futuresSide(side: string, size: number | null = null): "long" | "short" {
+  const name = side.trim().toLowerCase();
+  if (name === "short" || name === "sell") return "short";
+  if (size != null && size < 0) return "short";
+  return "long";
+}
+
+/** Badge next to the symbol. Long is BUY on green. Short is SELL on red. */
+export function sideBadge(side: string, size: number | null = null): "BUY" | "SELL" {
+  return futuresSide(side, size) === "short" ? "SELL" : "BUY";
+}
+
 function closingSide(side: string) {
   if (side === "long") return "sell";
   if (side === "short") return "buy";
@@ -86,27 +99,30 @@ function orderPrice(order: FuturesOrder) {
 
 export function buildOpenFutures(positions: AccountPosition[], orders: FuturesOrder[]) {
   const rows: OpenFuturesRow[] = [];
-  const used = new Set<string>();
   for (const position of positions) {
     if (!position.symbol || position.size == null || position.size === 0) continue;
-    const close = closingSide(position.side);
-    const linked = orders.filter((order) => order.symbol === position.symbol && order.reduceOnly && order.side === close);
+    const side = futuresSide(position.side, position.size);
+    const close = closingSide(side);
+    const linked = orders.filter((order) => {
+      if (order.symbol !== position.symbol) return false;
+      const orderSide = order.side.trim().toLowerCase();
+      const protects = !close || orderSide === close || orderSide === side;
+      return protects && (order.reduceOnly || isStop(order) || isTarget(order));
+    });
     const stop = linked.find(isStop);
     const target = linked.find(isTarget);
     const trail = linked.find((order) => order.orderType === "trailing_stop");
-    if (stop) used.add(stop.id);
-    if (target) used.add(target.id);
     const price = position.markPrice ?? position.entryPrice;
     rows.push({
-      id: `${position.symbol}-${position.side}`,
+      id: `${position.symbol}-${side}`,
       symbol: position.symbol,
-      side: position.side,
+      side,
       size: position.size,
       leverage: position.leverage,
       entry: position.entryPrice,
       mark: position.markPrice,
       pnlUsd: position.unrealizedPnl,
-      pnlPct: futuresPnlPct(position.side, position.entryPrice, position.markPrice, position.leverage),
+      pnlPct: futuresPnlPct(side, position.entryPrice, position.markPrice, position.leverage),
       liquidation: position.liquidationPrice,
       margin: futuresMargin(position.symbol, position.size, price, position.leverage),
       openedAt: position.openedAt,
@@ -116,30 +132,7 @@ export function buildOpenFutures(positions: AccountPosition[], orders: FuturesOr
       pending: false,
     });
   }
-  for (const order of orders) {
-    if (used.has(order.id) || order.reduceOnly || !order.symbol || order.size == null || order.size === 0) continue;
-    const side = order.side === "buy" ? "long" : order.side === "sell" ? "short" : order.side;
-    const entry = order.limitPrice ?? order.stopPrice;
-    rows.push({
-      id: order.id || `${order.symbol}-pending`,
-      symbol: order.symbol,
-      side,
-      size: order.size,
-      leverage: null,
-      entry,
-      mark: null,
-      pnlUsd: null,
-      pnlPct: null,
-      liquidation: null,
-      margin: null,
-      openedAt: order.receivedTime,
-      stop: isStop(order) ? orderPrice(order) : null,
-      target: isTarget(order) ? orderPrice(order) : null,
-      trail: order.orderType === "trailing_stop" ? orderPrice(order) : null,
-      pending: true,
-    });
-  }
-  const open = rows.filter((row) => !row.pending);
+  const open = rows;
   const totalPnl = open.reduce((sum, row) => sum + (row.pnlUsd ?? 0), 0);
   const margins = open.map((row) => row.margin).filter((margin): margin is number => margin != null);
   return {

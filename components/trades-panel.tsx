@@ -1,14 +1,14 @@
 "use client";
 
 import { formatLeverage, formatPct, formatPrice, formatUsd, toneClass } from "@/lib/format";
-import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
+import { buildOpenFutures, sideBadge, withLivePrices } from "@/lib/futures-book";
 import { formatSofiaWhen } from "@/lib/time";
 import type { AccountPayload, TickerPrice, Trade } from "@/lib/types";
 
 export function OpenFuturesTrades({ account, query = "", settled = [], paper = false, prices = [] }: { account: AccountPayload; query?: string; settled?: Trade[]; paper?: boolean; prices?: TickerPrice[] }) {
   const book = buildOpenFutures(account.positions, account.orders ?? []);
   const needle = query.trim().toLowerCase();
-  const rows = withLivePrices(book.rows, prices).filter((row) => !needle || `${row.symbol} ${row.side}`.toLowerCase().includes(needle));
+  const rows = withLivePrices(book.rows, prices).filter((row) => !row.pending && (!needle || `${row.symbol} ${row.side}`.toLowerCase().includes(needle)));
   const closed = settled.filter((trade) => !needle || `${trade.coin} ${trade.side}`.toLowerCase().includes(needle));
   return (
     <section className="fui-panel flex h-full min-h-0 flex-col p-3 text-[13px] text-[#d7eef8]">
@@ -22,8 +22,8 @@ export function OpenFuturesTrades({ account, query = "", settled = [], paper = f
             <article key={`${row.id}-${row.size}`} data-trade-row={row.symbol} className="trade-row tape-in border border-[#16324a] px-1.5 py-0.5">
               <div className="flex items-center justify-between gap-2 leading-none">
                 <div className="flex min-w-0 items-center gap-1">
-                  <span className={`px-1 text-[10px] font-bold leading-none uppercase ${row.side === "short" ? "bg-[#7f1d1d] text-[#ffe4e6]" : "bg-[#145c3a] text-[#d1fae5]"}`}>
-                    {row.pending ? "BUY" : row.side === "short" ? "SELL" : "BUY UP"}
+                  <span className={`px-1 text-[10px] font-bold leading-none uppercase ${sideBadge(row.side, row.size) === "SELL" ? "bg-[#7f1d1d] text-[#ffe4e6]" : "bg-[#145c3a] text-[#d1fae5]"}`}>
+                    {sideBadge(row.side, row.size)}
                   </span>
                   <h3 className="truncate font-semibold leading-none">{row.symbol}</h3>
                   {paper && <span className="text-[10px] font-bold text-[#ffcc00]">PAPER</span>}

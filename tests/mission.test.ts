@@ -8,7 +8,7 @@ import { POST as forceStop } from "../app/api/force-stop/route.ts";
 import { applyIngest, readFeed, resetStoreForTests } from "../lib/activity-store.ts";
 import { SESSION_COOKIE, signSession } from "../lib/auth.ts";
 import { readLevels } from "../lib/levels.ts";
-import { buildOpenFutures, futuresPnlPct, withLivePrices } from "../lib/futures-book.ts";
+import { buildOpenFutures, futuresPnlPct, futuresSide, sideBadge, withLivePrices } from "../lib/futures-book.ts";
 import { fetchKrakenEarn, fetchKrakenOpenOrders, fetchKrakenSpot, parseEarnAllocations, parseOpenOrders, parseSpotBalances, signSpotRequest } from "../lib/kraken-spot.ts";
 
 test("spot signature matches Kraken's documented AddOrder vector", () => {
@@ -142,6 +142,39 @@ test("open spot orders parse notional and permission denial", async () => {
   }
 });
 
+test("position side badge follows long and short, including Kraken buy/sell and a negative size", () => {
+  assert.equal(futuresSide("short", 12), "short");
+  assert.equal(futuresSide("sell", 12), "short");
+  assert.equal(futuresSide("long", 12), "long");
+  assert.equal(futuresSide("buy", 12), "long");
+  assert.equal(futuresSide("long", -4), "short");
+  assert.equal(futuresSide("SHORT", 1), "short");
+  assert.equal(sideBadge("short"), "SELL");
+  assert.equal(sideBadge("sell", 3), "SELL");
+  assert.equal(sideBadge("long"), "BUY");
+  assert.equal(sideBadge("buy", 3), "BUY");
+  assert.equal(sideBadge("long", -1), "SELL");
+  const book = buildOpenFutures(
+    [{ symbol: "PF_HYPEUSD", side: "short", size: 61.7, entryPrice: 40, markPrice: 39, unrealizedPnl: -2, leverage: 5, liquidationPrice: null, openedAt: null }],
+    [
+      { id: "sl", symbol: "PF_HYPEUSD", side: "buy", orderType: "stp", limitPrice: null, stopPrice: 42, size: 61.7, reduceOnly: true, receivedTime: 1 },
+      { id: "tp", symbol: "PF_HYPEUSD", side: "buy", orderType: "take_profit", limitPrice: 30, stopPrice: null, size: 0.6, reduceOnly: true, receivedTime: 2 },
+      { id: "raw", symbol: "PF_HYPEUSD", side: "short", orderType: "stop", limitPrice: null, stopPrice: 99, size: 0.6, reduceOnly: false, receivedTime: 4 },
+      { id: "trail", symbol: "PF_HYPEUSD", side: "buy", orderType: "trailing_stop", limitPrice: null, stopPrice: 41, size: 61.7, reduceOnly: true, receivedTime: 5 },
+      { id: "entry", symbol: "PF_SOLUSD", side: "buy", orderType: "lmt", limitPrice: 140, stopPrice: null, size: 2, reduceOnly: false, receivedTime: 3 },
+    ],
+  );
+  assert.equal(book.rows.length, 1);
+  assert.equal(book.rows[0].symbol, "PF_HYPEUSD");
+  assert.equal(book.rows[0].side, "short");
+  assert.equal(book.rows[0].pending, false);
+  assert.equal(sideBadge(book.rows[0].side, book.rows[0].size), "SELL");
+  assert.equal(book.rows[0].stop, 42);
+  assert.equal(book.rows[0].target, 30);
+  assert.equal(book.rows[0].trail, 41);
+  assert.equal(book.rows.some((row) => row.symbol === "PF_SOLUSD"), false);
+});
+
 test("open futures rows link reduce-only stop and target orders", () => {
   const book = buildOpenFutures(
     [
@@ -169,8 +202,8 @@ test("open futures rows link reduce-only stop and target orders", () => {
   assert.equal(book.rows[0].pnlPct, ((61000 - 60000) / 60000) * 5 * 100);
   assert.equal(book.totalPnl, 100);
   assert.equal(book.totalMargin, (0.1 * 61000) / 5);
-  assert.equal(book.rows[1].pending, true);
-  assert.equal(book.rows[1].symbol, "PF_ETHUSD");
+  assert.equal(book.rows.length, 1);
+  assert.equal(book.rows.some((row) => row.symbol === "PF_ETHUSD"), false);
   assert.equal(buildOpenFutures([], []).rows.length, 0);
 });
 
