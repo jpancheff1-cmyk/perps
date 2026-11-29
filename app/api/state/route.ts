@@ -30,12 +30,14 @@ export async function GET(request: NextRequest) {
     snapshot.account.connected ? snapshot.account.portfolioValue : null,
     snapshot.account.connected ? snapshot.account.unrealizedPnl : null,
   );
+  const closes = await loadRecentCloses();
   return NextResponse.json(
     {
       ...snapshot,
       items: feed.items,
       trades: feed.trades,
-      recentCloses: await loadRecentCloses(),
+      recentCloses: closes.trades,
+      lastFillAt: closes.lastFillAt,
       equity: readEquity(),
       marketLiqs,
       quotes: quotes.quotes,

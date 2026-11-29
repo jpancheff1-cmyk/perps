@@ -286,6 +286,7 @@ export type DeskPayload = {
   trades: Trade[];
   bots: BotsView;
   recentCloses: RecentClose[];
+  lastFillAt: number | null;
   equity: EquityPoint[];
   marketLiqs: MarketLiquidation[];
   quotes: FuturesQuote[];

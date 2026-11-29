@@ -35,6 +35,7 @@ test("phone layout keeps the viewport, a closable dock, and a lighter background
   const panels = read("components/desk-panels.tsx");
   assert.match(panels, /Closed trades/);
   assert.match(panels, /no data/);
+  assert.match(panels, /Last scan:/);
   assert.equal(panels.includes("Xstocks"), false);
   assert.equal(panels.includes("DCA spot"), false);
 

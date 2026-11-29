@@ -8,8 +8,10 @@ export type { RecentClose };
 const CACHE_MS = 60_000;
 const LIMIT = 10;
 
-let cache: { at: number; trades: RecentClose[] } | null = null;
-let inflight: Promise<RecentClose[]> | null = null;
+export type RecentBook = { trades: RecentClose[]; lastFillAt: number | null };
+
+let cache: { at: number; book: RecentBook } | null = null;
+let inflight: Promise<RecentBook> | null = null;
 
 export function resetRecentClosesForTests() {
   cache = null;
@@ -33,20 +35,30 @@ export function recentCloses(fills: FillInput[], ledger: LedgerInput[] = [], lim
     }));
 }
 
-async function readCloses(): Promise<RecentClose[]> {
-  const history = await fetchKrakenHistory();
-  if (!history.ok) return [];
-  return recentCloses(history.fills, history.ledger);
+/** Newest fill time. An empty or unreadable book is null, not a guessed clock. */
+export function latestFillAt(fills: FillInput[]): number | null {
+  let best: number | null = null;
+  for (const fill of fills) {
+    if (!Number.isFinite(fill.time)) continue;
+    if (best == null || fill.time > best) best = fill.time;
+  }
+  return best;
 }
 
-/** Read-only. A missing key or a failed history read is an empty list, not a made-up trade. */
-export async function loadRecentCloses(now = Date.now()): Promise<RecentClose[]> {
-  if (cache && now >= cache.at && now - cache.at < CACHE_MS) return cache.trades;
+async function readBook(): Promise<RecentBook> {
+  const history = await fetchKrakenHistory();
+  if (!history.ok) return { trades: [], lastFillAt: null };
+  return { trades: recentCloses(history.fills, history.ledger), lastFillAt: latestFillAt(history.fills) };
+}
+
+/** Read-only. A missing key or a failed history read is an empty book, not a made-up trade. */
+export async function loadRecentCloses(now = Date.now()): Promise<RecentBook> {
+  if (cache && now >= cache.at && now - cache.at < CACHE_MS) return cache.book;
   if (inflight) return inflight;
-  inflight = readCloses()
-    .then((trades) => {
-      cache = { at: Date.now(), trades };
-      return trades;
+  inflight = readBook()
+    .then((book) => {
+      cache = { at: Date.now(), book };
+      return book;
     })
     .finally(() => {
       inflight = null;

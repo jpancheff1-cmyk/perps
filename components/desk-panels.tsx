@@ -1,11 +1,11 @@
 import { formatPrice, formatUsd, toneClass } from "@/lib/format";
-import { pipelineHealth, type PipelineHealth } from "@/lib/pipeline";
+import { lastPaperboyScan } from "@/lib/pipeline";
 import type { RecentClose } from "@/lib/recent-closes";
 import { formatSofiaStamp } from "@/lib/time";
 import type { ActivityItem } from "@/lib/types";
 
-export function DeskPanels({ closes, items }: { closes: RecentClose[]; items: ActivityItem[] }) {
-  const pipeline = pipelineHealth(items);
+export function DeskPanels({ closes, items, lastFillAt }: { closes: RecentClose[]; items: ActivityItem[]; lastFillAt: number | null }) {
+  const scan = lastPaperboyScan(items);
   return (
     <>
       <section id="closes" className="g-closes fui-panel flex flex-col gap-0.5 overflow-auto px-2.5 py-1">
@@ -27,22 +27,17 @@ export function DeskPanels({ closes, items }: { closes: RecentClose[]; items: Ac
           </div>
         )}
       </section>
-      <section id="pipeline" className="g-pipeline fui-panel flex flex-col gap-0.5 overflow-auto px-2.5 py-1">
-        <Head title="Pipeline" tag={pipeline.feedRun == null ? "NO DATA" : "FEED"} tone={pipeline.feedRun == null ? "yellow" : "cyan"} />
-        <div className="grid gap-0.5">
-          <Line label="4h feed" value={pipeline.feedRun == null ? "no data" : formatSofiaStamp(pipeline.feedRun)} />
-          <Line label="Last signal" value={signalLabel(pipeline)} />
-          {pipeline.stages.map((stage) => (
-            <Line key={stage.name} label={stage.name} value={stage.status} />
-          ))}
-        </div>
+      <section id="pipeline" className="g-pipeline fui-panel flex items-center px-2.5 py-1">
+        <p className="min-w-0 truncate text-[13px] leading-tight text-[#d7eef8]">
+          Last scan: {when(scan)} · Last trade: {when(lastFillAt)}
+        </p>
       </section>
     </>
   );
 }
 
-function signalLabel(pipeline: PipelineHealth) {
-  return pipeline.lastSignal == null ? "no data" : pipeline.lastSignal;
+function when(ms: number | null) {
+  return ms == null ? "—" : formatSofiaStamp(ms).replace(",", "");
 }
 
 function Head({ title, tag, tone = "cyan" }: { title: string; tag: string; tone?: "cyan" | "green" | "yellow" }) {
@@ -52,14 +47,5 @@ function Head({ title, tag, tone = "cyan" }: { title: string; tag: string; tone?
       <h2 className="truncate text-[11px] tracking-[0.12em] text-[#9fd8ff] uppercase">{title}</h2>
       <span className={`shrink-0 text-[10px] uppercase ${color}`}>{tag}</span>
     </div>
-  );
-}
-
-function Line({ label, value }: { label: string; value: string }) {
-  return (
-    <p className="flex items-baseline justify-between gap-3 text-[14px] leading-tight uppercase">
-      <span className="text-[#8fb4c9]">{label}</span>
-      <span className="truncate text-[#e7f6ff]">{value}</span>
-    </p>
   );
 }

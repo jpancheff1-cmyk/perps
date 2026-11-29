@@ -175,6 +175,7 @@ export function demoDesk(now = Date.now()): DeskPayload {
     trades,
     bots: demoBots(now),
     recentCloses: [],
+    lastFillAt: null,
     marketLiqs: [
       { symbol: "PF_XBTUSD", side: "sell", size: 0.42, price: 61240, time: now - 75_000 },
     ],

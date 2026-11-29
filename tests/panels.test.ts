@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { pipelineHealth } from "../lib/pipeline.ts";
+import { lastPaperboyScan } from "../lib/pipeline.ts";
 import type { FillInput } from "../lib/performance.ts";
-import { recentCloses } from "../lib/recent-closes.ts";
+import { latestFillAt, recentCloses } from "../lib/recent-closes.ts";
 import type { ActivityItem } from "../lib/types.ts";
 
 function fill(id: string, symbol: string, side: "buy" | "sell", size: number, price: number, time: number): FillInput {
@@ -37,27 +37,24 @@ test("recent closes are the last ten Kraken round trips with entry, exit, and ne
   assert.equal(recentCloses([], []).length, 0);
 });
 
-test("pipeline health uses stored posts and leaves unknown stages as no data", () => {
-  const empty = pipelineHealth([]);
-  assert.equal(empty.feedRun, null);
-  assert.equal(empty.lastSignal, null);
-  assert.deepEqual(
-    empty.stages.map((stage) => stage.status),
-    ["no data", "no data", "no data", "no data"],
-  );
-  const now = Date.parse("2026-11-28T16:00:00Z");
-  const filled = pipelineHealth([
+test("the pipeline line uses the latest Paperboy brief and the latest Kraken fill", () => {
+  assert.equal(lastPaperboyScan([]), null);
+  const now = Date.parse("2026-11-29T16:00:00Z");
+  const scan = lastPaperboyScan([
     item("a", "paperboy", "status", "Feed", now - 5_000),
-    item("b", "paperboy", "brief", "4h close", now),
-    item("c", "trading.exe", "close", "ETH", now - 1_000),
-    item("d", "you", "chat", "hello", now + 1_000),
+    item("b", "paperboy", "brief", "4h close", now - 86_400_000),
+    item("c", "paperboy", "brief", "4h close", now),
+    item("d", "trading.exe", "close", "ETH", now + 1_000),
   ]);
-  assert.equal(filled.feedRun, now);
-  assert.equal(filled.lastSignal, null);
-  assert.equal(filled.stages[0].status, "brief");
-  assert.equal(filled.stages[1].status, "no data");
-  assert.equal(filled.stages[2].status, "no data");
-  assert.equal(filled.stages[3].status, "close");
+  assert.equal(scan, now);
+  assert.equal(latestFillAt([]), null);
+  assert.equal(latestFillAt([fill("a", "PF_ETHUSD", "buy", 1, 100, 1_000), fill("b", "PF_ETHUSD", "sell", 1, 110, 4_000)]), 4_000);
+  const panel = fs.readFileSync(new URL("../components/desk-panels.tsx", import.meta.url), "utf8");
+  assert.match(panel, /Last scan:/);
+  assert.match(panel, /Last trade:/);
+  assert.equal(panel.includes("San Holo"), false);
+  assert.equal(panel.includes("Last signal"), false);
+  assert.equal(panel.includes("Shuriken"), false);
 });
 
 test("the desk no longer renders xStocks or DCA spot", () => {
