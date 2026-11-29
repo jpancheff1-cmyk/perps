@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSnapshot } from "@/lib/account-poller";
 import { readFeed } from "@/lib/activity-store";
-import { loadBotsView, withMarketDca } from "@/lib/bots";
+import { loadRecentCloses } from "@/lib/recent-closes";
 import { readEquity } from "@/lib/equity-store";
 import { getFuturesQuotes, getTickerPrices } from "@/lib/futures-quotes";
 import { getMarketLiquidations } from "@/lib/market-liqs";
@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
       ...snapshot,
       items: feed.items,
       trades: feed.trades,
-      bots: withMarketDca(await loadBotsView(), snapshot.spot, snapshot.earn),
+      recentCloses: await loadRecentCloses(),
       equity: readEquity(),
       marketLiqs,
       quotes: quotes.quotes,

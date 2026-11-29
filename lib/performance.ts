@@ -52,6 +52,10 @@ export type ClosedRoundTrip = {
   closedAt: number;
   pnlUsd: number;
   rMultiple: number | null;
+  /** Average entry of the round trip, when the fills supplied a price. */
+  entry?: number;
+  /** Price of the fill that flattened the round trip. */
+  exit?: number;
 };
 
 export type CashEvent = {
@@ -444,6 +448,8 @@ function toTrade(book: Book, fill: AnnotatedFill): ClosedRoundTrip | null {
     closedAt: fill.time,
     pnlUsd: book.pnl,
     rMultiple: null,
+    entry: book.avg,
+    exit: fill.price,
   };
 }
 
