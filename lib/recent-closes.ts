@@ -46,20 +46,24 @@ export function latestFillAt(fills: FillInput[]): number | null {
   return best;
 }
 
-async function readBook(): Promise<RecentBook> {
+async function readBook(): Promise<RecentBook | null> {
   const history = await fetchKrakenHistory({ since: CLOSES_SINCE_MS, pageCap: 80, paceMs: 200 });
-  if (!history.ok) return { trades: [], lastFillAt: null };
+  if (!history.ok) {
+    console.error(`[kraken-fills] ${history.message}`);
+    return null;
+  }
   return { trades: recentCloses(history.fills, history.ledger), lastFillAt: latestFillAt(history.fills) };
 }
 
-/** Read-only. A missing key or a failed history read is an empty book, not a made-up trade. */
+/** Read-only. A missing key or a failed history read is an empty book, not a made-up trade. A failure is not cached. */
 export async function loadRecentCloses(now = Date.now()): Promise<RecentBook> {
   if (cache && now >= cache.at && now - cache.at < CACHE_MS) return cache.book;
   if (inflight) return inflight;
+  const empty = { trades: [], lastFillAt: null };
   inflight = readBook()
     .then((book) => {
-      cache = { at: Date.now(), book };
-      return book;
+      if (book) cache = { at: Date.now(), book };
+      return book ?? cache?.book ?? empty;
     })
     .finally(() => {
       inflight = null;
