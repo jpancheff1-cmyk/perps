@@ -1,6 +1,6 @@
 import { nextKrakenNonce, signKrakenRequest } from "./kraken";
 import { finite } from "./format";
-import { LIVE_START_MS, type FillInput, type LedgerInput, type LedgerKind } from "./performance";
+import { isLinearSymbol, isUsdAsset, LIVE_START_MS, type FillInput, type LedgerInput, type LedgerKind } from "./performance";
 
 const ALLOWED_PATHS = new Set(["/api/v3/fills", "/api/history/v3/account-log"]);
 const PAGE_CAP = 10;
@@ -23,6 +23,8 @@ export type HistoryFetch = {
   ok: true;
   fills: FillInput[];
   ledger: LedgerInput[];
+  /** Raw account-log rows returned by Kraken, before the P&L filter. */
+  logFetched: number;
   truncated: boolean;
   warning: string | null;
 };
@@ -96,6 +98,18 @@ function isFundingInfo(info: string) {
   return info === "funding rate change" || info.startsWith("funding rate payment");
 }
 
+function hasCash(fee: number | null, realized: number | null, funding: number | null, liquidation: number | null) {
+  return [fee, realized, funding, liquidation].some((value) => value != null && value !== 0);
+}
+
+/** Missing asset is treated as USD, matching the profit total. Inverse non-USD rows are left out. */
+function keepAsset(row: Record<string, unknown>) {
+  const asset = typeof row.asset === "string" ? row.asset : "";
+  if (!asset.trim() || isUsdAsset(asset)) return true;
+  const contract = typeof row.contract === "string" ? row.contract : "";
+  return isLinearSymbol(contract);
+}
+
 export function parseFills(json: unknown): ParsedFill[] {
   const root = asRecord(json);
   const rows = Array.isArray(root?.fills) ? root.fills : Array.isArray(json) ? json : [];
@@ -135,10 +149,17 @@ export function parseAccountLog(json: unknown): LedgerInput[] {
     const row = asRecord(value);
     if (!row || typeof row.info !== "string") continue;
     const info = row.info.trim().toLowerCase();
-    const kind: LedgerKind | null = TRADE_INFO.has(info) ? "trade" : isFundingInfo(info) ? "funding" : null;
-    if (!kind) continue;
+    const fee = finite(row.fee);
+    const realizedPnl = finite(row.realized_pnl ?? row.realizedPnl);
+    const realizedFunding = finite(row.realized_funding ?? row.realizedFunding);
+    const liquidationFee = finite(row.liquidation_fee ?? row.liquidationFee);
+    const tradeLike = TRADE_INFO.has(info);
+    const fundingLike = isFundingInfo(info);
+    if (!tradeLike && !fundingLike && !hasCash(fee, realizedPnl, realizedFunding, liquidationFee)) continue;
+    if (!keepAsset(row)) continue;
     const time = eventMillis(row.date ?? row.time);
     if (time == null) continue;
+    const kind: LedgerKind = fundingLike && !tradeLike ? "funding" : "trade";
     const id = String(row.booking_uid ?? row.id ?? `${kind}-${time}-${entries.length}`);
     const execution = typeof row.execution === "string" && row.execution.trim() ? row.execution.trim() : null;
     entries.push({
@@ -148,10 +169,10 @@ export function parseAccountLog(json: unknown): LedgerInput[] {
       contract: typeof row.contract === "string" && row.contract.trim() ? row.contract.trim() : null,
       asset: typeof row.asset === "string" && row.asset.trim() ? row.asset.trim() : null,
       time,
-      fee: finite(row.fee),
-      realizedPnl: finite(row.realized_pnl ?? row.realizedPnl),
-      realizedFunding: finite(row.realized_funding ?? row.realizedFunding),
-      liquidationFee: finite(row.liquidation_fee ?? row.liquidationFee),
+      fee,
+      realizedPnl,
+      realizedFunding,
+      liquidationFee,
       tradePrice: finite(row.trade_price ?? row.tradePrice),
     });
   }
@@ -221,32 +242,39 @@ async function fetchFills(since: number, pageCap: number, paceMs: number, raw?: 
   };
 }
 
+/** Same page size as the profit reader. Continuation uses the raw log id, not the filtered row count. */
+const LOG_COUNT = 1000;
+
 async function fetchLog(since: number, pageCap: number, paceMs: number, raw?: unknown[]) {
   const entries: LedgerInput[] = [];
   const seen = new Set<string>();
-  let cursor = since;
+  let from = 1;
   let truncated = false;
+  let fetched = 0;
   for (let page = 0; page < pageCap; page += 1) {
     if (page > 0 && paceMs > 0) await pause(paceMs);
-    const query = `count=500&since=${cursor}&sort=asc`;
+    const query = `count=${LOG_COUNT}&from=${from}&sort=asc`;
     const json = await readJson(`/api/history/v3/account-log?${query}`, query, nextKrakenNonce(), paceMs > 0);
-    if (raw) raw.push(...listRows(json, "logs"));
-    const batch = parseAccountLog(json);
-    if (batch.length === 0) break;
-    let added = 0;
-    for (const entry of batch) {
+    const rawRows = listRows(json, "logs");
+    if (raw) raw.push(...rawRows);
+    fetched += rawRows.length;
+    if (rawRows.length === 0) break;
+    for (const entry of parseAccountLog(json)) {
       if (seen.has(entry.id)) continue;
       seen.add(entry.id);
       if (entry.time >= since) entries.push(entry);
-      added += 1;
     }
-    const last = batch[batch.length - 1];
-    const more = batch.length >= 500 && added > 0 && last.time + 1 > cursor;
-    if (!more) break;
-    cursor = last.time + 1;
+    if (rawRows.length < LOG_COUNT) break;
+    const last = asRecord(rawRows[rawRows.length - 1]);
+    const lastId = finite(last?.id);
+    if (lastId == null || lastId + 1 <= from) {
+      truncated = true;
+      break;
+    }
+    from = lastId + 1;
     if (page === pageCap - 1) truncated = true;
   }
-  return { entries, truncated };
+  return { entries, truncated, fetched };
 }
 
 export type HistoryWindow = { since?: number; pageCap?: number; paceMs?: number };
@@ -262,15 +290,17 @@ export async function fetchKrakenHistory(window?: HistoryWindow): Promise<Histor
     let ledger: LedgerInput[] = [];
     let warning: string | null = null;
     let logTruncated = false;
+    let logFetched = 0;
     try {
       const log = await fetchLog(since, pageCap, paceMs);
       ledger = log.entries;
       logTruncated = log.truncated;
+      logFetched = log.fetched;
     } catch {
       warning = "Fees and funding were not available from the account log.";
     }
     const kept = window ? fills.fills : fills.fills.filter((fill) => fill.time >= since);
-    return { ok: true, fills: kept, ledger, truncated: fills.truncated || logTruncated, warning };
+    return { ok: true, fills: kept, ledger, logFetched, truncated: fills.truncated || logTruncated, warning };
   } catch (error) {
     return { ok: false, message: publicError(error) };
   }
@@ -282,6 +312,7 @@ export type ClosedTradeSource = {
   ledger: LedgerInput[];
   rawFills: unknown[];
   rawLogs: unknown[];
+  logFetched: number;
   truncated: boolean;
   warning: string | null;
 };
@@ -296,14 +327,16 @@ export async function fetchClosedTradeSource(since: number, pageCap = 80, paceMs
     let ledger: LedgerInput[] = [];
     let warning: string | null = null;
     let logTruncated = false;
+    let logFetched = 0;
     try {
       const log = await fetchLog(since, pageCap, paceMs, rawLogs);
       ledger = log.entries;
       logTruncated = log.truncated;
+      logFetched = log.fetched;
     } catch (error) {
       warning = publicError(error);
     }
-    return { ok: true, fills: fills.fills, ledger, rawFills, rawLogs, truncated: fills.truncated || logTruncated, warning };
+    return { ok: true, fills: fills.fills, ledger, rawFills, rawLogs, logFetched, truncated: fills.truncated || logTruncated, warning };
   } catch (error) {
     return { ok: false, message: publicError(error) };
   }
