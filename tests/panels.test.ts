@@ -105,6 +105,49 @@ test("HYPE scale-out uses account-log cash and a volume-weighted exit, not one p
   assert.ok(Math.abs(again[0].pnlUsd - 9.6) < 1e-6);
 });
 
+test("a flip closes one trip and opens the next, and two flats stay separate", () => {
+  const t0 = CLOSES_SINCE_MS + 86_400_000;
+  const flip = recentCloses(
+    [
+      fill("a", "PF_HYPEUSD", "buy", 5, 100, t0),
+      fill("b", "PF_HYPEUSD", "sell", 8, 110, t0 + 1_000),
+      fill("c", "PF_HYPEUSD", "buy", 3, 100, t0 + 2_000),
+    ],
+    [
+      log("close-long", "PF_HYPEUSD", t0 + 1_000, 50, 0.2),
+      log("close-short", "PF_HYPEUSD", t0 + 2_000, 30, 0.2),
+    ],
+  );
+  assert.equal(flip.length, 2);
+  assert.equal(flip[1].side, "long");
+  assert.equal(flip[1].size, 5);
+  assert.equal(flip[1].entry, 100);
+  assert.equal(flip[1].exit, 110);
+  assert.ok(Math.abs(flip[1].pnlUsd - 49.8) < 1e-6);
+  assert.equal(flip[0].side, "short");
+  assert.equal(flip[0].size, 3);
+  assert.equal(flip[0].entry, 110);
+  assert.equal(flip[0].exit, 100);
+  assert.ok(Math.abs(flip[0].pnlUsd - 29.8) < 1e-6);
+  const separate = recentCloses(
+    [
+      fill("o1", "PF_NEARUSD", "sell", 10, 3, t0),
+      fill("c1", "PF_NEARUSD", "buy", 10, 2.8, t0 + 1_000),
+      fill("o2", "PF_NEARUSD", "sell", 4, 2.5, t0 + 5_000),
+      fill("c2", "PF_NEARUSD", "buy", 4, 2.4, t0 + 6_000),
+    ],
+    [log("n1", "pf_nearusd", t0 + 1_000, 2, 0.1), log("n2", "PF_NEARUSD", t0 + 6_000, 0.4, 0)],
+  );
+  assert.equal(separate.length, 2);
+  assert.equal(separate[0].size, 4);
+  assert.equal(separate[1].size, 10);
+  assert.ok(Math.abs(separate[1].pnlUsd - 1.9) < 1e-6);
+  assert.ok(Math.abs(separate[0].pnlUsd - 0.4) < 1e-6);
+  const estimate = recentCloses([fill("o", "PF_HYPEUSD", "buy", 2, 10, t0), fill("c", "PF_HYPEUSD", "sell", 2, 11, t0 + 1_000)], []);
+  assert.equal(estimate[0].estimate, true);
+  assert.equal(estimate[0].pnlUsd, 2);
+});
+
 test("closed-trade history pages until the fills cross 1 Nov and then stops", async () => {
   const previous = { key: process.env.KRAKEN_FUTURES_API_KEY, secret: process.env.KRAKEN_FUTURES_API_SECRET };
   const originalFetch = globalThis.fetch;

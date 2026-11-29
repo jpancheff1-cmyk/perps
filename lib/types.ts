@@ -274,6 +274,11 @@ export type RecentClose = {
   exit: number;
   pnlUsd: number;
   closedAt: number;
+  /** Max absolute position during the trip. Not the sum of the fills. */
+  size: number;
+  openedAt: number;
+  /** True when no account-log row fell in the trip, so P&L is a price estimate. */
+  estimate: boolean;
 };
 
 export type DeskPayload = {

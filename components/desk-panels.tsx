@@ -25,7 +25,7 @@ export function DeskPanels({ closes, items, lastFillAt }: { closes: RecentClose[
                     {trade.coin} {trade.side} {formatPrice(trade.entry)} → {formatPrice(trade.exit)}
                   </span>
                   <span className={`shrink-0 tabular-nums ${toneClass(trade.pnlUsd)}`}>
-                    {formatUsd(trade.pnlUsd)} · {formatSofiaStamp(trade.closedAt)}
+                    {formatUsd(trade.pnlUsd)}{trade.estimate ? " est" : ""} · {formatSofiaStamp(trade.closedAt)}
                   </span>
                 </p>
               ))}
