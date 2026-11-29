@@ -149,6 +149,36 @@ test("a failed Kraken account read logs the public error and not the key", async
   }
 });
 
+test("overlapping account reads share one futures fetch", async () => {
+  const previous = {
+    key: process.env.KRAKEN_FUTURES_API_KEY,
+    secret: process.env.KRAKEN_FUTURES_API_SECRET,
+  };
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  process.env.KRAKEN_FUTURES_API_KEY = "futures-read-key";
+  process.env.KRAKEN_FUTURES_API_SECRET = Buffer.from("futures-account-secret").toString("base64");
+  globalThis.fetch = async (input) => {
+    calls += 1;
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const url = String(input);
+    if (url.endsWith("/api/v3/accounts")) return Response.json({ accounts: { flex: { portfolioValue: 3392.68, marginEquity: 1 } } });
+    return Response.json({ openPositions: [], openOrders: [] });
+  };
+  try {
+    const [first, second] = await Promise.all([fetchKrakenAccount(), fetchKrakenAccount()]);
+    assert.equal(first.portfolioValue, 3392.68);
+    assert.equal(second.portfolioValue, 3392.68);
+    assert.equal(calls, 3);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previous.key == null) delete process.env.KRAKEN_FUTURES_API_KEY;
+    else process.env.KRAKEN_FUTURES_API_KEY = previous.key;
+    if (previous.secret == null) delete process.env.KRAKEN_FUTURES_API_SECRET;
+    else process.env.KRAKEN_FUTURES_API_SECRET = previous.secret;
+  }
+});
+
 test("an empty flex book uses initial margin, not the collateral haircut", () => {
   const parsed = parseKrakenAccount(
     {
