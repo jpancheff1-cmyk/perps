@@ -20,6 +20,8 @@ export function resetRecentClosesForTests() {
   inflight = null;
 }
 
+const NEAR_MS = 120_000;
+
 type OpenTrip = {
   side: "long" | "short";
   pos: number;
@@ -30,6 +32,21 @@ type OpenTrip = {
   closeQty: number;
   closeNotional: number;
   pricePnl: number;
+  fillIds: string[];
+};
+
+type Draft = {
+  symbol: string;
+  side: "long" | "short";
+  openedAt: number;
+  closedAt: number;
+  openQty: number;
+  openNotional: number;
+  closeQty: number;
+  closeNotional: number;
+  peak: number;
+  pricePnl: number;
+  fillIds: string[];
 };
 
 /** Fee paid is a positive cost. Funding and realized P&L are already signed. */
@@ -45,11 +62,63 @@ function sameContract(row: LedgerInput, symbol: string) {
   return (row.contract ?? "").toUpperCase() === symbol;
 }
 
+function sameFill(execution: string | null, fillId: string) {
+  return execution != null && execution.toLowerCase() === fillId.toLowerCase();
+}
+
+function take(claimed: Set<string>, bucket: LedgerInput[], row: LedgerInput) {
+  if (claimed.has(row.id)) return;
+  claimed.add(row.id);
+  bucket.push(row);
+}
+
+/** A log row belongs to a trip when its execution id matches a fill, or its time sits in the trip window extended by two minutes and cut at the next trip. */
+function assignRows(symbol: string, drafts: Draft[], ledger: LedgerInput[], claimed: Set<string>, openAt: number | null) {
+  const buckets = drafts.map(() => [] as LedgerInput[]);
+  for (const row of ledger) {
+    const index = drafts.findIndex((draft) => draft.fillIds.some((id) => sameFill(row.execution, id)));
+    if (index >= 0) take(claimed, buckets[index], row);
+  }
+  let prevEnd = Number.NEGATIVE_INFINITY;
+  for (let index = 0; index < drafts.length; index += 1) {
+    const draft = drafts[index];
+    const next = drafts[index + 1];
+    const start = Math.max(draft.openedAt - NEAR_MS, prevEnd);
+    const capped = next ? Math.min(draft.closedAt + NEAR_MS, next.openedAt) : openAt != null ? Math.min(draft.closedAt + NEAR_MS, openAt) : draft.closedAt + NEAR_MS;
+    const end = openAt != null && !next && openAt > draft.closedAt ? Math.min(capped, openAt - 1) : capped;
+    for (const row of ledger) {
+      if (!sameContract(row, symbol) || row.time < start || row.time > end) continue;
+      take(claimed, buckets[index], row);
+    }
+    prevEnd = next && end >= next.openedAt ? end + 1 : end;
+  }
+  if (openAt == null && drafts.length > 0) {
+    const first = drafts[0].openedAt - NEAR_MS;
+    for (const row of ledger) {
+      if (!sameContract(row, symbol) || row.time < first) continue;
+      let best = 0;
+      let bestDist = Number.POSITIVE_INFINITY;
+      for (let index = 0; index < drafts.length; index += 1) {
+        const draft = drafts[index];
+        const dist = row.time < draft.openedAt ? draft.openedAt - row.time : row.time > draft.closedAt ? row.time - draft.closedAt : 0;
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = index;
+        }
+      }
+      take(claimed, buckets[best], row);
+    }
+  }
+  return buckets;
+}
+
+export type ClosedTradeBook = { trips: RecentClose[]; matchedIds: string[] };
+
 /**
  * Flat-to-flat trips from a signed position. Entry and exit are volume-weighted.
- * Net P&L is account-log cash inside the trip window. Price math is only used when that window has no log rows.
+ * Net P&L is account-log cash for the trip. Price math is only used when that trip has no log rows.
  */
-export function recentCloses(fills: FillInput[], ledger: LedgerInput[] = [], since = CLOSES_SINCE_MS): RecentClose[] {
+export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], since = CLOSES_SINCE_MS): ClosedTradeBook {
   const bySymbol = new Map<string, FillInput[]>();
   for (const fill of fills) {
     if (!fill.symbol.trim() || !(fill.size > 0) || !(fill.price > 0) || !Number.isFinite(fill.time)) continue;
@@ -64,24 +133,24 @@ export function recentCloses(fills: FillInput[], ledger: LedgerInput[] = [], sin
   for (const [symbol, list] of bySymbol) {
     list.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
     let trip: OpenTrip | null = null;
+    const drafts: Draft[] = [];
     const emit = (closedAt: number) => {
       if (!trip || trip.closeQty <= 0 || trip.openQty <= 0 || closedAt < since) {
         trip = null;
         return;
       }
-      const rows = ledger.filter((row) => !claimed.has(row.id) && sameContract(row, symbol) && row.time >= trip!.openedAt && row.time <= closedAt);
-      for (const row of rows) claimed.add(row.id);
-      const estimate = rows.length === 0;
-      out.push({
-        coin: coinFromPerp(symbol),
+      drafts.push({
+        symbol,
         side: trip.side,
-        entry: trip.openNotional / trip.openQty,
-        exit: trip.closeNotional / trip.closeQty,
-        pnlUsd: estimate ? trip.pricePnl : rows.reduce((sum, row) => sum + logCash(row), 0),
-        closedAt,
         openedAt: trip.openedAt,
-        size: trip.peak,
-        estimate,
+        closedAt,
+        openQty: trip.openQty,
+        openNotional: trip.openNotional,
+        closeQty: trip.closeQty,
+        closeNotional: trip.closeNotional,
+        peak: trip.peak,
+        pricePnl: trip.pricePnl,
+        fillIds: trip.fillIds,
       });
       trip = null;
     };
@@ -98,8 +167,10 @@ export function recentCloses(fills: FillInput[], ledger: LedgerInput[] = [], sin
           closeQty: 0,
           closeNotional: 0,
           pricePnl: 0,
+          fillIds: [],
         };
       }
+      trip.fillIds.push(fill.id);
       const increasing = Math.sign(delta) === (trip.side === "long" ? 1 : -1) || atZero(trip.pos);
       if (increasing && Math.sign(trip.pos + delta) !== (trip.side === "long" ? -1 : 1)) {
         const qty = Math.abs(delta);
@@ -134,26 +205,59 @@ export function recentCloses(fills: FillInput[], ledger: LedgerInput[] = [], sin
           closeQty: 0,
           closeNotional: 0,
           pricePnl: 0,
+          fillIds: [fill.id],
         };
         continue;
       }
       trip.pos = nextPos;
     }
+    const openAt = trip && !atZero(trip.pos) ? trip.openedAt : null;
+    const buckets = assignRows(symbol, drafts, ledger, claimed, openAt);
+    drafts.forEach((draft, index) => {
+      const rows = buckets[index];
+      const estimate = rows.length === 0;
+      out.push({
+        coin: coinFromPerp(symbol),
+        side: draft.side,
+        entry: draft.openNotional / draft.openQty,
+        exit: draft.closeNotional / draft.closeQty,
+        pnlUsd: estimate ? draft.pricePnl : rows.reduce((sum, row) => sum + logCash(row), 0),
+        closedAt: draft.closedAt,
+        openedAt: draft.openedAt,
+        size: draft.peak,
+        estimate,
+      });
+    });
   }
-  return out.sort((a, b) => b.closedAt - a.closedAt || a.coin.localeCompare(b.coin) || a.side.localeCompare(b.side));
+  return {
+    trips: out.sort((a, b) => b.closedAt - a.closedAt || a.coin.localeCompare(b.coin) || a.side.localeCompare(b.side)),
+    matchedIds: [...claimed],
+  };
 }
 
-export function reconcileClosedTrades(trips: RecentClose[], ledger: LedgerInput[], since = CLOSES_SINCE_MS) {
+export function recentCloses(fills: FillInput[], ledger: LedgerInput[] = [], since = CLOSES_SINCE_MS): RecentClose[] {
+  return closedTradeBook(fills, ledger, since).trips;
+}
+
+export function reconcileClosedTrades(trips: RecentClose[], ledger: LedgerInput[], since = CLOSES_SINCE_MS, matchedIds: readonly string[] = []) {
   const rows = ledger.filter((row) => row.time >= since);
-  const log = rows.reduce((sum, row) => sum + logCash(row), 0);
-  const sum = trips.reduce((total, trip) => total + trip.pnlUsd, 0);
-  const unmatched = rows.filter((row) => {
-    const symbol = (row.contract ?? "").toUpperCase();
-    if (!symbol) return true;
-    const coin = coinFromPerp(symbol);
-    return !trips.some((trip) => trip.coin === coin && row.time >= trip.openedAt && row.time <= trip.closedAt);
-  });
-  return { sum, log, diff: sum - log, unmatched };
+  const matched = new Set(matchedIds);
+  const matchedRows = rows.filter((row) => matched.has(row.id));
+  const unmatched = rows.filter((row) => !matched.has(row.id));
+  const shown = trips.filter((trip) => !trip.estimate);
+  const sum = shown.reduce((total, trip) => total + trip.pnlUsd, 0);
+  const matchedSum = matchedRows.reduce((total, row) => total + logCash(row), 0);
+  const unmatchedSum = unmatched.reduce((total, row) => total + logCash(row), 0);
+  return {
+    sum,
+    log: matchedSum + unmatchedSum,
+    diff: sum - (matchedSum + unmatchedSum),
+    est: trips.length - shown.length,
+    matched: matchedRows.length,
+    matchedSum,
+    unmatched,
+    unmatchedSum,
+  };
 }
 
 /** Newest fill time. An empty or unreadable book is null, not a guessed clock. */
@@ -172,15 +276,21 @@ async function readBook(): Promise<RecentBook | null> {
     console.error(`[kraken-fills] ${history.message}`);
     return null;
   }
-  const trades = recentCloses(history.fills, history.ledger);
-  const check = reconcileClosedTrades(trades, history.ledger);
+  const book = closedTradeBook(history.fills, history.ledger);
+  const check = reconcileClosedTrades(book.trips, history.ledger, CLOSES_SINCE_MS, book.matchedIds);
+  const shown = book.trips.filter((trip) => !trip.estimate);
   const money = (value: number) => value.toFixed(2);
-  console.info(`closed-trades reconcile: trips=${trades.length} sum=${money(check.sum)} log=${money(check.log)} diff=${money(check.diff)}`);
+  console.info(
+    `closed-trades reconcile: trips=${shown.length} sum=${money(check.sum)} log=${money(check.log)} diff=${money(check.diff)} est=${check.est} matched=${check.matched} matchedSum=${money(check.matchedSum)} unmatched=${check.unmatched.length} unmatchedSum=${money(check.unmatchedSum)} fetched=${history.logFetched} truncated=${history.truncated}`,
+  );
+  if (history.warning) console.warn(`closed-trades reconcile: ${history.warning}`);
   if (Math.abs(check.diff) > 1) console.warn(`closed-trades reconcile: diff exceeds $1`);
-  for (const row of check.unmatched) {
+  const sample = check.unmatched.slice(0, 40);
+  for (const row of sample) {
     console.info(`closed-trades unmatched: contract=${row.contract ?? ""} time=${row.time} realized=${row.realizedPnl ?? 0} fee=${row.fee ?? 0} funding=${row.realizedFunding ?? 0}`);
   }
-  return { trades, lastFillAt: latestFillAt(history.fills) };
+  if (check.unmatched.length > sample.length) console.info(`closed-trades unmatched: ${check.unmatched.length - sample.length} more`);
+  return { trades: shown, lastFillAt: latestFillAt(history.fills) };
 }
 
 /** Read-only. A missing key or a failed history read is an empty book, not a made-up trade. A failure is not cached. */

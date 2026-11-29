@@ -5,7 +5,7 @@ import { fetchKrakenHistory } from "../lib/kraken-history.ts";
 import { signKrakenRequest } from "../lib/kraken.ts";
 import { lastPaperboyScan } from "../lib/pipeline.ts";
 import type { FillInput, LedgerInput } from "../lib/performance.ts";
-import { CLOSES_SINCE_MS, latestFillAt, recentCloses } from "../lib/recent-closes.ts";
+import { closedTradeBook, CLOSES_SINCE_MS, latestFillAt, logCash, recentCloses, reconcileClosedTrades } from "../lib/recent-closes.ts";
 import type { ActivityItem } from "../lib/types.ts";
 
 function fill(id: string, symbol: string, side: "buy" | "sell", size: number, price: number, time: number): FillInput {
@@ -146,6 +146,111 @@ test("a flip closes one trip and opens the next, and two flats stay separate", (
   const estimate = recentCloses([fill("o", "PF_HYPEUSD", "buy", 2, 10, t0), fill("c", "PF_HYPEUSD", "sell", 2, 11, t0 + 1_000)], []);
   assert.equal(estimate[0].estimate, true);
   assert.equal(estimate[0].pnlUsd, 2);
+});
+
+test("a nearby account-log row replaces price math, and estimates are not added into the reconcile sum", () => {
+  const t0 = CLOSES_SINCE_MS + 86_400_000;
+  const fills = [fill("o", "PF_HYPEUSD", "buy", 2, 10, t0), fill("c", "PF_HYPEUSD", "sell", 2, 11, t0 + 1_000)];
+  const near = log("near", "PF_HYPEUSD", t0 + 1_000 + 90_000, 4, 0.25);
+  const book = closedTradeBook(fills, [near]);
+  assert.equal(book.trips[0].estimate, false);
+  assert.ok(Math.abs(book.trips[0].pnlUsd - 3.75) < 1e-6);
+  const check = reconcileClosedTrades(book.trips, [near], CLOSES_SINCE_MS, book.matchedIds);
+  assert.equal(check.est, 0);
+  assert.equal(check.matched, 1);
+  assert.equal(check.unmatched.length, 0);
+  assert.ok(Math.abs(check.diff) < 1e-6);
+
+  const priced = closedTradeBook(fills, []);
+  const pricedCheck = reconcileClosedTrades(priced.trips, [], CLOSES_SINCE_MS, priced.matchedIds);
+  assert.equal(priced.trips[0].estimate, true);
+  assert.equal(priced.trips[0].pnlUsd, 2);
+  assert.equal(pricedCheck.sum, 0);
+  assert.equal(pricedCheck.est, 1);
+  assert.equal(pricedCheck.diff, 0);
+
+  const byId = closedTradeBook(fills, [log("by-id", "PF_HYPEUSD", t0 + 86_400_000, 7, 0.5, 0, "C")]);
+  assert.equal(byId.trips[0].estimate, false);
+  assert.ok(Math.abs(byId.trips[0].pnlUsd - 6.5) < 1e-6);
+
+  const later = log("later", "PF_HYPEUSD", t0 + 3_600_000, 0, 0, -1.25);
+  const flat = closedTradeBook(fills, [near, later]);
+  const flatCheck = reconcileClosedTrades(flat.trips, [near, later], CLOSES_SINCE_MS, flat.matchedIds);
+  assert.equal(flatCheck.unmatched.length, 0);
+  assert.ok(Math.abs(flatCheck.diff) < 1e-6);
+  assert.ok(Math.abs(flatCheck.sum - (3.75 - 1.25)) < 1e-6);
+
+  const openBook = closedTradeBook(
+    [...fills, fill("o2", "PF_HYPEUSD", "buy", 1, 12, t0 + 10_000)],
+    [log("close-cash", "PF_HYPEUSD", t0 + 1_000, 4, 0.25), log("open-fund", "PF_HYPEUSD", t0 + 400_000, 0, 0, -2)],
+  );
+  const openCheck = reconcileClosedTrades(openBook.trips, [log("close-cash", "PF_HYPEUSD", t0 + 1_000, 4, 0.25), log("open-fund", "PF_HYPEUSD", t0 + 400_000, 0, 0, -2)], CLOSES_SINCE_MS, openBook.matchedIds);
+  assert.equal(openBook.trips.length, 1);
+  assert.equal(openBook.trips[0].estimate, false);
+  assert.ok(Math.abs(openBook.trips[0].pnlUsd - 3.75) < 1e-6);
+  assert.equal(openCheck.unmatched.length, 1);
+  assert.ok(Math.abs(openCheck.diff - 2) < 1e-6);
+});
+
+test("the account log is paged by id until the raw page is short, and every P&L row since 1 Nov is kept", async () => {
+  const previous = { key: process.env.KRAKEN_FUTURES_API_KEY, secret: process.env.KRAKEN_FUTURES_API_SECRET };
+  const originalFetch = globalThis.fetch;
+  process.env.KRAKEN_FUTURES_API_KEY = "read-key";
+  process.env.KRAKEN_FUTURES_API_SECRET = Buffer.from("history-test-secret").toString("base64");
+  const calls: string[] = [];
+  const after = new Date(CLOSES_SINCE_MS + 86_400_000).toISOString();
+  const before = new Date(CLOSES_SINCE_MS - 86_400_000).toISOString();
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/api/v3/fills")) return Response.json({ result: "success", fills: [] });
+    if (!url.includes("/account-log")) throw new Error(`unexpected ${url}`);
+    calls.push(url);
+    const from = Number(new URL(url).searchParams.get("from"));
+    if (from === 1) {
+      const logs = Array.from({ length: 1000 }, (_, index) => ({
+        id: index + 1,
+        booking_uid: `d-${index + 1}`,
+        date: before,
+        info: "deposit",
+        asset: "usd",
+        fee: 0,
+      }));
+      return Response.json({ logs });
+    }
+    if (from === 1001) {
+      return Response.json({
+        logs: [
+          { id: 1001, booking_uid: "t1", date: after, info: "futures trade", asset: "usd", contract: "PF_ETHUSD", fee: 1, realized_pnl: -500, realized_funding: 0 },
+          { id: 1002, booking_uid: "f1", date: after, info: "funding rate change", asset: "usd", contract: "PF_ETHUSD", fee: 0, realized_funding: -3 },
+          { id: 1003, booking_uid: "l1", date: after, info: "futures liquidation", asset: "usd", contract: "PF_ETHUSD", fee: 0, realized_pnl: -10, liquidation_fee: 4 },
+          { id: 1004, booking_uid: "a1", date: after, info: "admin adjustment", asset: "usd", contract: "PF_ETHUSD", fee: 2.5, realized_pnl: 0 },
+          { id: 1005, booking_uid: "old", date: before, info: "futures trade", asset: "usd", contract: "PF_ETHUSD", fee: 0, realized_pnl: 99 },
+          { id: 1006, booking_uid: "inv", date: after, info: "futures trade", asset: "xbt", contract: "PI_XBTUSD", fee: 1, realized_pnl: -50 },
+        ],
+      });
+    }
+    throw new Error(`unexpected from ${from}`);
+  };
+  try {
+    const history = await fetchKrakenHistory({ since: CLOSES_SINCE_MS, pageCap: 5, paceMs: 0 });
+    assert.equal(history.ok, true);
+    if (!history.ok) return;
+    assert.equal(history.logFetched, 1006);
+    assert.equal(history.truncated, false);
+    assert.deepEqual(history.ledger.map((row) => row.id), ["t1", "f1", "l1", "a1"]);
+    const cash = history.ledger.reduce((sum, row) => sum + logCash(row), 0);
+    assert.ok(Math.abs(cash - (-500 - 1 - 3 - 10 - 4 - 2.5)) < 1e-6);
+    assert.equal(calls.length, 2);
+    assert.match(calls[0], /count=1000&from=1&sort=asc/);
+    assert.match(calls[1], /from=1001/);
+    assert.equal(JSON.stringify(history).includes("history-test-secret"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previous.key == null) delete process.env.KRAKEN_FUTURES_API_KEY;
+    else process.env.KRAKEN_FUTURES_API_KEY = previous.key;
+    if (previous.secret == null) delete process.env.KRAKEN_FUTURES_API_SECRET;
+    else process.env.KRAKEN_FUTURES_API_SECRET = previous.secret;
+  }
 });
 
 test("closed-trade history pages until the fills cross 1 Nov and then stops", async () => {
