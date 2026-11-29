@@ -4,7 +4,7 @@ import test from "node:test";
 import { fetchKrakenHistory } from "../lib/kraken-history.ts";
 import { signKrakenRequest } from "../lib/kraken.ts";
 import { lastPaperboyScan } from "../lib/pipeline.ts";
-import type { FillInput } from "../lib/performance.ts";
+import type { FillInput, LedgerInput } from "../lib/performance.ts";
 import { CLOSES_SINCE_MS, latestFillAt, recentCloses } from "../lib/recent-closes.ts";
 import type { ActivityItem } from "../lib/types.ts";
 
@@ -46,6 +46,63 @@ test("closed trades are every round trip since 1 Nov 2026 Sofia, newest first", 
   assert.match(panel, /overflow-y-auto/);
   assert.match(panel, /Coin · side · entry → exit/);
   assert.match(panel, /max-h-\[160px\]/);
+});
+
+function log(id: string, contract: string, time: number, realized: number, fee: number, funding = 0, execution: string | null = null): LedgerInput {
+  return {
+    id,
+    kind: funding !== 0 && realized === 0 ? "funding" : "trade",
+    execution,
+    contract,
+    asset: "usd",
+    time,
+    fee,
+    realizedPnl: realized,
+    realizedFunding: funding,
+    liquidationFee: null,
+    tradePrice: null,
+  };
+}
+
+test("HYPE scale-out uses account-log cash and a volume-weighted exit, not one price-diff row", () => {
+  const open = CLOSES_SINCE_MS + 86_400_000;
+  const half = open + 3_600_000;
+  const stop = half + 3_600_000;
+  const fills = [
+    fill("o", "PF_HYPEUSD", "buy", 61.7, 40, open),
+    fill("a", "PF_HYPEUSD", "sell", 30.85, 42, half),
+    fill("b", "PF_HYPEUSD", "sell", 30.85, 30.292, stop),
+  ];
+  const priceOnly = recentCloses(fills, []);
+  assert.equal(priceOnly.length, 1);
+  assert.equal(priceOnly[0].side, "long");
+  const leg = (42 - 40) * 30.85 + (30.292 - 40) * 30.85;
+  assert.ok(Math.abs(priceOnly[0].pnlUsd - leg) < 1e-6);
+  assert.ok(Math.abs(priceOnly[0].exit - 30.292) > 1);
+  assert.ok(Math.abs((30.292 - 40) * 61.7 - -599) < 1);
+  const ledger = [
+    log("r1", "PF_HYPEUSD", half, 61.7, 1.2, 0, "a"),
+    log("r2", "PF_HYPEUSD", stop, -180, 1.4, 0, "b"),
+    log("f", "PF_HYPEUSD", half + 1_000, 0, 0, -3.5),
+  ];
+  const rows = recentCloses(fills, ledger);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].coin, "HYPE");
+  assert.equal(rows[0].side, "long");
+  assert.equal(rows[0].entry, 40);
+  assert.ok(Math.abs(rows[0].exit - (42 * 30.85 + 30.292 * 30.85) / 61.7) < 1e-6);
+  assert.ok(Math.abs(rows[0].pnlUsd - (61.7 - 1.2 - 180 - 1.4 - 3.5)) < 1e-6);
+  const again = recentCloses(
+    [
+      ...fills,
+      fill("o2", "PF_HYPEUSD", "buy", 10, 35, stop + 86_400_000),
+      fill("c2", "PF_HYPEUSD", "sell", 10, 36, stop + 2 * 86_400_000),
+    ],
+    [...ledger, log("r3", "PF_HYPEUSD", stop + 2 * 86_400_000, 10, 0.4, 0, "c2")],
+  );
+  assert.equal(again.length, 2);
+  assert.equal(again[0].closedAt, stop + 2 * 86_400_000);
+  assert.ok(Math.abs(again[0].pnlUsd - 9.6) < 1e-6);
 });
 
 test("closed-trade history pages until the fills cross 1 Nov and then stops", async () => {
