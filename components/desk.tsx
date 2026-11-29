@@ -586,9 +586,11 @@ function TotalProfit({ profit }: { profit: DeskPayload["futuresProfit"] | undefi
   const value = profit?.profit ?? null;
   const tone = value == null || value === 0 ? "text-[#f4fbff]" : value > 0 ? "text-[#39ff14]" : "text-[#ff5a7a]";
   return (
-    <div className="flex min-w-0 items-baseline justify-between gap-1 self-start whitespace-nowrap rounded border-2 border-solid border-[#39ff14] bg-[#39ff14]/15 px-1 py-px text-[11px] leading-none">
-      <span className="font-medium text-[#d8fff0]">Total profit</span>
-      <span className={`font-semibold tabular-nums ${tone}`}>{value == null ? (profit?.error ?? "—") : formatUsd(value)}</span>
+    <div className="relative min-w-0 self-start">
+      <div className="absolute top-0 right-0 flex w-max min-w-full items-baseline justify-between gap-1 whitespace-nowrap rounded border-2 border-solid border-[#39ff14] bg-[#39ff14]/15 px-1 py-px text-[11px] leading-none">
+        <span className="shrink-0 font-medium text-[#d8fff0]">Total profit</span>
+        <span className={`shrink-0 font-semibold tabular-nums ${tone}`}>{value == null ? (profit?.error ?? "—") : formatUsd(value)}</span>
+      </div>
     </div>
   );
 }
