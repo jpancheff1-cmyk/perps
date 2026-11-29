@@ -237,6 +237,11 @@ function demoBots(now: number): BotsView {
       upnl: 28.5,
       buys: 16,
       lastBuy: now - 86_400_000,
+      recent: [
+        { ts: now - 86_400_000, coin: "PEAQ", usdSpent: 25, qty: 550 },
+        { ts: now - 2 * 86_400_000, coin: "ZBCN", usdSpent: 25, qty: 3000 },
+      ],
+      note: null,
       coins: [
         { coin: "ZBCN", qty: 12000, investedUsd: 100, avgCost: 0.00833, price: 0.0091, valueUsd: 109.2, upnl: 9.2 },
         { coin: "PLUME", qty: 800, investedUsd: 100, avgCost: 0.125, price: 0.131, valueUsd: 104.8, upnl: 4.8 },

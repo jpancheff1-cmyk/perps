@@ -529,6 +529,8 @@ test("ingest stores xstocks and dca spot without a tape event", () => {
     assert.equal(view.xstocks.tradesAt10x, 1);
     assert.equal(view.dca.status, "running");
     assert.equal(view.dca.buys, 1);
+    assert.equal(view.dca.recent[0]?.coin, "ZBCN");
+    assert.equal(view.dca.recent[0]?.usdSpent, 25);
     assert.equal(view.dca.coins.find((coin) => coin.coin === "ZBCN")?.avgCost, 0.025);
     assert.equal(view.dca.coins.find((coin) => coin.coin === "ZBCN")?.valueUsd, 30);
     assert.equal(view.dca.coins.find((coin) => coin.coin === "ZBCN")?.upnl, 5);

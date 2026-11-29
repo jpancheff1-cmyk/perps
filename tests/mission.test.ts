@@ -9,7 +9,9 @@ import { applyIngest, readFeed, resetStoreForTests } from "../lib/activity-store
 import { SESSION_COOKIE, signSession } from "../lib/auth.ts";
 import { readLevels } from "../lib/levels.ts";
 import { buildOpenFutures, futuresPnlPct, futuresSide, sideBadge, withLivePrices } from "../lib/futures-book.ts";
-import { fetchKrakenEarn, fetchKrakenOpenOrders, fetchKrakenSpot, parseEarnAllocations, parseOpenOrders, parseSpotBalances, signSpotRequest } from "../lib/kraken-spot.ts";
+import { botsView, resetBotsForTests, withMarketDca } from "../lib/bots.ts";
+import { DCA_BALANCE, DCA_EMPTY, DCA_NO_EARN } from "../lib/dca-copy.ts";
+import { fetchKrakenEarn, fetchKrakenOpenOrders, fetchKrakenSpot, parseEarnAllocations, parseEarnHoldings, parseOpenOrders, parseSpotBalances, signSpotRequest } from "../lib/kraken-spot.ts";
 
 test("spot signature matches Kraken's documented AddOrder vector", () => {
   const secret = "kQH5HW/8p1uGOVjbgWA7FunAmGO8lsSUXNsu3eow76sz84Q18fWxnyRzBHCd3pd5nE9qa99HAZtuZuj6F1huXg==";
@@ -266,6 +268,53 @@ test("spot balances prefer BalanceEx and price them from the ticker", () => {
     totalUsd: 49.24,
     rewardedUsd: 0.07,
   });
+});
+
+test("DCA spot explains an empty bot report and keeps a Kraken balance when one exists", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "desk-dca-"));
+  const previous = process.env.DATA_DIR;
+  process.env.DATA_DIR = dir;
+  resetBotsForTests();
+  const panel = fs.readFileSync(new URL("../components/bots-strip.tsx", import.meta.url), "utf8");
+  assert.match(panel, /dca\.note/);
+  assert.match(panel, /dca\.recent/);
+  assert.match(panel, /holdingsLine/);
+  assert.match(panel, /label="Recent"/);
+  const empty = botsView();
+  const spot = { connected: true, assets: [], totalUsd: 0, updatedAt: 1 };
+  const earn = { connected: true, totalUsd: 0, rewardedUsd: 0, holdings: [], updatedAt: 1 };
+  const quiet = withMarketDca(empty, spot, earn);
+  assert.equal(quiet.dca.note, DCA_EMPTY);
+  assert.equal(quiet.dca.coins.length, 0);
+  assert.equal(quiet.dca.recent.length, 0);
+  const held = withMarketDca(empty, { ...spot, assets: [{ asset: "ZBCN.S", balance: 12000, usd: 109.2 }] }, earn);
+  assert.equal(held.dca.coins[0]?.coin, "ZBCN");
+  assert.equal(held.dca.coins[0]?.qty, 12000);
+  assert.equal(held.dca.valueUsd, 109.2);
+  assert.equal(held.dca.note, DCA_BALANCE);
+  assert.equal(held.dca.nextRun, null);
+  const staked = withMarketDca(
+    empty,
+    spot,
+    { ...earn, holdings: parseEarnHoldings({ result: { items: [{ native_asset: "PEAQ", amount_allocated: { total: { native: "2200", converted: "110.9" } } }] } }) },
+  );
+  assert.equal(staked.dca.coins[0]?.coin, "PEAQ");
+  assert.equal(staked.dca.coins[0]?.valueUsd, 110.9);
+  const unread = withMarketDca(empty, { connected: false, assets: [], totalUsd: null, updatedAt: null }, { connected: false, totalUsd: null, rewardedUsd: null, updatedAt: null });
+  assert.match(unread.dca.note ?? "", /not connected/);
+  const noEarn = withMarketDca(empty, spot, { connected: false, totalUsd: null, rewardedUsd: null, updatedAt: null });
+  assert.equal(noEarn.dca.note, DCA_NO_EARN);
+  const reported = withMarketDca(
+    { ...empty, dca: { ...empty.dca, buys: 1, coins: [{ coin: "VELO", qty: 10, investedUsd: 4, avgCost: 0.4, price: 0.5, valueUsd: 5, upnl: 1 }], recent: [{ ts: 10, coin: "VELO", usdSpent: 4, qty: 10 }] } },
+    { ...spot, assets: [{ asset: "ZBCN", balance: 1, usd: 1 }] },
+    earn,
+  );
+  assert.equal(reported.dca.coins[0]?.coin, "VELO");
+  assert.equal(reported.dca.note, null);
+  if (previous == null) delete process.env.DATA_DIR;
+  else process.env.DATA_DIR = previous;
+  resetBotsForTests();
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test("levels ingest keeps the latest book per coin", () => {

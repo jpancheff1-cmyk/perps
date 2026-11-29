@@ -123,6 +123,7 @@ export type EarnPayload = {
   message?: string;
   totalUsd: number | null;
   rewardedUsd: number | null;
+  holdings?: EarnHolding[];
   updatedAt: number | null;
 };
 
@@ -195,6 +196,13 @@ export type DcaCoinView = {
   upnl: number | null;
 };
 
+export type DcaBuyView = {
+  ts: number;
+  coin: string;
+  usdSpent: number | null;
+  qty: number | null;
+};
+
 export type DcaView = {
   status: string;
   nextRun: number | null;
@@ -204,6 +212,14 @@ export type DcaView = {
   coins: DcaCoinView[];
   buys: number | null;
   lastBuy: number | null;
+  recent: DcaBuyView[];
+  note: string | null;
+};
+
+export type EarnHolding = {
+  asset: string;
+  qty: number | null;
+  valueUsd: number | null;
 };
 
 export type BotsView = { xstocks: XStocksView; dca: DcaView };

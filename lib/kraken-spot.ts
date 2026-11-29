@@ -2,7 +2,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { finite } from "./format";
-import type { EarnPayload, SpotAsset, SpotOrder, SpotOrdersPayload, SpotPayload } from "./types";
+import type { EarnHolding, EarnPayload, SpotAsset, SpotOrder, SpotOrdersPayload, SpotPayload } from "./types";
 
 const ALLOWED = new Set(["/0/private/Balance", "/0/private/BalanceEx", "/0/private/OpenOrders", "/0/private/Earn/Allocations"]);
 
@@ -229,6 +229,31 @@ export function parseEarnAllocations(json: unknown): { totalUsd: number | null; 
   };
 }
 
+function allocatedAmount(value: unknown, side: "native" | "converted"): number | null {
+  const row = asRecord(value);
+  if (!row) return finite(value);
+  const total = asRecord(row.total) ?? row;
+  return finite(total[side]) ?? finite(row[side]);
+}
+
+/** Per-asset Earn balances. Read-only. A missing items list means the account total is all we know. */
+export function parseEarnHoldings(json: unknown): EarnHolding[] {
+  const result = asRecord(asRecord(json)?.result);
+  if (!Array.isArray(result?.items)) return [];
+  const holdings: EarnHolding[] = [];
+  for (const item of result.items) {
+    const row = asRecord(item);
+    if (!row) continue;
+    const asset = String(row.native_asset ?? row.asset ?? "").trim();
+    if (!asset) continue;
+    const qty = allocatedAmount(row.amount_allocated, "native");
+    const valueUsd = allocatedAmount(row.amount_allocated, "converted");
+    if ((qty ?? 0) <= 0 && (valueUsd ?? 0) <= 0) continue;
+    holdings.push({ asset, qty, valueUsd });
+  }
+  return holdings;
+}
+
 async function tickersFor(assets: string[]) {
   const pairs = [...new Set(assets.map((asset) => aliases(asset)[0]).filter((asset) => asset !== "USD" && asset !== "ZUSD"))].map((asset) => {
     if (asset === "XXBT" || asset === "XBT") return "XBTUSD";
@@ -325,5 +350,5 @@ export async function fetchKrakenEarn(): Promise<EarnPayload> {
     const message = permissionDenied(earned.detail) ? `needs Earn query permission: ${earned.detail}` : earned.detail;
     return emptyEarn({ reason: "error", message, updatedAt: Date.now() });
   }
-  return { connected: true, ...parseEarnAllocations(earned.json), updatedAt: Date.now() };
+  return { connected: true, ...parseEarnAllocations(earned.json), holdings: parseEarnHoldings(earned.json), updatedAt: Date.now() };
 }
