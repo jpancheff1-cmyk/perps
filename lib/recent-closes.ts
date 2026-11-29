@@ -20,7 +20,7 @@ export function resetRecentClosesForTests() {
   inflight = null;
 }
 
-type Lot = {
+type OpenTrip = {
   side: "long" | "short";
   pos: number;
   peak: number;
@@ -29,58 +29,25 @@ type Lot = {
   openNotional: number;
   closeQty: number;
   closeNotional: number;
-  fillIds: string[];
-  realized: number;
-  realizedKnown: boolean;
+  pricePnl: number;
 };
 
-function cashOf(row: LedgerInput) {
+/** Fee paid is a positive cost. Funding and realized P&L are already signed. */
+export function logCash(row: LedgerInput) {
   return (row.realizedPnl ?? 0) + (row.realizedFunding ?? 0) + signedFee(row.fee) + signedFee(row.liquidationFee);
 }
 
-function flat(position: number, peak: number) {
-  return Math.abs(position) <= 1e-8 * Math.max(1, peak);
+function atZero(position: number) {
+  return Math.abs(position) <= 1e-8;
 }
 
-/** Account-log cash for this trip. Each ledger row is used once. Price math is only a fallback when the log has no row. */
-function tripPnl(lot: Lot, symbol: string, closedAt: number, ledger: LedgerInput[], used: Set<string>) {
-  let sum = 0;
-  let matched = false;
-  for (const row of ledger) {
-    if (used.has(row.id)) continue;
-    const contract = (row.contract ?? "").toUpperCase();
-    const byFill = row.execution != null && lot.fillIds.includes(row.execution);
-    if (contract && contract !== symbol) continue;
-    if (!byFill && !contract) continue;
-    const inWindow = row.time >= lot.openedAt - 2_000 && row.time <= closedAt + 2_000;
-    if (!byFill && !inWindow) continue;
-    used.add(row.id);
-    sum += cashOf(row);
-    matched = true;
-  }
-  if (matched) return sum;
-  if (lot.realizedKnown) return lot.realized;
-  const dir = lot.side === "long" ? 1 : -1;
-  const entry = lot.openQty > 0 ? lot.openNotional / lot.openQty : 0;
-  const exit = lot.closeQty > 0 ? lot.closeNotional / lot.closeQty : entry;
-  return dir * (exit - entry) * lot.closeQty;
-}
-
-function finish(lot: Lot, symbol: string, closedAt: number, ledger: LedgerInput[], used: Set<string>, since: number, out: RecentClose[]) {
-  if (lot.closeQty <= 0 || lot.openQty <= 0 || closedAt < since) return;
-  out.push({
-    coin: coinFromPerp(symbol),
-    side: lot.side,
-    entry: lot.openNotional / lot.openQty,
-    exit: lot.closeNotional / lot.closeQty,
-    pnlUsd: tripPnl(lot, symbol, closedAt, ledger, used),
-    closedAt,
-  });
+function sameContract(row: LedgerInput, symbol: string) {
+  return (row.contract ?? "").toUpperCase() === symbol;
 }
 
 /**
- * Flat-to-flat trips. Entry and exit are volume-weighted. Net P&L is the account log
- * (realized P&L, funding, and fees) for that trip, not a price difference.
+ * Flat-to-flat trips from a signed position. Entry and exit are volume-weighted.
+ * Net P&L is account-log cash inside the trip window. Price math is only used when that window has no log rows.
  */
 export function recentCloses(fills: FillInput[], ledger: LedgerInput[] = [], since = CLOSES_SINCE_MS): RecentClose[] {
   const bySymbol = new Map<string, FillInput[]>();
@@ -92,79 +59,101 @@ export function recentCloses(fills: FillInput[], ledger: LedgerInput[] = [], sin
     list.push(fill);
     bySymbol.set(symbol, list);
   }
-  const used = new Set<string>();
+  const claimed = new Set<string>();
   const out: RecentClose[] = [];
   for (const [symbol, list] of bySymbol) {
     list.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
-    let lot: Lot | null = null;
+    let trip: OpenTrip | null = null;
+    const emit = (closedAt: number) => {
+      if (!trip || trip.closeQty <= 0 || trip.openQty <= 0 || closedAt < since) {
+        trip = null;
+        return;
+      }
+      const rows = ledger.filter((row) => !claimed.has(row.id) && sameContract(row, symbol) && row.time >= trip!.openedAt && row.time <= closedAt);
+      for (const row of rows) claimed.add(row.id);
+      const estimate = rows.length === 0;
+      out.push({
+        coin: coinFromPerp(symbol),
+        side: trip.side,
+        entry: trip.openNotional / trip.openQty,
+        exit: trip.closeNotional / trip.closeQty,
+        pnlUsd: estimate ? trip.pricePnl : rows.reduce((sum, row) => sum + logCash(row), 0),
+        closedAt,
+        openedAt: trip.openedAt,
+        size: trip.peak,
+        estimate,
+      });
+      trip = null;
+    };
     for (const fill of list) {
       const delta = fill.side === "buy" ? fill.size : -fill.size;
-      if (!lot || flat(lot.pos, lot.peak)) {
-        lot = {
+      if (!trip || atZero(trip.pos)) {
+        trip = {
           side: delta > 0 ? "long" : "short",
-          pos: delta,
-          peak: Math.abs(delta),
+          pos: 0,
+          peak: 0,
           openedAt: fill.time,
-          openQty: Math.abs(delta),
-          openNotional: fill.price * Math.abs(delta),
+          openQty: 0,
+          openNotional: 0,
           closeQty: 0,
           closeNotional: 0,
-          fillIds: [fill.id],
-          realized: fill.realizedPnl ?? 0,
-          realizedKnown: fill.realizedPnl != null,
+          pricePnl: 0,
+        };
+      }
+      const increasing = Math.sign(delta) === (trip.side === "long" ? 1 : -1) || atZero(trip.pos);
+      if (increasing && Math.sign(trip.pos + delta) !== (trip.side === "long" ? -1 : 1)) {
+        const qty = Math.abs(delta);
+        trip.openNotional += fill.price * qty;
+        trip.openQty += qty;
+        trip.pos += delta;
+        trip.peak = Math.max(trip.peak, Math.abs(trip.pos));
+        continue;
+      }
+      const closeQty = Math.min(Math.abs(trip.pos), Math.abs(delta));
+      const entry = trip.openQty > 0 ? trip.openNotional / trip.openQty : fill.price;
+      const dir = trip.side === "long" ? 1 : -1;
+      trip.pricePnl += dir * (fill.price - entry) * closeQty;
+      trip.closeQty += closeQty;
+      trip.closeNotional += fill.price * closeQty;
+      const nextPos: number = trip.pos + delta;
+      if (atZero(nextPos)) {
+        emit(fill.time);
+        continue;
+      }
+      if (Math.sign(nextPos) !== Math.sign(trip.pos)) {
+        const closedAt = fill.time;
+        emit(closedAt);
+        const remain = Math.abs(nextPos);
+        trip = {
+          side: nextPos > 0 ? "long" : "short",
+          pos: nextPos,
+          peak: remain,
+          openedAt: fill.time,
+          openQty: remain,
+          openNotional: fill.price * remain,
+          closeQty: 0,
+          closeNotional: 0,
+          pricePnl: 0,
         };
         continue;
       }
-      const same = Math.sign(lot.pos) === Math.sign(delta);
-      if (same) {
-        const qty = Math.abs(delta);
-        lot.openNotional += fill.price * qty;
-        lot.openQty += qty;
-        lot.pos += delta;
-        lot.peak = Math.max(lot.peak, Math.abs(lot.pos));
-        lot.fillIds.push(fill.id);
-        if (fill.realizedPnl != null) {
-          lot.realized += fill.realizedPnl;
-          lot.realizedKnown = true;
-        }
-        continue;
-      }
-      const closeQty = Math.min(Math.abs(lot.pos), Math.abs(delta));
-      lot.closeQty += closeQty;
-      lot.closeNotional += fill.price * closeQty;
-      lot.fillIds.push(fill.id);
-      if (fill.realizedPnl != null) {
-        lot.realized += fill.realizedPnl;
-        lot.realizedKnown = true;
-      }
-      const nextPos: number = lot.pos + delta;
-      const peak = Math.max(lot.peak, Math.abs(delta));
-      if (!(flat(nextPos, peak) || Math.sign(nextPos) !== Math.sign(lot.pos))) {
-        lot.pos = nextPos;
-        continue;
-      }
-      finish(lot, symbol, fill.time, ledger, used, since, out);
-      if (flat(nextPos, peak)) {
-        lot = null;
-        continue;
-      }
-      const remain = Math.abs(nextPos);
-      lot = {
-        side: nextPos > 0 ? "long" : "short",
-        pos: nextPos,
-        peak: remain,
-        openedAt: fill.time,
-        openQty: remain,
-        openNotional: fill.price * remain,
-        closeQty: 0,
-        closeNotional: 0,
-        fillIds: [fill.id],
-        realized: 0,
-        realizedKnown: false,
-      };
+      trip.pos = nextPos;
     }
   }
   return out.sort((a, b) => b.closedAt - a.closedAt || a.coin.localeCompare(b.coin) || a.side.localeCompare(b.side));
+}
+
+export function reconcileClosedTrades(trips: RecentClose[], ledger: LedgerInput[], since = CLOSES_SINCE_MS) {
+  const rows = ledger.filter((row) => row.time >= since);
+  const log = rows.reduce((sum, row) => sum + logCash(row), 0);
+  const sum = trips.reduce((total, trip) => total + trip.pnlUsd, 0);
+  const unmatched = rows.filter((row) => {
+    const symbol = (row.contract ?? "").toUpperCase();
+    if (!symbol) return true;
+    const coin = coinFromPerp(symbol);
+    return !trips.some((trip) => trip.coin === coin && row.time >= trip.openedAt && row.time <= trip.closedAt);
+  });
+  return { sum, log, diff: sum - log, unmatched };
 }
 
 /** Newest fill time. An empty or unreadable book is null, not a guessed clock. */
@@ -183,7 +172,15 @@ async function readBook(): Promise<RecentBook | null> {
     console.error(`[kraken-fills] ${history.message}`);
     return null;
   }
-  return { trades: recentCloses(history.fills, history.ledger), lastFillAt: latestFillAt(history.fills) };
+  const trades = recentCloses(history.fills, history.ledger);
+  const check = reconcileClosedTrades(trades, history.ledger);
+  const money = (value: number) => value.toFixed(2);
+  console.info(`closed-trades reconcile: trips=${trades.length} sum=${money(check.sum)} log=${money(check.log)} diff=${money(check.diff)}`);
+  if (Math.abs(check.diff) > 1) console.warn(`closed-trades reconcile: diff exceeds $1`);
+  for (const row of check.unmatched) {
+    console.info(`closed-trades unmatched: contract=${row.contract ?? ""} time=${row.time} realized=${row.realizedPnl ?? 0} fee=${row.fee ?? 0} funding=${row.realizedFunding ?? 0}`);
+  }
+  return { trades, lastFillAt: latestFillAt(history.fills) };
 }
 
 /** Read-only. A missing key or a failed history read is an empty book, not a made-up trade. A failure is not cached. */
