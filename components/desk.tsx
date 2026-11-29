@@ -20,7 +20,6 @@ import { nextBeams, type BeamTarget } from "@/lib/trade-beam";
 import type { PaperSession } from "@/lib/paper";
 import { paperView } from "@/lib/paper-view";
 import { equityPlot, equityStats } from "@/lib/equity-math";
-import { marginBreakdown } from "@/lib/margin";
 import { perpSymbol, UNIVERSE } from "@/lib/universe";
 import { formatCompact, formatPrice, formatQty, formatUsd } from "@/lib/format";
 import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
@@ -252,7 +251,6 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
 
   const [fixture] = useState(() => demoDesk());
   const view = paperOn && paper && state ? paperView(state, paper) : demoOn ? fixture : state;
-  const margin = view?.account.connected ? marginBreakdown(view.account) : null;
   const futuresBook = view?.account.portfolioValue != null && (view.account.connected || view.account.staleAt) ? view.account.portfolioValue : null;
   const total = view ? connectedTotal(view) : null;
   const charts = view?.charts ?? [];
@@ -344,8 +342,6 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
         <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-[12px] uppercase">
           <Fact label="Unrealized" value={view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"} tone={toneOf(view?.account.unrealizedPnl)} />
           <Fact label="Available" value={view?.account.connected ? formatUsd(view.account.availableMargin) : "—"} />
-          <Fact label="Margin used" value={margin ? formatUsd(margin.marginUsed) : "—"} />
-          {margin?.showHaircut ? <Fact label="Collateral haircut" value={formatUsd(margin.haircut)} /> : null}
           <Fact label="Open" value={view ? String(openCount) : "—"} />
           <TotalProfit profit={view?.futuresProfit} />
         </dl>
