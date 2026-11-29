@@ -172,7 +172,16 @@ async function readJson(pathAndQuery: string, postData: string, nonce: string | 
   }
 }
 
-async function fetchFills(since: number, pageCap: number, paceMs: number) {
+function listRows(json: unknown, key: "fills" | "logs") {
+  const root = asRecord(json);
+  if (key === "fills") return Array.isArray(root?.fills) ? root.fills : [];
+  const nested = asRecord(root?.account);
+  if (Array.isArray(root?.logs)) return root.logs;
+  if (Array.isArray(nested?.logs)) return nested.logs;
+  return [];
+}
+
+async function fetchFills(since: number, pageCap: number, paceMs: number, raw?: unknown[]) {
   const fills: ParsedFill[] = [];
   const seen = new Set<string>();
   let cursor: string | null = null;
@@ -181,7 +190,9 @@ async function fetchFills(since: number, pageCap: number, paceMs: number) {
     if (page > 0 && paceMs > 0) await pause(paceMs);
     const query = cursor ? `lastFillTime=${encodeURIComponent(cursor)}` : "";
     const path = query ? `/api/v3/fills?${query}` : "/api/v3/fills";
-    const batch = parseFills(await readJson(path, query, null, paceMs > 0));
+    const json = await readJson(path, query, null, paceMs > 0);
+    if (raw) raw.push(...listRows(json, "fills"));
+    const batch = parseFills(json);
     if (batch.length === 0) break;
     let added = 0;
     for (const fill of batch) {
@@ -210,7 +221,7 @@ async function fetchFills(since: number, pageCap: number, paceMs: number) {
   };
 }
 
-async function fetchLog(since: number, pageCap: number, paceMs: number) {
+async function fetchLog(since: number, pageCap: number, paceMs: number, raw?: unknown[]) {
   const entries: LedgerInput[] = [];
   const seen = new Set<string>();
   let cursor = since;
@@ -218,7 +229,9 @@ async function fetchLog(since: number, pageCap: number, paceMs: number) {
   for (let page = 0; page < pageCap; page += 1) {
     if (page > 0 && paceMs > 0) await pause(paceMs);
     const query = `count=500&since=${cursor}&sort=asc`;
-    const batch = parseAccountLog(await readJson(`/api/history/v3/account-log?${query}`, query, nextKrakenNonce(), paceMs > 0));
+    const json = await readJson(`/api/history/v3/account-log?${query}`, query, nextKrakenNonce(), paceMs > 0);
+    if (raw) raw.push(...listRows(json, "logs"));
+    const batch = parseAccountLog(json);
     if (batch.length === 0) break;
     let added = 0;
     for (const entry of batch) {
@@ -258,6 +271,39 @@ export async function fetchKrakenHistory(window?: HistoryWindow): Promise<Histor
     }
     const kept = window ? fills.fills : fills.fills.filter((fill) => fill.time >= since);
     return { ok: true, fills: kept, ledger, truncated: fills.truncated || logTruncated, warning };
+  } catch (error) {
+    return { ok: false, message: publicError(error) };
+  }
+}
+
+export type ClosedTradeSource = {
+  ok: true;
+  fills: FillInput[];
+  ledger: LedgerInput[];
+  rawFills: unknown[];
+  rawLogs: unknown[];
+  truncated: boolean;
+  warning: string | null;
+};
+
+/** Same read-only pages as closed trades, plus the JSON rows Kraken returned. */
+export async function fetchClosedTradeSource(since: number, pageCap = 80, paceMs = 200): Promise<ClosedTradeSource | { ok: false; message: string }> {
+  if (!krakenConfigured()) return { ok: false, message: "Kraken Futures keys are not set on the server." };
+  const rawFills: unknown[] = [];
+  const rawLogs: unknown[] = [];
+  try {
+    const fills = await fetchFills(since, pageCap, paceMs, rawFills);
+    let ledger: LedgerInput[] = [];
+    let warning: string | null = null;
+    let logTruncated = false;
+    try {
+      const log = await fetchLog(since, pageCap, paceMs, rawLogs);
+      ledger = log.entries;
+      logTruncated = log.truncated;
+    } catch (error) {
+      warning = publicError(error);
+    }
+    return { ok: true, fills: fills.fills, ledger, rawFills, rawLogs, truncated: fills.truncated || logTruncated, warning };
   } catch (error) {
     return { ok: false, message: publicError(error) };
   }
