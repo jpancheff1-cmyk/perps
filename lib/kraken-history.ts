@@ -162,14 +162,29 @@ export function parseAccountLog(json: unknown): LedgerInput[] {
   return entries;
 }
 
-async function fetchFills() {
+function pause(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function readJson(pathAndQuery: string, retryLimit: boolean) {
+  try {
+    return await krakenGet(pathAndQuery);
+  } catch (error) {
+    if (!retryLimit || !(error instanceof Error) || !/rate limited/i.test(error.message)) throw error;
+    await pause(1_000);
+    return await krakenGet(pathAndQuery);
+  }
+}
+
+async function fetchFills(since: number, pageCap: number, paceMs: number) {
   const fills: ParsedFill[] = [];
   const seen = new Set<string>();
   let cursor: string | null = null;
   let truncated = false;
-  for (let page = 0; page < PAGE_CAP; page += 1) {
+  for (let page = 0; page < pageCap; page += 1) {
+    if (page > 0 && paceMs > 0) await pause(paceMs);
     const path = cursor ? `/api/v3/fills?lastFillTime=${encodeURIComponent(cursor)}` : "/api/v3/fills";
-    const batch = parseFills(await krakenGet(path));
+    const batch = parseFills(await readJson(path, paceMs > 0));
     if (batch.length === 0) break;
     let added = 0;
     for (const fill of batch) {
@@ -179,13 +194,13 @@ async function fetchFills() {
       added += 1;
     }
     const oldest = batch[batch.length - 1];
-    const more = batch.length >= 100 && oldest.time >= LIVE_START_MS && added > 0 && oldest.rawTime !== cursor;
+    const more = batch.length >= 100 && oldest.time >= since && added > 0 && oldest.rawTime !== cursor;
     if (!more) break;
     cursor = oldest.rawTime;
-    truncated = page === PAGE_CAP - 1;
+    if (page === pageCap - 1) truncated = true;
   }
   return {
-    fills: fills.filter((fill) => fill.time >= LIVE_START_MS).map((fill) => ({
+    fills: fills.map((fill) => ({
       id: fill.id,
       symbol: fill.symbol,
       side: fill.side,
@@ -198,46 +213,53 @@ async function fetchFills() {
   };
 }
 
-async function fetchLog() {
+async function fetchLog(since: number, pageCap: number, paceMs: number) {
   const entries: LedgerInput[] = [];
   const seen = new Set<string>();
-  let since = LIVE_START_MS;
+  let cursor = since;
   let truncated = false;
-  for (let page = 0; page < PAGE_CAP; page += 1) {
-    const batch = parseAccountLog(await krakenGet(`/api/history/v3/account-log?since=${since}&sort=asc&count=500`));
+  for (let page = 0; page < pageCap; page += 1) {
+    if (page > 0 && paceMs > 0) await pause(paceMs);
+    const batch = parseAccountLog(await readJson(`/api/history/v3/account-log?since=${cursor}&sort=asc&count=500`, paceMs > 0));
     if (batch.length === 0) break;
     let added = 0;
     for (const entry of batch) {
       if (seen.has(entry.id)) continue;
       seen.add(entry.id);
-      if (entry.time >= LIVE_START_MS) entries.push(entry);
+      if (entry.time >= since) entries.push(entry);
       added += 1;
     }
     const last = batch[batch.length - 1];
-    const more = batch.length >= 500 && added > 0 && last.time + 1 > since;
+    const more = batch.length >= 500 && added > 0 && last.time + 1 > cursor;
     if (!more) break;
-    since = last.time + 1;
-    truncated = page === PAGE_CAP - 1;
+    cursor = last.time + 1;
+    if (page === pageCap - 1) truncated = true;
   }
   return { entries, truncated };
 }
 
+export type HistoryWindow = { since?: number; pageCap?: number; paceMs?: number };
+
 /** Read-only fills and account log. No order, cancel, or transfer endpoints. */
-export async function fetchKrakenHistory(): Promise<HistoryFetch | { ok: false; message: string }> {
+export async function fetchKrakenHistory(window?: HistoryWindow): Promise<HistoryFetch | { ok: false; message: string }> {
   if (!krakenConfigured()) return { ok: false, message: "Kraken Futures keys are not set on the server." };
+  const since = window?.since ?? LIVE_START_MS;
+  const pageCap = window?.pageCap ?? PAGE_CAP;
+  const paceMs = window?.paceMs ?? 0;
   try {
-    const fills = await fetchFills();
+    const fills = await fetchFills(since, pageCap, paceMs);
     let ledger: LedgerInput[] = [];
     let warning: string | null = null;
     let logTruncated = false;
     try {
-      const log = await fetchLog();
+      const log = await fetchLog(since, pageCap, paceMs);
       ledger = log.entries;
       logTruncated = log.truncated;
     } catch {
       warning = "Fees and funding were not available from the account log.";
     }
-    return { ok: true, fills: fills.fills, ledger, truncated: fills.truncated || logTruncated, warning };
+    const kept = window ? fills.fills : fills.fills.filter((fill) => fill.time >= since);
+    return { ok: true, fills: kept, ledger, truncated: fills.truncated || logTruncated, warning };
   } catch (error) {
     return { ok: false, message: publicError(error) };
   }
