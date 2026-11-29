@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import { fetchKrakenHistory } from "../lib/kraken-history.ts";
+import { signKrakenRequest } from "../lib/kraken.ts";
 import { lastPaperboyScan } from "../lib/pipeline.ts";
 import type { FillInput } from "../lib/performance.ts";
 import { CLOSES_SINCE_MS, latestFillAt, recentCloses } from "../lib/recent-closes.ts";
@@ -52,10 +53,12 @@ test("closed-trade history pages until the fills cross 1 Nov and then stops", as
   const originalFetch = globalThis.fetch;
   process.env.KRAKEN_FUTURES_API_KEY = "read-key";
   process.env.KRAKEN_FUTURES_API_SECRET = Buffer.from("history-test-secret").toString("base64");
-  const calls: string[] = [];
-  globalThis.fetch = async (input) => {
+  const calls: { url: string; nonce?: string; authent?: string }[] = [];
+  const secret = Buffer.from("history-test-secret").toString("base64");
+  globalThis.fetch = async (input, init) => {
     const url = String(input);
-    calls.push(url);
+    const headers = init?.headers as { Nonce?: string; Authent?: string } | undefined;
+    calls.push({ url, nonce: headers?.Nonce, authent: headers?.Authent });
     if (url.includes("/api/v3/fills") && !url.includes("lastFillTime")) {
       const fills = Array.from({ length: 100 }, (_, index) => ({
         fill_id: `nov-${index}`,
@@ -91,7 +94,14 @@ test("closed-trade history pages until the fills cross 1 Nov and then stops", as
     if (!history.ok) return;
     assert.equal(history.fills.some((row) => row.id === "october"), true);
     assert.equal(history.fills.filter((row) => row.id.startsWith("nov-")).length, 100);
-    assert.equal(calls.filter((url) => url.includes("/api/v3/fills")).length, 2);
+    const fillCalls = calls.filter((call) => call.url.includes("/api/v3/fills"));
+    assert.equal(fillCalls.length, 2);
+    assert.equal(fillCalls[0].nonce, undefined);
+    assert.equal(fillCalls[0].authent, signKrakenRequest(secret, "", "", "/api/v3/fills"));
+    const cursor = new URL(fillCalls[1].url).searchParams.get("lastFillTime") ?? "";
+    const query = `lastFillTime=${encodeURIComponent(cursor)}`;
+    assert.equal(fillCalls[1].nonce, undefined);
+    assert.equal(fillCalls[1].authent, signKrakenRequest(secret, query, "", "/api/v3/fills"));
     assert.equal(history.truncated, false);
     assert.equal(JSON.stringify(history).includes("history-test-secret"), false);
   } finally {

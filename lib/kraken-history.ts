@@ -61,21 +61,17 @@ function urlFor(pathAndQuery: string) {
   return `https://futures.kraken.com/derivatives${pathAndQuery}`;
 }
 
-async function krakenGet(pathAndQuery: string): Promise<unknown> {
+async function krakenGet(pathAndQuery: string, postData: string, nonce: string | null): Promise<unknown> {
   const path = pathAndQuery.split("?")[0];
   const key = process.env.KRAKEN_FUTURES_API_KEY;
   const secret = process.env.KRAKEN_FUTURES_API_SECRET;
   if (!key || !secret) throw new Error("Kraken Futures keys are not set");
-  const nonce = nextKrakenNonce();
-  const authent = signKrakenRequest(secret, "", nonce, path);
+  const authent = signKrakenRequest(secret, postData, nonce ?? "", path);
+  const headers: Record<string, string> = { Accept: "application/json", APIKey: key, Authent: authent };
+  if (nonce != null) headers.Nonce = nonce;
   const response = await fetch(urlFor(pathAndQuery), {
     method: "GET",
-    headers: {
-      Accept: "application/json",
-      APIKey: key,
-      Authent: authent,
-      Nonce: nonce,
-    },
+    headers,
     cache: "no-store",
     signal: AbortSignal.timeout(8_000),
   });
@@ -89,8 +85,8 @@ async function krakenGet(pathAndQuery: string): Promise<unknown> {
     throw new Error("Kraken Futures history was not JSON.");
   }
   const root = asRecord(json);
-  if (root?.result === "error") {
-    const code = typeof root.error === "string" ? root.error : "error";
+  if (root?.result === "error" || typeof root?.error === "string" || Array.isArray(root?.errors)) {
+    const code = typeof root?.error === "string" ? root.error : Array.isArray(root?.errors) ? root.errors.map(String).join(" ") : "error";
     throw new Error(`Kraken Futures history ${code}`);
   }
   return json;
@@ -166,13 +162,13 @@ function pause(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function readJson(pathAndQuery: string, retryLimit: boolean) {
+async function readJson(pathAndQuery: string, postData: string, nonce: string | null, retryLimit: boolean) {
   try {
-    return await krakenGet(pathAndQuery);
+    return await krakenGet(pathAndQuery, postData, nonce);
   } catch (error) {
     if (!retryLimit || !(error instanceof Error) || !/rate limited/i.test(error.message)) throw error;
     await pause(1_000);
-    return await krakenGet(pathAndQuery);
+    return await krakenGet(pathAndQuery, postData, nonce);
   }
 }
 
@@ -183,8 +179,9 @@ async function fetchFills(since: number, pageCap: number, paceMs: number) {
   let truncated = false;
   for (let page = 0; page < pageCap; page += 1) {
     if (page > 0 && paceMs > 0) await pause(paceMs);
-    const path = cursor ? `/api/v3/fills?lastFillTime=${encodeURIComponent(cursor)}` : "/api/v3/fills";
-    const batch = parseFills(await readJson(path, paceMs > 0));
+    const query = cursor ? `lastFillTime=${encodeURIComponent(cursor)}` : "";
+    const path = query ? `/api/v3/fills?${query}` : "/api/v3/fills";
+    const batch = parseFills(await readJson(path, query, null, paceMs > 0));
     if (batch.length === 0) break;
     let added = 0;
     for (const fill of batch) {
@@ -220,7 +217,8 @@ async function fetchLog(since: number, pageCap: number, paceMs: number) {
   let truncated = false;
   for (let page = 0; page < pageCap; page += 1) {
     if (page > 0 && paceMs > 0) await pause(paceMs);
-    const batch = parseAccountLog(await readJson(`/api/history/v3/account-log?since=${cursor}&sort=asc&count=500`, paceMs > 0));
+    const query = `count=500&since=${cursor}&sort=asc`;
+    const batch = parseAccountLog(await readJson(`/api/history/v3/account-log?${query}`, query, nextKrakenNonce(), paceMs > 0));
     if (batch.length === 0) break;
     let added = 0;
     for (const entry of batch) {
