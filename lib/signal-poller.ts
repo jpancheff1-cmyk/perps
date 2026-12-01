@@ -1,14 +1,13 @@
 import { UNIVERSE, perpSymbol } from "./universe";
-import { alignToBtc, nextSofia4h, rankSignals, signalFromCandles, type Ohlc } from "./signals";
-import type { SignalRow, SignalWatch } from "./types";
+import { alignToBtc, fadeFromCandles, nextSofia4h, rankFades, rankSignals, signalFromCandles, type Ohlc } from "./signals";
+import type { FadeRow, SignalRow, SignalWatch } from "./types";
 
 /** Public chart refresh. The desk polls the server every 5 seconds, so this shows up within a minute. */
 export const REFRESH_MS = 60_000;
 const FETCH_CONCURRENCY = 4;
 const FETCH_TIMEOUT_MS = 8_000;
 
-type Cache = { at: number; updatedAt: number; nextClose: number; rows: SignalRow[] };
-type FetchResult = { coin: string; ok: boolean; row: SignalRow };
+type Cache = { at: number; updatedAt: number; nextClose: number; rows: SignalRow[]; fades: FadeRow[] };
 
 const globalStore = globalThis as unknown as { __deskSignals?: { cache: Cache | null; inflight: Promise<SignalWatch> | null } };
 
@@ -53,8 +52,12 @@ function blankHistory(coin: string): SignalRow {
   };
 }
 
+function blankFade(coin: string): FadeRow {
+  return { coin, price: null, side: null, rsi: null, adx: null, score: null, status: "no", missing: ["history"], preview: false };
+}
+
 /** A failed coin keeps its previous row. A wholly failed refresh keeps the whole previous book. */
-export function keepSignalRows(previous: SignalRow[] | null, fetched: FetchResult[]) {
+export function keepSignalRows<T extends { coin: string }>(previous: T[] | null, fetched: { coin: string; ok: boolean; row: T }[]) {
   const failed = fetched.length === 0 || fetched.every((item) => !item.ok);
   if (failed && previous && previous.length > 0) return { rows: previous, keptPrevious: true };
   return {
@@ -96,6 +99,7 @@ function watchFrom(cache: Cache, open: Set<string>, now: number): SignalWatch {
     nextClose: nextSofia4h(now),
     updatedAt: cache.updatedAt,
     rows: rankSignals(cache.rows.map((row) => ({ ...row, status: open.has(row.coin) ? "in" : row.status }))),
+    fades: rankFades((cache.fades ?? []).map((row) => ({ ...row, status: open.has(row.coin) ? "in" : row.status }))),
   };
 }
 
@@ -104,18 +108,24 @@ async function refresh(now: number): Promise<SignalWatch> {
   const fetched = await mapPool([...UNIVERSE], FETCH_CONCURRENCY, async (coin) => {
     const symbol = perpSymbol(coin);
     const [fourHour, daily] = await Promise.all([candles(symbol, "4h"), candles(symbol, "1d")]);
+    const fade = fourHour ? fadeFromCandles(coin, fourHour, false, now) : (previous?.fades?.find((row) => row.coin === coin) ?? blankFade(coin));
     if (!fourHour || !daily) {
       const kept = previous?.rows.find((row) => row.coin === coin);
-      return { coin, ok: false, row: kept ?? blankHistory(coin) };
+      return { coin, ok: false, row: kept ?? blankHistory(coin), fadeOk: Boolean(fourHour), fade };
     }
-    return { coin, ok: true, row: signalFromCandles(coin, fourHour, daily, false, now) };
+    return { coin, ok: true, row: signalFromCandles(coin, fourHour, daily, false, now), fadeOk: true, fade };
   });
   const merged = keepSignalRows(previous?.rows ?? null, fetched);
+  const mergedFade = keepSignalRows(
+    previous?.fades ?? null,
+    fetched.map((item) => ({ coin: item.coin, ok: item.fadeOk, row: item.fade })),
+  );
   const btc = merged.rows.find((row) => row.coin === "BTC");
   const bias = btc && !btc.missing.includes("history") ? btc.trend : null;
   const rows = rankSignals(merged.rows.map((row) => alignToBtc(row, bias)));
-  const updatedAt = merged.keptPrevious ? (previous?.updatedAt ?? now) : now;
-  state().cache = { at: now, updatedAt, nextClose: nextSofia4h(now), rows };
+  const fades = rankFades(mergedFade.rows);
+  const updatedAt = merged.keptPrevious && mergedFade.keptPrevious ? (previous?.updatedAt ?? now) : now;
+  state().cache = { at: now, updatedAt, nextClose: nextSofia4h(now), rows, fades };
   return watchFrom(state().cache!, new Set(), now);
 }
 

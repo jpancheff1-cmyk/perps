@@ -102,6 +102,7 @@ export function paperView(base: DeskPayload, session: PaperSession): DeskPayload
     signals: {
       ...base.signals,
       rows: base.signals.rows.map((row) => (open.has(row.coin) ? { ...row, status: "in" as const } : row)),
+      fades: base.signals.fades.map((row) => (open.has(row.coin) ? { ...row, status: "in" as const } : row)),
     },
   };
 }

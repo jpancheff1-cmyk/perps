@@ -66,8 +66,8 @@ body {
   .g-closes { grid-area: 3 / 1 / 4 / 3; min-height: 0; overflow: hidden; }
   .g-pipeline { grid-area: 3 / 3 / 4 / 5; min-height: 0; overflow: auto; }
   .g-wallet { grid-area: 4 / 1 / 5 / 2; overflow: auto; }
-  .g-trace { grid-area: 4 / 2 / 5 / 3; }
-  .g-state { grid-area: 4 / 3 / 5 / 5; }
+  .g-trace { grid-area: 4 / 2 / 5 / 4; }
+  .g-state { grid-area: 4 / 4 / 5 / 5; }
   .g-shell { grid-area: 5 / 1 / 6 / 2; min-height: 96px; }
   .g-trades { grid-area: 5 / 2 / 7 / 5; }
   .g-phase { grid-area: 6 / 1 / 7 / 2; }
@@ -79,7 +79,7 @@ body {
   .g-trades article.trade-row p { line-height: 1.05; }
   .g-trades h2, .g-trades h3 { font-size: 15px; }
   .g-osc, .g-heat, .g-quant { display: none; }
-  .signal-row { line-height: 1.15; padding-top: 2px; padding-bottom: 2px; }
+  .signal-row, .fade-row { line-height: 1.15; padding-top: 2px; padding-bottom: 2px; }
 }
 
 .fui-panel h2 {
@@ -267,8 +267,8 @@ textarea {
   }
   .g-trades article.trade-row h3,
   .g-trades article.trade-row p { line-height: 1.05; }
-  .signal-head { display: none; }
-  .signal-row {
+  .signal-head, .fade-head { display: none; }
+  .signal-row, .fade-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
