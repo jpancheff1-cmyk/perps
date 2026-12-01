@@ -14,7 +14,7 @@ import { idleFeedLine, lastSofia4h, liquidationFeedLines, liveFeedLines, positio
 import { parseHistory } from "../lib/market-liqs.ts";
 import { alignToBtc, bollinger, ema, fadeFromCandles, nextSofia4h, rankFades, scoreFade, scoreSignal, signalFromCandles } from "../lib/signals.ts";
 import { REFRESH_MS, keepSignalRows } from "../lib/signal-poller.ts";
-import { UNIVERSE } from "../lib/universe.ts";
+import { perpSymbol, UNIVERSE } from "../lib/universe.ts";
 import { atr14, entriesToday, openRisk } from "../lib/open-risk.ts";
 import type { ActivityItem } from "../lib/types.ts";
 import { SESSION_COOKIE, checkPassword, readSessionToken, signSession } from "../lib/auth.ts";
@@ -654,7 +654,7 @@ test("signal rules mark a 4h trend only when ADX and the daily side agree", () =
   assert.equal(ema([2, 2, 2, 2], 3), 2);
   assert.deepEqual(
     [...UNIVERSE],
-    ["BTC", "ETH", "BNB", "XRP", "SOL", "HYPE", "ZEC", "DOGE", "LINK", "ADA", "XLM", "NEAR", "BCH", "LTC", "AVAX", "UNI", "SUI", "HBAR", "TAO", "AAVE", "PEPE", "CRV", "INJ", "ENA", "FET", "SEI", "DOT", "ARB", "POL", "STRK", "FIL", "TIA", "PUMP", "DASH", "ONDO", "RUNE", "TRUMP", "PORTAL", "ICP", "ATOM", "ALGO", "MON"],
+    ["BTC", "ETH", "BNB", "XRP", "SOL", "HYPE", "ZEC", "DOGE", "LINK", "ADA", "XLM", "NEAR", "BCH", "LTC", "AVAX", "UNI", "SUI", "HBAR", "TAO", "AAVE", "PEPE", "CRV", "INJ", "ENA", "FET", "SEI", "DOT", "ARB", "POL", "STRK", "FIL", "TIA", "PUMP", "DASH", "ONDO", "RUNE", "TRUMP", "PORTAL", "ICP", "ATOM", "ALGO", "MON", "LDO"],
   );
   const atTenFiftyTwoSofia = Date.parse("2026-11-27T08:52:00Z");
   const next = nextSofia4h(atTenFiftyTwoSofia);
@@ -679,7 +679,8 @@ test("signal rules mark a 4h trend only when ADX and the daily side agree", () =
   assert.equal(scoreSignal({ close: 200, ema20: 90, ema50: 100, prevEma20: 95, prevEma50: 100, adx: 10, dailyEma: 50, inPosition: false }).status, "no");
   assert.equal(scoreSignal({ close: 120, ema20: 110, ema50: 100, prevEma20: 99, prevEma50: 100, adx: 40, dailyEma: 90, inPosition: true }).status, "in");
   for (const coin of UNIVERSE) assert.equal(fs.existsSync(new URL(`../public/coins/${coin.toLowerCase()}.svg`, import.meta.url)), true, coin);
-  assert.equal(UNIVERSE.length, 42);
+  assert.equal(UNIVERSE.length, 43);
+  assert.equal(perpSymbol("LDO"), "PF_LDOUSD");
   assert.equal(REFRESH_MS, 60_000);
 
   const thin = signalFromCandles("PUMP", [{ t: 1, h: 2, l: 1, c: 1 }], [{ t: 1, h: 2, l: 1, c: 1 }], false, Date.parse("2026-11-27T12:00:00Z"));
