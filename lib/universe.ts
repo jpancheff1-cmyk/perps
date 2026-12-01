@@ -42,6 +42,7 @@ export const UNIVERSE = [
   "ATOM",
   "ALGO",
   "MON",
+  "LDO",
 ] as const;
 
 export type UniverseCoin = (typeof UNIVERSE)[number];
