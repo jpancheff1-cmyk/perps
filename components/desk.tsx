@@ -409,7 +409,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
       </section>
       <section className="g-state fui-panel flex min-h-0 flex-col px-2 py-1">
         <PanelHead title="Equity & drawdown" tag={paperOn ? "PAPER" : undefined} tone={paperOn ? "yellow" : "cyan"} />
-        <dl className="grid grid-cols-4 gap-x-2 text-[10px] uppercase">
+        <dl className="grid grid-cols-4 gap-x-2 gap-y-0.5 text-[10px] uppercase min-[1180px]:grid-cols-2">
           <Fact label="Equity" value={equity.current == null ? "—" : formatUsd(equity.current)} />
           <Fact label="Peak" value={equity.peak == null ? "—" : formatUsd(equity.peak)} />
           <Fact label="Max DD" value={equity.maxDrawdownPct == null ? "—" : `${equity.maxDrawdownPct.toFixed(1)}%`} />

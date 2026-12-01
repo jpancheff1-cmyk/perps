@@ -1,5 +1,5 @@
 import { lastSofia4h } from "./live-feed";
-import type { SignalMiss, SignalRow, SignalStatus, SignalWatch } from "./types";
+import type { FadeMiss, FadeRow, FadeSide, SignalMiss, SignalRow, SignalStatus, SignalWatch } from "./types";
 
 export type Ohlc = { t: number; h: number; l: number; c: number };
 
@@ -202,5 +202,141 @@ export function signalFromCandles(coin: string, fourHour: Ohlc[], daily: Ohlc[],
 }
 
 export function rankSignals(rows: SignalRow[]): SignalWatch["rows"] {
+  return rows.slice().sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.coin.localeCompare(b.coin));
+}
+
+/** Population standard deviation, which is what Bollinger Bands and TradingView ta.stdev use. */
+export function bollinger(closes: number[], period = 20, mult = 2) {
+  if (closes.length < period) return null;
+  const window = closes.slice(-period);
+  const mid = window.reduce((sum, value) => sum + value, 0) / period;
+  const variance = window.reduce((sum, value) => sum + (value - mid) ** 2, 0) / period;
+  const width = Math.sqrt(variance) * mult;
+  return { mid, upper: mid + width, lower: mid - width };
+}
+
+/** Wilder RSI(14). Same first-seed and smoothing as the position chart RSI. */
+function rsi14(closes: number[]): number | null {
+  if (closes.length < 15) return null;
+  let gain = 0;
+  let loss = 0;
+  for (let i = 1; i <= 14; i += 1) {
+    const delta = closes[i] - closes[i - 1];
+    if (delta >= 0) gain += delta;
+    else loss -= delta;
+  }
+  let avgGain = gain / 14;
+  let avgLoss = loss / 14;
+  for (let i = 15; i < closes.length; i += 1) {
+    const delta = closes[i] - closes[i - 1];
+    avgGain = (avgGain * 13 + Math.max(delta, 0)) / 14;
+    avgLoss = (avgLoss * 13 + Math.max(-delta, 0)) / 14;
+  }
+  if (avgLoss === 0) return 100;
+  return 100 - 100 / (1 + avgGain / avgLoss);
+}
+
+export type FadeInput = {
+  close: number | null;
+  prevClose: number | null;
+  lower: number | null;
+  upper: number | null;
+  prevLower: number | null;
+  prevUpper: number | null;
+  /** RSI(14) as of the prior closed bar. */
+  rsi: number | null;
+  adx: number | null;
+  inPosition: boolean;
+};
+
+/**
+ * READY is a closed-bar bb fade: the prior 4h close finished outside BB(20, 2), that bar's
+ * RSI(14) was under 30 (long) or over 70 (short), this close reclaimed that band, and ADX(14) < 20.
+ * There is no daily EMA50 filter and no BTC filter. Stops, targets, and the time stop are not
+ * closeness conditions.
+ * NEAR requires the prior close outside the band and names whichever of reclaim / RSI / ADX is missing.
+ * Score is the same three-part average as trend. Band uses trend's cross shape: 1 on a reclaim,
+ * 0.45 while price is still outside, otherwise distance to the band within 2%. RSI fills in from
+ * 50 to the 30/70 extreme. ADX uses 20/ADX, the low-ADX mirror of trend's ADX/30.
+ */
+export function scoreFade(input: FadeInput): Omit<FadeRow, "coin" | "price" | "preview"> {
+  const { close, prevClose, lower, upper, prevLower, prevUpper, rsi, adx, inPosition } = input;
+  if (
+    close == null ||
+    prevClose == null ||
+    lower == null ||
+    upper == null ||
+    prevLower == null ||
+    prevUpper == null ||
+    rsi == null ||
+    adx == null ||
+    close === 0
+  ) {
+    return { side: null, rsi, adx, score: null, status: inPosition ? "in" : "no", missing: ["band", "rsi", "adx"] };
+  }
+  const piercedLower = prevClose < prevLower;
+  const piercedUpper = prevClose > prevUpper;
+  const outside = piercedLower || piercedUpper;
+  const reclaimedLower = piercedLower && close > lower;
+  const reclaimedUpper = piercedUpper && close < upper;
+  const side: FadeSide = piercedLower ? "long" : piercedUpper ? "short" : close <= (lower + upper) / 2 ? "long" : "short";
+  const reclaimed = side === "long" ? reclaimedLower : reclaimedUpper;
+  const rsiOk = side === "long" ? rsi < 30 : rsi > 70;
+  const adxOk = adx < 20;
+  const missing: FadeMiss[] = [];
+  if (!outside) missing.push("band");
+  else if (!reclaimed) missing.push("reclaim");
+  if (!rsiOk) missing.push("rsi");
+  if (!adxOk) missing.push("adx");
+  const bandPart = fadeBandPart(side, close, lower, upper, outside, reclaimed);
+  const rsiPart = side === "long" ? clamp01((50 - rsi) / 20) : clamp01((rsi - 50) / 20);
+  const adxPart = !(adx > 0) ? 1 : clamp01(20 / adx);
+  const score = Math.round(((bandPart + rsiPart + adxPart) / 3) * 100);
+  const ready = missing.length === 0;
+  const status: SignalStatus = inPosition ? "in" : ready ? "ready" : outside ? "near" : "no";
+  return { side, rsi, adx, score, status, missing: ready ? [] : missing };
+}
+
+function fadeBandPart(side: FadeSide, close: number, lower: number, upper: number, outside: boolean, reclaimed: boolean) {
+  if (reclaimed) return 1;
+  if (outside) {
+    const gap = side === "long" ? (lower - close) / Math.abs(close) : (close - upper) / Math.abs(close);
+    return Math.max(0.45, clamp01(1 - gap / 0.01));
+  }
+  const gap = side === "long" ? (close - lower) / Math.abs(close) : (upper - close) / Math.abs(close);
+  return clamp01(1 - gap / 0.02);
+}
+
+function scoreFadeCandles(candles: Ohlc[], inPosition: boolean) {
+  const closes = candles.map((candle) => candle.c);
+  const prev = closes.slice(0, -1);
+  const nowBand = bollinger(closes);
+  const prevBand = bollinger(prev);
+  return scoreFade({
+    close: closes.at(-1) ?? null,
+    prevClose: prev.at(-1) ?? null,
+    lower: nowBand?.lower ?? null,
+    upper: nowBand?.upper ?? null,
+    prevLower: prevBand?.lower ?? null,
+    prevUpper: prevBand?.upper ?? null,
+    rsi: rsi14(prev),
+    adx: adx14(candles),
+    inPosition,
+  });
+}
+
+export function fadeFromCandles(coin: string, fourHour: Ohlc[], inPosition: boolean, now = Date.now()): FadeRow {
+  const closed = closedCandles(fourHour, BLOCK_MS, now);
+  const price = (closed.at(-1) ?? fourHour.at(-1))?.c ?? null;
+  if (closed.length < MIN_HISTORY) {
+    return { coin, price, side: null, rsi: null, adx: null, score: null, status: "no", missing: ["history"], preview: false };
+  }
+  const scored = scoreFadeCandles(closed, inPosition);
+  const forming = fourHour.length > closed.length ? scoreFadeCandles(fourHour, false) : null;
+  const preview = Boolean(forming && forming.status === "ready" && scored.status !== "ready");
+  return { coin, price, preview, ...scored };
+}
+
+export function rankFades(rows: FadeRow[]): FadeRow[] {
   return rows.slice().sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.coin.localeCompare(b.coin));
 }

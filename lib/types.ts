@@ -243,7 +243,25 @@ export type SignalRow = {
   preview: boolean;
 };
 
-export type SignalWatch = { nextClose: number; rows: SignalRow[]; updatedAt: number | null };
+export type FadeMiss = "band" | "reclaim" | "rsi" | "adx" | "history";
+export type FadeSide = "long" | "short";
+
+/** Closed-bar Bollinger fade closeness. Display only. Not a daily or BTC filter. */
+export type FadeRow = {
+  coin: string;
+  price: number | null;
+  side: FadeSide | null;
+  /** RSI(14) of the prior closed 4h bar. That is the bar the fade rule checks. */
+  rsi: number | null;
+  adx: number | null;
+  score: number | null;
+  status: SignalStatus;
+  missing: FadeMiss[];
+  /** Forming 4h bar would be READY if it closed like this. Closed bars still decide status. */
+  preview: boolean;
+};
+
+export type SignalWatch = { nextClose: number; rows: SignalRow[]; fades: FadeRow[]; updatedAt: number | null };
 
 export type MarketLiquidation = {
   symbol: string;

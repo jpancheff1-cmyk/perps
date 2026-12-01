@@ -1,4 +1,4 @@
-import { alignToBtc, nextSofia4h, rankSignals, signalFromCandles, type Ohlc } from "./signals";
+import { alignToBtc, fadeFromCandles, nextSofia4h, rankFades, rankSignals, signalFromCandles, type Ohlc } from "./signals";
 import type { AccountPosition, BotsView, DeskPayload, MarketCandle, PositionChart, Trade } from "./types";
 import { UNIVERSE } from "./universe";
 
@@ -205,15 +205,21 @@ function ramp(count: number, start: number, drift: number, span: number, now: nu
 }
 
 function demoSignals(now: number) {
-  const rows = UNIVERSE.map((coin, index) => {
+  const built = UNIVERSE.map((coin, index) => {
     const drift = index % 4 === 0 ? -0.35 : 0.55;
-    return signalFromCandles(coin, ramp(90, 20 + index, drift, 4 * 3_600_000, now), ramp(70, 15 + index, drift * 3, 86_400_000, now), index === 2);
+    const fourHour = ramp(90, 20 + index, drift, 4 * 3_600_000, now);
+    return {
+      row: signalFromCandles(coin, fourHour, ramp(70, 15 + index, drift * 3, 86_400_000, now), index === 2),
+      fade: fadeFromCandles(coin, fourHour, index === 2, now),
+    };
   });
+  const rows = built.map((item) => item.row);
   const bias = rows.find((row) => row.coin === "BTC")?.trend ?? null;
   return {
     nextClose: nextSofia4h(now),
     updatedAt: now,
     rows: rankSignals(rows.map((row) => alignToBtc(row, bias))),
+    fades: rankFades(built.map((item) => item.fade)),
   };
 }
 

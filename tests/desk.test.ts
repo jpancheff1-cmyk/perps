@@ -12,7 +12,7 @@ import { equityPlot, equityStats } from "../lib/equity-math.ts";
 import { readEquity, recordEquity, resetEquityForTests } from "../lib/equity-store.ts";
 import { idleFeedLine, lastSofia4h, liquidationFeedLines, liveFeedLines, positionLiqLines } from "../lib/live-feed.ts";
 import { parseHistory } from "../lib/market-liqs.ts";
-import { alignToBtc, ema, nextSofia4h, scoreSignal, signalFromCandles } from "../lib/signals.ts";
+import { alignToBtc, bollinger, ema, fadeFromCandles, nextSofia4h, rankFades, scoreFade, scoreSignal, signalFromCandles } from "../lib/signals.ts";
 import { REFRESH_MS, keepSignalRows } from "../lib/signal-poller.ts";
 import { UNIVERSE } from "../lib/universe.ts";
 import { atr14, entriesToday, openRisk } from "../lib/open-risk.ts";
@@ -794,6 +794,136 @@ test("FET-like numbers are not READY without a closed cross, closed ADX, and the
   assert.notEqual(during.status, "ready");
   assert.equal(after.status, "ready");
   assert.equal(after.preview, false);
+});
+
+test("fade closeness uses the closed 4h Bollinger reclaim, prior RSI, and ADX under 20", () => {
+  const closes = Array.from({ length: 20 }, (_, index) => index + 1);
+  const band = bollinger(closes);
+  assert.ok(band);
+  const mean = 10.5;
+  const variance = closes.reduce((sum, value) => sum + (value - mean) ** 2, 0) / 20;
+  assert.ok(Math.abs(band.mid - mean) < 1e-9);
+  assert.ok(Math.abs(band.upper - (mean + 2 * Math.sqrt(variance))) < 1e-9);
+  assert.ok(Math.abs(band.lower - (mean - 2 * Math.sqrt(variance))) < 1e-9);
+
+  const readyLong = scoreFade({
+    close: 102,
+    prevClose: 90,
+    lower: 100,
+    upper: 110,
+    prevLower: 95,
+    prevUpper: 115,
+    rsi: 22,
+    adx: 14,
+    inPosition: false,
+  });
+  assert.equal(readyLong.side, "long");
+  assert.equal(readyLong.status, "ready");
+  assert.equal(readyLong.score, 100);
+  assert.deepEqual(readyLong.missing, []);
+  assert.equal("dailySide" in readyLong, false);
+
+  const stillOut = scoreFade({
+    close: 94,
+    prevClose: 90,
+    lower: 100,
+    upper: 120,
+    prevLower: 95,
+    prevUpper: 125,
+    rsi: 22,
+    adx: 14,
+    inPosition: false,
+  });
+  assert.equal(stillOut.status, "near");
+  assert.deepEqual(stillOut.missing, ["reclaim"]);
+  assert.equal(stillOut.score, 82);
+
+  const inside = scoreFade({
+    close: 105,
+    prevClose: 104,
+    lower: 100,
+    upper: 110,
+    prevLower: 99,
+    prevUpper: 111,
+    rsi: 22,
+    adx: 14,
+    inPosition: false,
+  });
+  assert.equal(inside.side, "long");
+  assert.equal(inside.status, "no");
+  assert.deepEqual(inside.missing, ["band"]);
+  assert.equal(inside.score, 67);
+
+  const adxLine = scoreFade({ close: 102, prevClose: 90, lower: 100, upper: 110, prevLower: 95, prevUpper: 115, rsi: 22, adx: 20, inPosition: false });
+  assert.equal(adxLine.status, "near");
+  assert.deepEqual(adxLine.missing, ["adx"]);
+
+  const rsiLine = scoreFade({ close: 102, prevClose: 90, lower: 100, upper: 110, prevLower: 95, prevUpper: 115, rsi: 30, adx: 14, inPosition: false });
+  assert.equal(rsiLine.status, "near");
+  assert.deepEqual(rsiLine.missing, ["rsi"]);
+
+  const readyShort = scoreFade({
+    close: 108,
+    prevClose: 130,
+    lower: 90,
+    upper: 110,
+    prevLower: 80,
+    prevUpper: 120,
+    rsi: 78,
+    adx: 11,
+    inPosition: false,
+  });
+  assert.equal(readyShort.side, "short");
+  assert.equal(readyShort.status, "ready");
+  assert.deepEqual(readyShort.missing, []);
+
+  const held = scoreFade({ close: 102, prevClose: 90, lower: 100, upper: 110, prevLower: 95, prevUpper: 115, rsi: 22, adx: 14, inPosition: true });
+  assert.equal(held.status, "in");
+
+  const fourH = 4 * 3_600_000;
+  const start = Date.parse("2026-11-01T00:00:00Z");
+  const candles = Array.from({ length: 60 }, (_, index) => ({ t: start + index * fourH, h: 101, l: 99, c: 100 }));
+  candles.push({ t: start + 60 * fourH, h: 100, l: 70, c: 70 });
+  candles.push({ t: start + 61 * fourH, h: 101, l: 90, c: 100 });
+  const closedAt = start + 62 * fourH;
+  const fromCandles = fadeFromCandles("SOL", candles, false, closedAt);
+  assert.equal(fromCandles.side, "long");
+  assert.ok(fromCandles.rsi != null && fromCandles.rsi < 30);
+  assert.ok(fromCandles.adx != null && fromCandles.adx < 20);
+  assert.equal(fromCandles.status, "ready");
+  assert.deepEqual(fromCandles.missing, []);
+  const during = fadeFromCandles("SOL", candles, false, candles[candles.length - 1].t + 1000);
+  assert.equal(during.preview, fromCandles.status === "ready");
+  assert.notEqual(during.status, "ready");
+  const thin = fadeFromCandles("SOL", [{ t: 1, h: 2, l: 1, c: 1 }], false, closedAt);
+  assert.equal(thin.status, "no");
+  assert.deepEqual(thin.missing, ["history"]);
+
+  const ranked = rankFades([
+    { ...readyLong, coin: "BBB", price: 1, preview: false },
+    { ...readyShort, coin: "AAA", price: 1, score: 100, preview: false },
+    { ...inside, coin: "CCC", price: 1, preview: false },
+  ]);
+  assert.deepEqual(ranked.map((row) => row.coin), ["AAA", "BBB", "CCC"]);
+
+  const names = UNIVERSE as readonly string[];
+  for (const excluded of ["CRO", "QNT", "XMR", "TRX", "SHIB", "WLD", "PENGU", "WIF", "ZRO", "W"]) assert.equal(names.includes(excluded), false);
+  const covered = names.map((coin) => fadeFromCandles(coin, candles, false, closedAt));
+  assert.equal(covered.length, names.length);
+  assert.deepEqual(covered.map((row) => row.coin), [...names]);
+
+  const poller = fs.readFileSync(new URL("../lib/signal-poller.ts", import.meta.url), "utf8");
+  const rankedLine = poller.split("\n").find((line) => line.includes("rankFades("));
+  assert.equal(rankedLine?.includes("alignToBtc"), false);
+  assert.match(poller, /fadeFromCandles/);
+  const css = fs.readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(css, /\.g-trace \{ grid-area: 4 \/ 2 \/ 5 \/ 4; \}/);
+  assert.match(css, /\.g-state \{ grid-area: 4 \/ 4 \/ 5 \/ 5; \}/);
+  const view = fs.readFileSync(new URL("../components/signal-watch.tsx", import.meta.url), "utf8");
+  const fadeUi = view.slice(view.indexOf("function FadeTable"));
+  assert.equal(fadeUi.includes("D50"), false);
+  assert.match(fadeUi, />BB</);
+  assert.match(fadeUi, />RSI</);
 });
 
 test("public history keeps liquidation prints and drops fills", () => {
