@@ -87,8 +87,35 @@ function isStop(order: FuturesOrder) {
   return order.orderType === "stp" || order.orderType === "stop" || order.orderType === "trailing_stop" || order.orderType.includes("stop");
 }
 
+/** Kraken names a trigger take-profit `take_profit`. A resting one is a reduce-only limit (`lmt`, `limit`, or post-only `post`). */
+function isExplicitTarget(order: FuturesOrder) {
+  return !isStop(order) && (order.orderType === "take_profit" || order.orderType.includes("take"));
+}
+
+function isRestingLimit(order: FuturesOrder) {
+  return order.orderType === "lmt" || order.orderType === "limit" || order.orderType === "post";
+}
+
+function isReduceOnlyLimit(order: FuturesOrder) {
+  return order.reduceOnly && isRestingLimit(order) && !isStop(order);
+}
+
 function isTarget(order: FuturesOrder) {
-  return order.orderType === "take_profit" || order.orderType.includes("take");
+  return isExplicitTarget(order) || isReduceOnlyLimit(order);
+}
+
+function sizeDistance(order: FuturesOrder, size: number | null) {
+  if (size == null || order.size == null) return Number.POSITIVE_INFINITY;
+  return Math.abs(Math.abs(order.size) - Math.abs(size));
+}
+
+/** Prefer an explicit take-profit. Otherwise the reduce-only limit whose size covers this position. */
+function pickTarget(orders: FuturesOrder[], size: number | null) {
+  const explicit = orders.find(isExplicitTarget);
+  if (explicit) return explicit;
+  const limits = orders.filter(isReduceOnlyLimit);
+  if (limits.length === 0) return undefined;
+  return limits.reduce((best, order) => (sizeDistance(order, size) < sizeDistance(best, size) ? order : best));
 }
 
 function orderPrice(order: FuturesOrder) {
@@ -110,7 +137,7 @@ export function buildOpenFutures(positions: AccountPosition[], orders: FuturesOr
       return protects && (order.reduceOnly || isStop(order) || isTarget(order));
     });
     const stop = linked.find(isStop);
-    const target = linked.find(isTarget);
+    const target = pickTarget(linked, position.size);
     const trail = linked.find((order) => order.orderType === "trailing_stop");
     const price = position.markPrice ?? position.entryPrice;
     rows.push({

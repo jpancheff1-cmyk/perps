@@ -209,6 +209,100 @@ test("open futures rows link reduce-only stop and target orders", () => {
   assert.equal(buildOpenFutures([], []).rows.length, 0);
 });
 
+test("a reduce-only limit on the closing side is that position's take-profit", () => {
+  const doge = buildOpenFutures(
+    [
+      {
+        symbol: "PF_DOGEUSD",
+        side: "short",
+        size: 6222,
+        entryPrice: 0.05928,
+        markPrice: 0.059,
+        unrealizedPnl: 1.74,
+        leverage: 2,
+        liquidationPrice: null,
+        openedAt: null,
+      },
+    ],
+    [
+      {
+        id: "a35b165a-a299-4fbb-94fc-0f37e75bf16a",
+        symbol: "PF_DOGEUSD",
+        side: "buy",
+        orderType: "lmt",
+        limitPrice: 0.05753,
+        stopPrice: null,
+        size: 6222,
+        reduceOnly: true,
+        receivedTime: null,
+      },
+      {
+        id: "a35b1657-a153-4e78-b2d8-070cc65d27e8",
+        symbol: "PF_DOGEUSD",
+        side: "buy",
+        orderType: "stop",
+        limitPrice: null,
+        stopPrice: 0.06164,
+        size: 6222,
+        reduceOnly: true,
+        receivedTime: null,
+      },
+    ],
+  );
+  assert.equal(doge.rows.length, 1);
+  assert.equal(doge.rows[0].side, "short");
+  assert.equal(doge.rows[0].target, 0.05753);
+  assert.equal(doge.rows[0].stop, 0.06164);
+  assert.equal(doge.rows[0].trail, null);
+
+  const long = buildOpenFutures(
+    [
+      {
+        symbol: "PF_XBTUSD",
+        side: "long",
+        size: 0.2,
+        entryPrice: 60000,
+        markPrice: 61000,
+        unrealizedPnl: 200,
+        leverage: 5,
+        liquidationPrice: null,
+        openedAt: null,
+      },
+    ],
+    [
+      { id: "partial", symbol: "PF_XBTUSD", side: "sell", orderType: "post", limitPrice: 64000, stopPrice: null, size: 0.05, reduceOnly: true, receivedTime: 1 },
+      { id: "full", symbol: "PF_XBTUSD", side: "sell", orderType: "limit", limitPrice: 66000, stopPrice: null, size: 0.2, reduceOnly: true, receivedTime: 2 },
+      { id: "sl", symbol: "PF_XBTUSD", side: "sell", orderType: "stop", limitPrice: null, stopPrice: 58000, size: 0.2, reduceOnly: true, receivedTime: 3 },
+      { id: "same-side", symbol: "PF_XBTUSD", side: "buy", orderType: "lmt", limitPrice: 59000, stopPrice: null, size: 0.2, reduceOnly: true, receivedTime: 4 },
+      { id: "entry", symbol: "PF_XBTUSD", side: "sell", orderType: "lmt", limitPrice: 70000, stopPrice: null, size: 0.2, reduceOnly: false, receivedTime: 5 },
+      { id: "other", symbol: "PF_ETHUSD", side: "sell", orderType: "lmt", limitPrice: 3000, stopPrice: null, size: 1, reduceOnly: true, receivedTime: 6 },
+    ],
+  );
+  assert.equal(long.rows[0].target, 66000);
+  assert.equal(long.rows[0].stop, 58000);
+
+  const explicit = buildOpenFutures(
+    [
+      {
+        symbol: "PF_SOLUSD",
+        side: "long",
+        size: 2,
+        entryPrice: 140,
+        markPrice: 141,
+        unrealizedPnl: 2,
+        leverage: 3,
+        liquidationPrice: null,
+        openedAt: null,
+      },
+    ],
+    [
+      { id: "lmt", symbol: "PF_SOLUSD", side: "sell", orderType: "lmt", limitPrice: 150, stopPrice: null, size: 2, reduceOnly: true, receivedTime: 1 },
+      { id: "tp", symbol: "PF_SOLUSD", side: "sell", orderType: "take_profit", limitPrice: null, stopPrice: 160, size: 1, reduceOnly: true, receivedTime: 2 },
+    ],
+  );
+  assert.equal(explicit.rows[0].target, 160);
+});
+
 test("a missing mark becomes the public price and client uPnL follows that price", () => {
   const book = buildOpenFutures(
     [
