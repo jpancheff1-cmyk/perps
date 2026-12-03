@@ -3,25 +3,55 @@
 import { formatUsd, toneClass } from "@/lib/format";
 import { formatStrategySignal, formatWinRate, strategyBoard, type StrategyStat } from "@/lib/strategy-board";
 
+const LABEL: Record<string, string> = {
+  trend: "Trend 4h",
+  bb_fade: "BB fade",
+  btc_catchup: "BTC catch-up",
+  trend_8h: "Trend 8h",
+  trend_off1: "Trend off1",
+  trend_off2: "Trend off2",
+  trend_off3: "Trend off3",
+};
+
 function count(value: number | null) {
   return value == null ? "—" : String(value);
+}
+
+function active(row: StrategyStat) {
+  return (row.open != null && row.open > 0) || (row.closedToday != null && row.closedToday > 0) || (row.pnlToday != null && row.pnlToday !== 0) || (row.pnlAll != null && row.pnlAll !== 0) || row.winRate != null || row.lastSignal != null;
 }
 
 export function StrategyRows({ rows, now = Date.now() }: { rows?: StrategyStat[] | null; now?: number }) {
   const list = rows ?? strategyBoard(null);
   return (
-    <ul className="mb-1 space-y-0.5 text-[10px] uppercase">
-      {list.map((row) => (
-        <li key={row.id} data-strategy={row.id} className="flex flex-wrap gap-x-2 leading-tight text-[#d7eef8]">
-          <span className="text-[#9fd8ff]">{row.name}</span>
-          <span>open {count(row.open)}</span>
-          <span>today {count(row.closedToday)}</span>
-          <span>win {formatWinRate(row.winRate)}</span>
-          <span className={toneClass(row.pnlToday)}>pnl {row.pnlToday == null ? "—" : formatUsd(row.pnlToday)}</span>
-          <span className={toneClass(row.pnlAll)}>all {row.pnlAll == null ? "—" : formatUsd(row.pnlAll)}</span>
-          <span>signal {formatStrategySignal(row.lastSignal, now)}</span>
-        </li>
-      ))}
-    </ul>
+    <table className="w-max max-w-full shrink-0 border-collapse text-[10px]">
+      <thead>
+        <tr className="text-left text-[10px] uppercase tracking-[0.08em] text-[#5f7d90]">
+          <th className="pr-2 pb-0.5 font-medium">Strategy</th>
+          <th className="px-1 pb-0.5 text-right font-medium">Open</th>
+          <th className="px-1 pb-0.5 text-right font-medium">Today</th>
+          <th className="px-1 pb-0.5 text-right font-medium">Win</th>
+          <th className="px-1 pb-0.5 text-right font-medium">P&L today</th>
+          <th className="px-1 pb-0.5 text-right font-medium">P&L all</th>
+          <th className="pb-0.5 pl-1 text-right font-medium">Last signal</th>
+        </tr>
+      </thead>
+      <tbody>
+        {list.map((row) => {
+          const on = active(row);
+          return (
+            <tr key={row.id} data-strategy={row.id} className={on ? "text-[#e7f6ff]" : "text-[#5f7d90]"}>
+              <td className={`py-px pr-2 normal-case ${on ? "text-[#9fd8ff]" : ""}`}>{LABEL[row.id] ?? row.name}</td>
+              <td className="px-1 py-px text-right tabular-nums">{count(row.open)}</td>
+              <td className="px-1 py-px text-right tabular-nums">{count(row.closedToday)}</td>
+              <td className="px-1 py-px text-right tabular-nums">{formatWinRate(row.winRate)}</td>
+              <td className={`px-1 py-px text-right tabular-nums ${toneClass(row.pnlToday)}`}>{row.pnlToday == null ? "—" : formatUsd(row.pnlToday)}</td>
+              <td className={`px-1 py-px text-right tabular-nums ${toneClass(row.pnlAll)}`}>{row.pnlAll == null ? "—" : formatUsd(row.pnlAll)}</td>
+              <td className="py-px pl-1 text-right tabular-nums">{formatStrategySignal(row.lastSignal, now)}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }

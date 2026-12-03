@@ -19,13 +19,20 @@ test("equity panel is gone and the merged panel keeps the page fixed", () => {
   assert.match(desk, /Strategies & Signal watch/);
   assert.match(desk, /<StrategyRows rows=\{state\?\.strategyBoard\?\.rows\}/);
   assert.match(desk, /<SignalWatchPanel /);
-  assert.match(desk, /className="trade-scroll min-h-0 flex-1 overflow-y-auto"/);
+  assert.match(desk, /<SignalClock /);
+  assert.equal(desk.includes('className="trade-scroll min-h-0 flex-1 overflow-y-auto"'), false);
   assert.ok(screen);
   assert.match(screen[0], /overflow:\s*hidden/);
   assert.match(desktop, /\.g-trace \{ grid-area: 4 \/ 2 \/ 5 \/ 5; min-height: 0; overflow: hidden; \}/);
   assert.equal(desktop.includes(".g-state {"), false);
   assert.match(desktop, /grid-template-rows: max-content auto minmax\(120px, 160px\) minmax\(212px, 1\.05fr\) minmax\(96px, 0\.22fr\) minmax\(134px, 0\.62fr\)/);
-  assert.match(css, /\.g-trace \.signal-list \{ overflow: visible; \}/);
+  assert.equal(css.includes(".g-trace .signal-list { overflow: visible; }"), false);
+  const signals = fs.readFileSync(new URL("../components/signal-watch.tsx", import.meta.url), "utf8");
+  assert.match(signals, /signal-list trade-scroll min-h-0 flex-1 overflow-y-auto/);
+  const table = fs.readFileSync(new URL("../components/strategy-board.tsx", import.meta.url), "utf8");
+  for (const label of ["Strategy", "Open", "Today", "Win", "P&L today", "P&L all", "Last signal", "Trend 4h", "BB fade", "BTC catch-up", "Trend 8h", "Trend off1", "Trend off2", "Trend off3"]) {
+    assert.equal(table.includes(label), true, label);
+  }
 });
 
 test("the merged panel lists all seven strategies and fills only posted numbers", () => {

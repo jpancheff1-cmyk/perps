@@ -94,7 +94,6 @@ body {
 .trade-scroll::-webkit-scrollbar-thumb {
   background: #2b6f99;
 }
-.g-trace .signal-list { overflow: visible; }
 
 .fui-panel h2 {
   color: #00f0ff;
