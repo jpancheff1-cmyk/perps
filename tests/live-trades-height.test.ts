@@ -18,7 +18,9 @@ test("live trades scroll inside the list and the screen stays fixed", () => {
   assert.ok(trades);
   assert.equal(trades[0], 'className="g-trades h-full min-h-0 overflow-hidden"');
   assert.equal(trades[0].includes("overflow-auto"), false);
-  assert.match(desk, /closesSinceSofiaMidnight/);
+  assert.equal(desk.includes("settled="), false);
+  assert.equal(desk.includes("closesSinceSofiaMidnight"), false);
+  assert.match(desk, /DeskPanels closes=\{state\?\.recentCloses/);
   assert.equal(desk.includes(".slice(0, 4)"), false);
 
   const css = fs.readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
@@ -37,6 +39,17 @@ test("live trades scroll inside the list and the screen stays fixed", () => {
 function fill(id: string, symbol: string, side: "buy" | "sell", size: number, price: number, time: number): FillInput {
   return { id, symbol, side, size, price, time, realizedPnl: null };
 }
+
+test("Live Trades lists only open positions and no closed rows", () => {
+  const panel = fs.readFileSync(new URL("../components/trades-panel.tsx", import.meta.url), "utf8");
+  const desk = fs.readFileSync(new URL("../components/desk.tsx", import.meta.url), "utf8");
+  assert.match(panel, /data-trade-row=\{row\.symbol\}/);
+  assert.equal(panel.includes("Settled"), false);
+  assert.equal(panel.includes("settled"), false);
+  assert.equal(panel.includes("closed.map"), false);
+  assert.equal(desk.includes("settled="), false);
+  assert.match(desk, /DeskPanels closes=\{state\?\.recentCloses/);
+});
 
 test("Sofia midnight keeps a trip opened yesterday and closed after 00:00", () => {
   const now = Date.parse("2026-12-03T12:30:00+02:00");
