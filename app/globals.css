@@ -81,7 +81,10 @@ body {
   .g-closes { grid-area: 3 / 1 / 4 / 3; min-height: 0; overflow: hidden; }
   .g-pipeline { grid-area: 3 / 3 / 4 / 5; min-height: 0; overflow: auto; }
   .g-wallet { grid-area: 4 / 1 / 5 / 2; min-height: 0; overflow: auto; }
-  .g-trace { grid-area: 4 / 2 / 5 / 5; min-height: 0; overflow: hidden; }
+  /* overflow-y auto: PR #58 lets this row shrink so Live trades stay on-screen;
+     without a vertical scroll the shrink-0 strategy table ate the height and
+     clipped the Trend/Fade lists (watch panel height fell to ~0–65px). */
+  .g-trace { grid-area: 4 / 2 / 5 / 5; min-height: 0; overflow-x: hidden; overflow-y: auto; }
   .g-shell { grid-area: 5 / 1 / 6 / 2; min-height: 96px; }
   .g-trades { grid-area: 5 / 2 / 7 / 5; }
   .g-phase { grid-area: 6 / 1 / 7 / 2; }
