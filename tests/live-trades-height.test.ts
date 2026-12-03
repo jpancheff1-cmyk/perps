@@ -31,7 +31,8 @@ test("live trades scroll inside the list and the screen stays fixed", () => {
   assert.equal(screen[0].includes("overflow-y"), false);
   assert.match(screen[0], /height:\s*calc\(100vh - 14px\)/);
   assert.match(screen[0], /margin-bottom:\s*14px/);
-  assert.match(screen[0], /border-bottom:\s*2px solid rgb\(159 216 255 \/ 0\.7\)/);
+  assert.match(screen[0], /border-bottom:\s*1px solid #1c3b55/);
+  assert.match(css, /\.fui-panel \{[^}]*border:\s*1px solid #1c3b55/);
   assert.match(desktop, /\.g-trades \{ grid-area: 5 \/ 2 \/ 7 \/ 5; \}/);
   assert.match(css, /\.trade-scroll \{[^}]*scrollbar-width:\s*thin/);
   assert.match(css, /scrollbar-color:\s*#2b6f99\s+#071018/);
