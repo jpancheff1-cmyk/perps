@@ -11,6 +11,7 @@ import { chatRelayConfigured } from "@/lib/chat";
 import { requireUser } from "@/lib/guard";
 import { forceStopArmed } from "@/lib/kraken-trade";
 import { getFuturesProfit } from "@/lib/futures-profit";
+import { readStrategyBoard } from "@/lib/strategy-board-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,6 +45,7 @@ export async function GET(request: NextRequest) {
       quotesAt: quotes.quotes.length ? quotes.at : null,
       tickerPrices: tickerPrices.prices,
       signals,
+      strategyBoard: readStrategyBoard(),
       serverTime: Date.now(),
       chatRelay: chatRelayConfigured(),
       forceStopArmed: forceStopArmed(),

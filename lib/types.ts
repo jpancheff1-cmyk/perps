@@ -1,3 +1,6 @@
+import type { StrategyBoardView } from "./strategy-board";
+
+export type { StrategyBoardView };
 export type TradeSide = "long" | "short";
 export type TradeStatus = "open" | "closed";
 export type Source = "paperboy" | "trading.exe" | "you";
@@ -316,6 +319,7 @@ export type DeskPayload = {
   quotesAt: number | null;
   tickerPrices: TickerPrice[];
   signals: SignalWatch;
+  strategyBoard: StrategyBoardView;
   serverTime: number;
   chatRelay: boolean;
   forceStopArmed: boolean;
