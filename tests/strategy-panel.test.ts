@@ -25,7 +25,7 @@ test("equity panel is gone and the merged panel keeps the page fixed", () => {
   assert.match(screen[0], /overflow:\s*hidden/);
   assert.match(desktop, /\.g-trace \{ grid-area: 4 \/ 2 \/ 5 \/ 5; min-height: 0; overflow: hidden; \}/);
   assert.equal(desktop.includes(".g-state {"), false);
-  assert.match(desktop, /grid-template-rows: max-content auto minmax\(120px, 160px\) minmax\(212px, 1\.05fr\) minmax\(96px, 0\.22fr\) minmax\(134px, 0\.62fr\)/);
+  assert.match(desktop, /grid-template-rows: max-content auto minmax\(96px, 128px\) minmax\(268px, 1\.2fr\) minmax\(84px, 0\.18fr\) minmax\(116px, 0\.5fr\)/);
   assert.equal(css.includes(".g-trace .signal-list { overflow: visible; }"), false);
   const signals = fs.readFileSync(new URL("../components/signal-watch.tsx", import.meta.url), "utf8");
   assert.match(signals, /signal-list trade-scroll min-h-0 flex-1 overflow-y-auto/);

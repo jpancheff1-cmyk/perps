@@ -20,7 +20,7 @@ export function SignalClock({ watch, now }: { watch: SignalWatch | null; now: nu
   const updated = watch?.updatedAt != null ? formatSofiaTime(watch.updatedAt).slice(0, 5) : "—";
   return (
     <div className="flex shrink-0 items-baseline gap-2">
-      <span className="text-[13px] font-bold text-[#ffcc00] tabular-nums">{clock(watch?.nextClose ?? now, tick)}</span>
+      <span className="text-[12px] font-bold leading-none text-[#ffcc00] tabular-nums">{clock(watch?.nextClose ?? now, tick)}</span>
       <span className="text-[10px] text-[#9fd8ff]">Updated {updated} Sofia</span>
     </div>
   );
@@ -28,7 +28,7 @@ export function SignalClock({ watch, now }: { watch: SignalWatch | null; now: nu
 
 export function SignalWatchPanel({ watch, now, paper = false }: { watch: SignalWatch | null; now: number; paper?: boolean }) {
   return (
-    <div className="mt-1 flex min-h-0 flex-1 flex-col border-t border-[#1c3b55] pt-1">
+    <div className="mt-0.5 flex min-h-0 flex-1 flex-col border-t border-[#1c3b55] pt-0.5">
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-x-3 min-[1180px]:grid-cols-2">
         <TrendTable rows={watch?.rows ?? []} paper={paper} />
         <FadeTable rows={watch?.fades ?? []} paper={paper} />

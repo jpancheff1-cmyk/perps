@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
+import { parseFuturesTickers } from "../lib/futures-quotes.ts";
 import { priceBoard } from "../lib/price-board.ts";
-import { UNIVERSE } from "../lib/universe.ts";
+import { perpSymbol, UNIVERSE } from "../lib/universe.ts";
 
 test("the live feed is a scrolling price board for the strategy universe", () => {
   const cells = priceBoard(
@@ -33,6 +34,28 @@ test("the live feed is a scrolling price board for the strategy universe", () =>
   assert.equal(sol.change24, 4.5);
   assert.equal(ldo.price, null);
   assert.equal(ldo.change24, null);
+  assert.equal(perpSymbol("BTC"), "PF_XBTUSD");
+  for (const coin of ["APT", "RENDER", "ASTER"]) {
+    const cell = cells.find((item) => item.coin === coin);
+    assert.ok(cell);
+    assert.equal(cell.symbol, perpSymbol(coin));
+    assert.equal(cell.price, null);
+    assert.equal(cell.change24, null);
+  }
+  const quotes = parseFuturesTickers({
+    tickers: [
+      { symbol: "PF_ASTERUSD" },
+      { symbol: "PF_APTUSD", markPrice: 4.2, change24h: -2.5 },
+      { symbol: "PF_RENDERUSD", last: 3.1 },
+    ],
+  });
+  assert.equal(quotes.find((quote) => quote.coin === "ASTER"), undefined);
+  assert.equal(quotes.find((quote) => quote.coin === "RENDER"), undefined);
+  assert.equal(quotes.find((quote) => quote.coin === "APT")?.price, 4.2);
+  const withQuote = priceBoard([], quotes, new Set());
+  assert.equal(withQuote.find((cell) => cell.coin === "APT")?.price, 4.2);
+  assert.equal(withQuote.find((cell) => cell.coin === "APT")?.change24, -2.5);
+  assert.equal(withQuote.find((cell) => cell.coin === "ASTER")?.price, null);
   const desk = fs.readFileSync(new URL("../components/desk.tsx", import.meta.url), "utf8");
   assert.equal(desk.includes("Live feed"), false);
   assert.equal(desk.includes("liquidationFeedLines"), false);
