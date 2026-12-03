@@ -55,10 +55,12 @@ body {
 @media (min-width: 1180px) {
   .fui-screen {
     display: grid;
-    height: 100vh;
+    height: calc(100vh - 14px);
+    margin-bottom: 14px;
     overflow: hidden;
+    border-bottom: 2px solid rgb(159 216 255 / 0.7);
     grid-template-columns: 0.96fr 1.2fr 1.15fr 1.1fr;
-    grid-template-rows: max-content auto minmax(96px, 128px) minmax(268px, 1.2fr) minmax(84px, 0.18fr) minmax(116px, 0.5fr);
+    grid-template-rows: max-content auto minmax(96px, 128px) minmax(268px, 1.2fr) minmax(84px, 0.18fr) minmax(100px, 0.5fr);
     gap: 4px;
   }
   .g-head { grid-area: 1 / 1 / 2 / 5; min-height: max-content; overflow: visible; }
