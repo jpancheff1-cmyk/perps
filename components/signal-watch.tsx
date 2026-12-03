@@ -11,19 +11,25 @@ const TONE: Record<SignalRow["status"], string> = {
   in: "text-[#00f0ff]",
 };
 
-export function SignalWatchPanel({ watch, now, paper = false }: { watch: SignalWatch | null; now: number; paper?: boolean }) {
+export function SignalClock({ watch, now }: { watch: SignalWatch | null; now: number }) {
   const [tick, setTick] = useState(now);
   useEffect(() => {
     const id = window.setInterval(() => setTick(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
+  const updated = watch?.updatedAt != null ? formatSofiaTime(watch.updatedAt).slice(0, 5) : "—";
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="mb-1 flex items-baseline justify-between gap-2">
-        <div className="text-[13px] font-bold text-[#ffcc00] tabular-nums">{clock(watch?.nextClose ?? now, tick)}</div>
-        <div className="text-[10px] uppercase text-[#9fd8ff]">{watch?.updatedAt != null ? `updated ${formatSofiaTime(watch.updatedAt).slice(0, 5)} Sofia` : ""}</div>
-      </div>
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-x-2 min-[1180px]:grid-cols-2">
+    <div className="flex shrink-0 items-baseline gap-2">
+      <span className="text-[13px] font-bold text-[#ffcc00] tabular-nums">{clock(watch?.nextClose ?? now, tick)}</span>
+      <span className="text-[10px] text-[#9fd8ff]">Updated {updated} Sofia</span>
+    </div>
+  );
+}
+
+export function SignalWatchPanel({ watch, now, paper = false }: { watch: SignalWatch | null; now: number; paper?: boolean }) {
+  return (
+    <div className="mt-1 flex min-h-0 flex-1 flex-col border-t border-[#1c3b55] pt-1">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-x-3 min-[1180px]:grid-cols-2">
         <TrendTable rows={watch?.rows ?? []} paper={paper} />
         <FadeTable rows={watch?.fades ?? []} paper={paper} />
       </div>
@@ -54,7 +60,7 @@ function TrendTable({ rows, paper }: { rows: SignalRow[]; paper: boolean }) {
         <button type="button" onClick={() => setSort("score")} className="text-left">Score</button>
         <span />
       </div>
-      <div className="signal-list min-h-16 flex-1 overflow-auto">
+      <div className="signal-list trade-scroll min-h-0 flex-1 overflow-y-auto">
         {ordered.map((row) => (
           <div key={row.coin} className="signal-row grid grid-cols-[52px_36px_28px_52px_36px_1fr] gap-1 py-0.5 text-[11px] uppercase">
             <span className="text-[#e7f6ff]">{row.coin}</span>
@@ -93,7 +99,7 @@ function FadeTable({ rows, paper }: { rows: FadeRow[]; paper: boolean }) {
         <button type="button" onClick={() => setSort("score")} className="text-left">Score</button>
         <span />
       </div>
-      <div className="signal-list min-h-16 flex-1 overflow-auto">
+      <div className="signal-list trade-scroll min-h-0 flex-1 overflow-y-auto">
         {ordered.map((row) => (
           <div key={row.coin} className="fade-row grid grid-cols-[46px_42px_40px_46px_32px_minmax(0,1fr)] gap-1 py-0.5 text-[11px] uppercase">
             <span className="text-[#e7f6ff]">{row.coin}</span>

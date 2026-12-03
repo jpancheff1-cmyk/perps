@@ -7,21 +7,21 @@ import { useRouter } from "next/navigation";
 import { ActivityStream } from "@/components/activity-stream";
 import { DeskPanels } from "@/components/desk-panels";
 import { CoinRow } from "@/components/coin-row";
-import { SignalWatchPanel } from "@/components/signal-watch";
+import { PriceBoard } from "@/components/price-board";
+import { SignalClock, SignalWatchPanel } from "@/components/signal-watch";
 import { StrategyRows } from "@/components/strategy-board";
 import { ForceStop } from "@/components/force-stop";
-import { Digits, ExposureBars, Heatmap, Oscillator, Ticker } from "@/components/fui/widgets";
+import { Digits, ExposureBars, Heatmap, Oscillator } from "@/components/fui/widgets";
 import { TradeBeam } from "@/components/trade-beam";
 import { OneUp } from "@/components/one-up";
 import { PerformancePanel } from "@/components/performance-panel";
 import { OpenFuturesTrades } from "@/components/trades-panel";
 import { demoDesk } from "@/lib/demo-desk";
-import { liquidationFeedLines } from "@/lib/live-feed";
 import { nextBeams, type BeamTarget } from "@/lib/trade-beam";
 import type { PaperSession } from "@/lib/paper";
 import { paperView } from "@/lib/paper-view";
 import { equityStats } from "@/lib/equity-math";
-import { perpSymbol, UNIVERSE } from "@/lib/universe";
+import { coinFromPerp, perpSymbol, UNIVERSE } from "@/lib/universe";
 import { formatCompact, formatPrice, formatQty, formatUsd } from "@/lib/format";
 import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
 import { openRisk, type RecordedStop } from "@/lib/open-risk";
@@ -263,7 +263,6 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
   const openCount = view?.account.positions.filter((position) => position.size).length ?? 0;
   const heat = fillCells(charts);
   const bars = exposureRows(view);
-  const feedLine = liquidationFeedLines(state?.marketLiqs ?? []);
   const equity = equityStats(view?.equity ?? [], view?.serverTime ?? Date.now());
   const pricedRows = view ? withLivePrices(buildOpenFutures(view.account.positions, view.account.orders).rows, state?.tickerPrices ?? []) : [];
   const risk = openRisk(pricedRows, charts, equity.current, engineStops(view));
@@ -324,10 +323,13 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           open={new Set((view?.account.positions ?? []).filter((position) => position.size).map((position) => coinName(position.symbol)))}
         />
       </header>
-      <div className="g-feed flex min-h-11 items-center gap-3 overflow-hidden border border-[#ff5a7a] bg-[#3a0a14] px-3 text-[#ffe8ee]">
-        <span className="shrink-0 text-[15px] font-bold text-[#ff8aa0]">● Live feed</span>
-        <div className="min-w-0 flex-1">{feedLine.length ? <Ticker bare items={feedLine} reduced={reduced} /> : <div className="px-3 py-2 text-[15px] uppercase">no liquidations</div>}</div>
-      </div>
+      <section className="g-feed fui-panel flex max-h-[4.5rem] min-h-11 flex-col overflow-hidden px-2 py-0.5">
+        <PriceBoard
+          prices={state?.tickerPrices ?? []}
+          quotes={state?.quotes ?? []}
+          open={new Set((view?.account.positions ?? []).filter((position) => position.size).map((position) => coinFromPerp(position.symbol)))}
+        />
+      </section>
       <DeskPanels closes={state?.recentCloses ?? []} items={state?.items ?? []} lastFillAt={state?.lastFillAt ?? null} />
       <section className="g-wallet fui-panel flex flex-col px-2 py-1">
         <PanelHead title="Wallet" tag={paperOn ? "PAPER" : view?.account.connected ? "LIVE" : "OFF"} tone={paperOn ? "yellow" : view?.account.connected ? "green" : "red"} />
@@ -408,12 +410,13 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           <ExposureBars rows={bars} />
         </div>
       </section>
-      <section id="activity" className="g-trace fui-panel flex h-full min-h-0 flex-col px-2 py-1">
-        <PanelHead title="Strategies & Signal watch" />
-        <div className="trade-scroll min-h-0 flex-1 overflow-y-auto">
-          <StrategyRows rows={state?.strategyBoard?.rows} now={state?.serverTime} />
-          <SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} paper={paperOn} />
+      <section id="activity" className="g-trace fui-panel flex h-full min-h-0 flex-col overflow-hidden px-2 py-1">
+        <div className="mb-1 flex shrink-0 items-center justify-between gap-2">
+          <h2 className="panel-literal truncate text-[11px] tracking-[0.12em] text-[#9fd8ff] uppercase">Strategies & Signal watch</h2>
+          <SignalClock watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} />
         </div>
+        <StrategyRows rows={state?.strategyBoard?.rows} now={state?.serverTime} />
+        <SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} paper={paperOn} />
       </section>
       <section id="chat" className="g-chat" hidden />
       <section id="balances" className="g-phase fui-panel flex min-h-0 flex-col px-2 py-1">
