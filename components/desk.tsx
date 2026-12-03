@@ -14,7 +14,6 @@ import { TradeBeam } from "@/components/trade-beam";
 import { OneUp } from "@/components/one-up";
 import { PerformancePanel } from "@/components/performance-panel";
 import { OpenFuturesTrades } from "@/components/trades-panel";
-import { closesSinceSofiaMidnight } from "@/lib/closed-window";
 import { demoDesk } from "@/lib/demo-desk";
 import { liquidationFeedLines } from "@/lib/live-feed";
 import { nextBeams, type BeamTarget } from "@/lib/trade-beam";
@@ -399,7 +398,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
         </button>
       ) : null}
       <section className="g-trades h-full min-h-0 overflow-hidden">
-        {view ? <OpenFuturesTrades account={view.account} prices={state?.tickerPrices ?? []} settled={paperOn || demoOn ? closesSinceSofiaMidnight(view.trades.filter((trade) => trade.status === "closed"), view.serverTime) : closesSinceSofiaMidnight(view.recentCloses, view.serverTime)} query={query} paper={paperOn} /> : <Loading label="Loading trades…" />}
+        {view ? <OpenFuturesTrades account={view.account} prices={state?.tickerPrices ?? []} query={query} paper={paperOn} /> : <Loading label="Loading trades…" />}
       </section>
       <section className="g-quant fui-panel flex min-h-0 flex-col px-2 py-1">
         <PanelHead title="Quant metrics" />
