@@ -1,3 +1,4 @@
+import { closesSinceSofiaMidnight } from "./closed-window";
 import { fetchKrakenHistory } from "./kraken-history";
 import { signedFee, type FillInput, type LedgerInput } from "./performance";
 import type { RecentClose } from "./types";
@@ -279,6 +280,7 @@ async function readBook(): Promise<RecentBook | null> {
   const book = closedTradeBook(history.fills, history.ledger);
   const check = reconcileClosedTrades(book.trips, history.ledger, CLOSES_SINCE_MS, book.matchedIds);
   const shown = book.trips.filter((trip) => !trip.estimate);
+  const today = closesSinceSofiaMidnight(book.trips);
   const money = (value: number) => value.toFixed(2);
   console.info(
     `closed-trades reconcile: trips=${shown.length} sum=${money(check.sum)} log=${money(check.log)} diff=${money(check.diff)} est=${check.est} matched=${check.matched} matchedSum=${money(check.matchedSum)} unmatched=${check.unmatched.length} unmatchedSum=${money(check.unmatchedSum)} fetched=${history.logFetched} truncated=${history.truncated}`,
@@ -290,7 +292,7 @@ async function readBook(): Promise<RecentBook | null> {
     console.info(`closed-trades unmatched: contract=${row.contract ?? ""} time=${row.time} realized=${row.realizedPnl ?? 0} fee=${row.fee ?? 0} funding=${row.realizedFunding ?? 0}`);
   }
   if (check.unmatched.length > sample.length) console.info(`closed-trades unmatched: ${check.unmatched.length - sample.length} more`);
-  return { trades: shown, lastFillAt: latestFillAt(history.fills) };
+  return { trades: today, lastFillAt: latestFillAt(history.fills) };
 }
 
 /** Read-only. A missing key or a failed history read is an empty book, not a made-up trade. A failure is not cached. */
