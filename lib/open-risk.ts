@@ -128,3 +128,49 @@ export function entriesToday(items: ActivityItem[], now = Date.now()) {
   const start = startOfSofiaDay(new Date(now));
   return items.filter((item) => (item.type === "order" || item.type === "fill") && item.ts >= start && item.ts <= now).length;
 }
+
+/** Whole summary stats for the Open risk header. Wrap only between these items. */
+export function openRiskSummaryItems(
+  risk: Pick<ReturnType<typeof openRisk>, "slots" | "maxSlots" | "totalUsd" | "totalPct" | "notional" | "notionalCap">,
+  formatUsd: (value: number) => string,
+  formatCompact: (value: number) => string,
+): string[] {
+  const items = [`${risk.slots}/${risk.maxSlots} slots`];
+  if (risk.totalUsd != null) items.push(`risk ${formatUsd(risk.totalUsd)}`);
+  if (risk.totalPct != null) items.push(`${risk.totalPct.toFixed(1)}% eq`);
+  if (risk.notional != null) {
+    const cap = risk.notionalCap != null ? ` / ${formatCompact(risk.notionalCap)}` : "";
+    items.push(`notional ${formatCompact(risk.notional)}${cap}`);
+  }
+  return items;
+}
+
+export type RiskRowItem = { text: string; warn?: boolean };
+
+/** Whole row stats. Stop % stays with the stop, risk % stays with the dollar risk. */
+export function openRiskRowItems(
+  row: Pick<RiskRow, "size" | "entry" | "price" | "stop" | "stopPct" | "riskUsd" | "riskPct">,
+  format: {
+    qty: (value: number | null) => string;
+    price: (value: number | null) => string;
+    usd: (value: number) => string;
+  },
+): RiskRowItem[] {
+  const items: RiskRowItem[] = [
+    { text: `sz ${format.qty(row.size)}` },
+    { text: `entry ${format.price(row.entry)}` },
+    { text: `px ${format.price(row.price)}` },
+  ];
+  if (row.stop == null) items.push({ text: "no stop", warn: true });
+  else {
+    const pct = row.stopPct != null ? ` · ${row.stopPct.toFixed(1)}%` : "";
+    items.push({ text: `stop ${format.price(row.stop)}${pct}` });
+  }
+  if (row.riskUsd != null) {
+    const pct = row.riskPct != null ? ` ${row.riskPct.toFixed(1)}%` : "";
+    items.push({ text: `risk ${format.usd(row.riskUsd)}${pct}` });
+  } else if (row.riskPct != null) {
+    items.push({ text: `${row.riskPct.toFixed(1)}%` });
+  }
+  return items;
+}
