@@ -5,16 +5,16 @@ import { useRouter } from "next/navigation";
 import { PnlChart } from "@/components/pnl-chart";
 import { Button } from "@/components/ui/button";
 import { formatPct, formatUsd } from "@/lib/format";
-import { type PerformanceReport, type PerformanceSource } from "@/lib/performance";
+import { LIVE_START_MS, type PerformanceReport } from "@/lib/performance";
 
 const REFRESH_MS = 30_000;
+const SINCE_LABEL = `${new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Sofia", day: "numeric", month: "short", year: "numeric" }).format(new Date(LIVE_START_MS))} 00:00 Sofia`;
 
 export function PerformancePanel({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const titleId = useId();
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
-  const [source, setSource] = useState<PerformanceSource>("live");
   const [report, setReport] = useState<PerformanceReport | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,11 +33,9 @@ export function PerformancePanel({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     let cancelled = false;
-    setError(null);
-    setReport(null);
     async function pull() {
       try {
-        const response = await fetch(`/api/performance?source=${source}`, { cache: "no-store" });
+        const response = await fetch("/api/performance?source=live", { cache: "no-store" });
         if (cancelled) return;
         if (response.status === 401) {
           router.replace("/login");
@@ -61,7 +59,7 @@ export function PerformancePanel({ onClose }: { onClose: () => void }) {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [router, source]);
+  }, [router]);
 
   const stats = report?.stats;
 
@@ -82,13 +80,8 @@ export function PerformancePanel({ onClose }: { onClose: () => void }) {
             </h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex rounded-full border border-[#2c2d33] p-0.5" role="group" aria-label="Performance source">
-              <SourceButton active={source === "live"} onClick={() => setSource("live")}>
-                Live
-              </SourceButton>
-              <SourceButton active={source === "backtest"} onClick={() => setSource("backtest")}>
-                Backtest
-              </SourceButton>
+            <div className="rounded-full border border-[#2c2d33] px-3 py-1 text-[12px] text-[#9a9aa3]" data-performance-scope>
+              Live Kraken closes since {SINCE_LABEL}
             </div>
             <Button variant="outline" size="sm" className="min-h-11 px-4 md:min-h-0" type="button" onClick={onClose} autoFocus>
               Close
@@ -130,19 +123,6 @@ export function PerformancePanel({ onClose }: { onClose: () => void }) {
         )}
       </div>
     </div>
-  );
-}
-
-function SourceButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: string }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`min-h-11 rounded-full px-3 text-[13px] md:min-h-8 ${active ? "bg-[#f5d547] text-[#1a1400]" : "text-[#9a9aa3] hover:text-[#f4f4f5]"}`}
-    >
-      {children}
-    </button>
   );
 }
 
