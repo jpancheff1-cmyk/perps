@@ -397,7 +397,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           <WireGlobe reduced={reduced} spit={spit} />
         </button>
       ) : null}
-      <section className="g-trades h-full min-h-0 overflow-auto">
+      <section className="g-trades min-h-full">
         {view ? <OpenFuturesTrades account={view.account} prices={state?.tickerPrices ?? []} settled={view.trades.filter((trade) => trade.status === "closed").slice(0, 4)} query={query} paper={paperOn} /> : <Loading label="Loading trades…" />}
       </section>
       <section className="g-quant fui-panel flex min-h-0 flex-col px-2 py-1">
