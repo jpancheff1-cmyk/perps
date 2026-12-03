@@ -11,13 +11,13 @@ export function OpenFuturesTrades({ account, query = "", settled = [], paper = f
   const rows = withLivePrices(book.rows, prices).filter((row) => !row.pending && (!needle || `${row.symbol} ${row.side}`.toLowerCase().includes(needle)));
   const closed = settled.filter((trade) => !needle || `${trade.coin} ${trade.side}`.toLowerCase().includes(needle));
   return (
-    <section className="fui-panel flex h-full min-h-0 flex-col p-3 text-[13px] text-[#d7eef8]">
+    <section className="fui-panel flex min-h-full flex-col p-3 text-[13px] text-[#d7eef8]">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="text-[15px] tracking-[0.14em] text-[#9fd8ff] uppercase">Live trades</h2>
         <span className={`text-[10px] font-bold uppercase ${paper ? "text-[#ffcc00]" : account.connected ? "text-[#39ff14]" : "text-[#ff5a7a]"}`}>{paper ? "PAPER" : account.connected ? "LIVE" : "OFF"}</span>
       </div>
       {account.connected && (rows.length > 0 || closed.length > 0) && (
-        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto">
+        <div className="space-y-1">
           {rows.map((row) => (
             <article key={`${row.id}-${row.size}`} data-trade-row={row.symbol} className="trade-row tape-in border border-[#16324a] px-1.5 py-0.5">
               <div className="flex items-center justify-between gap-2 leading-none">
