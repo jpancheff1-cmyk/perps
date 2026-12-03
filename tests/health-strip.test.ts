@@ -171,6 +171,10 @@ test("the strip sits beside the strategy table and the page stays fixed", () => 
     assert.equal(view.includes(label), true, label);
   }
   assert.match(view, /border-b border-solid border-\[#1c3b55\]/);
+  assert.equal(view.includes("overflow-hidden"), false);
+  assert.equal(view.includes("h-[11px]"), false);
+  assert.match(view, /min-h-\[18px\]/);
+  assert.match(view, /data-health-badge[\s\S]*py-0\.5/);
   assert.equal(view.includes("overflow-y"), false);
   assert.equal(view.includes("Instant watcher"), false);
   assert.equal(view.includes("Box post"), false);
