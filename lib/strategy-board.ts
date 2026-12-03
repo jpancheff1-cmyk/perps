@@ -1,4 +1,6 @@
-/** Live strategies the desk is asked to show. Stats stay null until a real tag exists. */
+import { formatSofiaTime, startOfSofiaDay } from "./time";
+
+/** Live strategies the desk shows. A missing stored field stays null. */
 export const STRATEGIES = [
   { id: "trend", name: "trend (4h)" },
   { id: "bb_fade", name: "bb_fade" },
@@ -20,19 +22,164 @@ export type StrategyStat = {
   lastSignal: number | null;
 };
 
-/**
- * Positions, Kraken closes, and the signal feed have no strategy tag.
- * Every figure stays null so the panel shows an em dash instead of a guessed number.
- */
-export function strategyBoard(): StrategyStat[] {
-  return STRATEGIES.map((strategy) => ({
-    id: strategy.id,
-    name: strategy.name,
-    open: null,
-    closedToday: null,
-    winRate: null,
-    pnlToday: null,
-    pnlAll: null,
-    lastSignal: null,
-  }));
+export type StoredStrategy = {
+  key: string;
+  open: number | null;
+  closesToday: number | null;
+  winRate: number | null;
+  pnlToday: number | null;
+  pnlAll: number | null;
+  lastSignal: number | null;
+  lastEval: number | null;
+  openList: string[];
+};
+
+/** Normalized board. generated_at is the ISO string the box sent, when it parsed. */
+export type StoredStrategyBoard = {
+  generated_at: string | null;
+  day_start: string | null;
+  strategies: StoredStrategy[];
+};
+
+export type StrategyBoardView = {
+  generated_at: string | null;
+  rows: StrategyStat[];
+};
+
+const IDS = new Set(STRATEGIES.map((strategy) => strategy.id));
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+function own(row: Record<string, unknown>, names: string[]) {
+  for (const name of names) {
+    if (Object.hasOwn(row, name)) return { present: true as const, value: row[name] };
+  }
+  return { present: false as const, value: undefined };
+}
+
+function optionalNumber(row: Record<string, unknown>, names: string[]): { ok: true; value: number | null } | { ok: false; error: string } {
+  const picked = own(row, names);
+  if (!picked.present || picked.value == null) return { ok: true, value: null };
+  const number = typeof picked.value === "number" ? picked.value : typeof picked.value === "string" && picked.value.trim() !== "" ? Number(picked.value) : NaN;
+  if (!Number.isFinite(number)) return { ok: false, error: `${names[0]} must be a number or null.` };
+  return { ok: true, value: number };
+}
+
+function optionalTime(row: Record<string, unknown>, names: string[]): { ok: true; value: number | null; text: string | null } | { ok: false; error: string } {
+  const picked = own(row, names);
+  if (!picked.present || picked.value == null || picked.value === "") return { ok: true, value: null, text: null };
+  if (typeof picked.value === "number" && Number.isFinite(picked.value)) {
+    const ms = picked.value < 1e12 ? Math.round(picked.value * 1000) : Math.round(picked.value);
+    return { ok: true, value: ms, text: new Date(ms).toISOString() };
+  }
+  if (typeof picked.value === "string") {
+    const ms = Date.parse(picked.value);
+    if (!Number.isFinite(ms)) return { ok: false, error: `${names[0]} must be an ISO time or null.` };
+    return { ok: true, value: ms, text: picked.value };
+  }
+  return { ok: false, error: `${names[0]} must be an ISO time or null.` };
+}
+
+function optionalList(row: Record<string, unknown>): { ok: true; value: string[] } | { ok: false; error: string } {
+  const picked = own(row, ["open_list", "openList"]);
+  if (!picked.present || picked.value == null) return { ok: true, value: [] };
+  if (!Array.isArray(picked.value) || picked.value.some((item) => typeof item !== "string")) {
+    return { ok: false, error: "open_list must be a list of strings or null." };
+  }
+  return { ok: true, value: picked.value };
+}
+
+function strategyId(row: Record<string, unknown>) {
+  const raw = typeof row.key === "string" ? row.key : typeof row.name === "string" ? row.name : "";
+  const text = raw.trim().toLowerCase();
+  return STRATEGIES.find((strategy) => strategy.id === text || strategy.name.toLowerCase() === text)?.id ?? null;
+}
+
+/** Light check of the box payload. CamelCase and snake_case field names are both accepted. */
+export function parseStrategyBoard(body: unknown): { ok: true; board: StoredStrategyBoard } | { ok: false; error: string } {
+  const root = asRecord(body);
+  if (!root) return { ok: false, error: "Body must be a JSON object." };
+  if (!Array.isArray(root.strategies)) return { ok: false, error: "strategies must be a list." };
+  const generated = optionalTime(root, ["generated_at", "generatedAt"]);
+  if (!generated.ok) return generated;
+  const day = optionalTime(root, ["day_start", "dayStart"]);
+  if (!day.ok) return day;
+  const byKey = new Map<string, StoredStrategy>();
+  for (const item of root.strategies) {
+    const row = asRecord(item);
+    if (!row) return { ok: false, error: "Each strategy must be an object." };
+    const key = strategyId(row);
+    if (!key || !IDS.has(key as (typeof STRATEGIES)[number]["id"])) continue;
+    const open = optionalNumber(row, ["open"]);
+    if (!open.ok) return open;
+    const closesToday = optionalNumber(row, ["closes_today", "closesToday"]);
+    if (!closesToday.ok) return closesToday;
+    const winRate = optionalNumber(row, ["win_rate", "winRate"]);
+    if (!winRate.ok) return winRate;
+    const pnlToday = optionalNumber(row, ["pnl_today", "pnlToday"]);
+    if (!pnlToday.ok) return pnlToday;
+    const pnlAll = optionalNumber(row, ["pnl_all", "pnlAll"]);
+    if (!pnlAll.ok) return pnlAll;
+    const lastSignal = optionalTime(row, ["last_signal", "lastSignal"]);
+    if (!lastSignal.ok) return lastSignal;
+    const lastEval = optionalTime(row, ["last_eval", "lastEval"]);
+    if (!lastEval.ok) return lastEval;
+    const openList = optionalList(row);
+    if (!openList.ok) return openList;
+    byKey.set(key, {
+      key,
+      open: open.value,
+      closesToday: closesToday.value,
+      winRate: winRate.value,
+      pnlToday: pnlToday.value,
+      pnlAll: pnlAll.value,
+      lastSignal: lastSignal.value,
+      lastEval: lastEval.value,
+      openList: openList.value,
+    });
+  }
+  return {
+    ok: true,
+    board: {
+      generated_at: generated.text,
+      day_start: day.text,
+      strategies: [...byKey.values()],
+    },
+  };
+}
+
+/** Overlay stored numbers on the seven names. Anything the store does not have stays null. */
+export function strategyBoard(stored: StoredStrategyBoard | null | undefined): StrategyStat[] {
+  const byKey = new Map((stored?.strategies ?? []).map((row) => [row.key, row]));
+  return STRATEGIES.map((strategy) => {
+    const row = byKey.get(strategy.id);
+    return {
+      id: strategy.id,
+      name: strategy.name,
+      open: row?.open ?? null,
+      closedToday: row?.closesToday ?? null,
+      winRate: row?.winRate ?? null,
+      pnlToday: row?.pnlToday ?? null,
+      pnlAll: row?.pnlAll ?? null,
+      lastSignal: row?.lastSignal ?? null,
+    };
+  });
+}
+
+/** Time only when the signal is today in Europe/Sofia, otherwise "1 Dec 18:00". */
+export function formatStrategySignal(ms: number | null, now = Date.now()) {
+  if (ms == null || !Number.isFinite(ms)) return "—";
+  const time = formatSofiaTime(ms).slice(0, 5);
+  if (startOfSofiaDay(new Date(ms)) === startOfSofiaDay(new Date(now))) return time;
+  const day = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Sofia", day: "numeric", month: "short" }).format(new Date(ms));
+  return `${day} ${time}`;
+}
+
+/** win_rate is a 0–1 fraction. Values above 1 are already a percent. */
+export function formatWinRate(value: number | null) {
+  if (value == null || !Number.isFinite(value)) return "—";
+  const pct = Math.abs(value) <= 1 ? value * 100 : value;
+  return `${pct.toFixed(0)}%`;
 }

@@ -411,7 +411,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
       <section id="activity" className="g-trace fui-panel flex h-full min-h-0 flex-col px-2 py-1">
         <PanelHead title="Strategies & Signal watch" />
         <div className="trade-scroll min-h-0 flex-1 overflow-y-auto">
-          <StrategyRows />
+          <StrategyRows rows={state?.strategyBoard?.rows} now={state?.serverTime} />
           <SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} paper={paperOn} />
         </div>
       </section>

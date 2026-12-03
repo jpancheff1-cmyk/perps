@@ -1,5 +1,6 @@
 import { alignToBtc, fadeFromCandles, nextSofia4h, rankFades, rankSignals, signalFromCandles, type Ohlc } from "./signals";
 import type { AccountPosition, BotsView, DeskPayload, MarketCandle, PositionChart, Trade } from "./types";
+import { strategyBoard } from "./strategy-board";
 import { UNIVERSE } from "./universe";
 
 const COINS = [
@@ -190,6 +191,7 @@ export function demoDesk(now = Date.now()): DeskPayload {
     chatRelay: false,
     forceStopArmed: false,
     futuresProfit: { profit: null, method: null, depositPct: null, updatedAt: null },
+    strategyBoard: { generated_at: null, rows: strategyBoard(null) },
     signals: demoSignals(now),
   };
 }

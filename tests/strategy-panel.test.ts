@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
-import { strategyBoard, STRATEGIES } from "../lib/strategy-board.ts";
+import { NextRequest } from "next/server";
+import { POST as postBoard } from "../app/api/strategy-board/route.ts";
+import { formatStrategySignal, formatWinRate, parseStrategyBoard, strategyBoard, STRATEGIES } from "../lib/strategy-board.ts";
+import { readStrategyBoard, resetStrategyBoardForTests } from "../lib/strategy-board-store.ts";
 
 const NAMES = ["trend (4h)", "bb_fade", "btc_catchup", "trend_8h", "trend_off1", "trend_off2", "trend_off3"];
 
@@ -12,7 +17,7 @@ test("equity panel is gone and the merged panel keeps the page fixed", () => {
   const screen = desktop.match(/\.fui-screen \{[^}]*\}/);
   assert.equal(desk.includes("Equity & drawdown"), false);
   assert.match(desk, /Strategies & Signal watch/);
-  assert.match(desk, /<StrategyRows \/>/);
+  assert.match(desk, /<StrategyRows rows=\{state\?\.strategyBoard\?\.rows\}/);
   assert.match(desk, /<SignalWatchPanel /);
   assert.match(desk, /className="trade-scroll min-h-0 flex-1 overflow-y-auto"/);
   assert.ok(screen);
@@ -23,20 +28,89 @@ test("equity panel is gone and the merged panel keeps the page fixed", () => {
   assert.match(css, /\.g-trace \.signal-list \{ overflow: visible; \}/);
 });
 
-test("the merged panel lists all seven strategies and does not invent their stats", () => {
+test("the merged panel lists all seven strategies and fills only posted numbers", () => {
   assert.deepEqual(STRATEGIES.map((strategy) => strategy.name), NAMES);
-  const rows = strategyBoard();
-  assert.equal(rows.length, 7);
-  for (const row of rows) {
-    assert.equal(row.open, null);
-    assert.equal(row.closedToday, null);
-    assert.equal(row.winRate, null);
-    assert.equal(row.pnlToday, null);
-    assert.equal(row.pnlAll, null);
-    assert.equal(row.lastSignal, null);
-  }
+  const now = Date.parse("2026-12-03T11:15:33Z");
+  const parsed = parseStrategyBoard({
+    generated_at: "2026-12-03T11:15:33Z",
+    day_start: "2026-12-02T22:00:00Z",
+    strategies: [
+      { key: "trend", open: 0, closesToday: 0, winRate: null, pnlToday: 0, pnlAll: 0, lastSignal: null, lastEval: "2026-12-03T08:00:00Z" },
+      { key: "bb_fade", open: 0, closes_today: 1, win_rate: 1.0, pnl_today: 10.8885, pnl_all: 10.8885, last_signal: "2026-12-01T16:00:00Z", last_eval: "2026-12-03T08:00:00Z" },
+      { key: "btc_catchup", open: 1, openList: ["ETH short"], closesToday: 5, winRate: 0.8, pnlToday: 38.4128, pnlAll: 38.4128, lastSignal: "2026-12-03T10:00:00Z", lastEval: "2026-12-03T11:00:00Z" },
+      { name: "trend_8h", open: 0, closes_today: 0, win_rate: null, pnl_today: 0, pnl_all: 0, last_signal: null },
+    ],
+  });
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  const rows = strategyBoard(parsed.board);
+  assert.deepEqual(rows.map((row) => row.name), NAMES);
+  const trend = rows.find((row) => row.id === "trend");
+  const fade = rows.find((row) => row.id === "bb_fade");
+  const catchup = rows.find((row) => row.id === "btc_catchup");
+  const missing = rows.find((row) => row.id === "trend_off1");
+  assert.ok(trend && fade && catchup && missing);
+  assert.equal(trend.open, 0);
+  assert.equal(trend.closedToday, 0);
+  assert.equal(trend.winRate, null);
+  assert.equal(trend.lastSignal, null);
+  assert.equal(fade.closedToday, 1);
+  assert.equal(fade.winRate, 1);
+  assert.equal(fade.pnlToday, 10.8885);
+  assert.equal(fade.pnlAll, 10.8885);
+  assert.equal(fade.lastSignal, Date.parse("2026-12-01T16:00:00Z"));
+  assert.equal(formatStrategySignal(fade.lastSignal, now), "1 Dec 18:00");
+  assert.equal(catchup.open, 1);
+  assert.equal(catchup.closedToday, 5);
+  assert.equal(catchup.winRate, 0.8);
+  assert.equal(formatWinRate(catchup.winRate), "80%");
+  assert.equal(formatStrategySignal(catchup.lastSignal, now), "12:00");
+  assert.equal(missing.open, null);
+  assert.equal(missing.closedToday, null);
+  assert.equal(missing.pnlAll, null);
+  assert.equal(parsed.board.generated_at, "2026-12-03T11:15:33Z");
   const view = fs.readFileSync(new URL("../components/strategy-board.tsx", import.meta.url), "utf8");
   assert.match(view, /data-strategy=\{row\.id\}/);
-  assert.match(view, /\{row\.name\}/);
-  for (const name of NAMES) assert.equal(STRATEGIES.some((strategy) => strategy.name === name), true);
+  assert.match(view, /toneClass\(row\.pnlToday\)/);
+  assert.match(view, /toneClass\(row\.pnlAll\)/);
+  assert.match(view, /formatStrategySignal/);
+});
+
+test("strategy board POST requires the ingest token and then stores the board", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "desk-strategy-board-"));
+  const previous = { DATA_DIR: process.env.DATA_DIR, INGEST_TOKEN: process.env.INGEST_TOKEN };
+  process.env.DATA_DIR = dir;
+  process.env.INGEST_TOKEN = "ingest-secret-token";
+  resetStrategyBoardForTests();
+  const body = {
+    generated_at: "2026-12-03T11:15:33Z",
+    day_start: "2026-12-02T22:00:00Z",
+    strategies: [{ key: "bb_fade", open: 0, closes_today: 1, win_rate: 1, pnl_today: 10.8885, pnl_all: 10.8885, last_signal: "2026-12-01T16:00:00Z" }],
+  };
+  try {
+    const denied = await postBoard(new NextRequest("http://127.0.0.1/api/strategy-board", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
+    assert.equal(denied.status, 401);
+    assert.equal(readStrategyBoard().rows.find((row) => row.id === "bb_fade")?.closedToday, null);
+
+    const saved = await postBoard(
+      new NextRequest("http://127.0.0.1/api/strategy-board", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer ingest-secret-token" },
+        body: JSON.stringify(body),
+      }),
+    );
+    assert.equal(saved.status, 200);
+    resetStrategyBoardForTests();
+    const loaded = readStrategyBoard();
+    assert.equal(loaded.generated_at, "2026-12-03T11:15:33Z");
+    assert.equal(loaded.rows.find((row) => row.id === "bb_fade")?.pnlToday, 10.8885);
+    assert.equal(fs.existsSync(path.join(dir, "strategy-board.json")), true);
+  } finally {
+    if (previous.DATA_DIR == null) delete process.env.DATA_DIR;
+    else process.env.DATA_DIR = previous.DATA_DIR;
+    if (previous.INGEST_TOKEN == null) delete process.env.INGEST_TOKEN;
+    else process.env.INGEST_TOKEN = previous.INGEST_TOKEN;
+    resetStrategyBoardForTests();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
