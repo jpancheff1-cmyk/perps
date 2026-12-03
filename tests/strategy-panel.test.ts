@@ -23,12 +23,17 @@ test("equity panel is gone and the merged panel keeps the page fixed", () => {
   assert.equal(desk.includes('className="trade-scroll min-h-0 flex-1 overflow-y-auto"'), false);
   assert.ok(screen);
   assert.match(screen[0], /overflow:\s*hidden/);
-  assert.match(desktop, /\.g-trace \{ grid-area: 4 \/ 2 \/ 5 \/ 5; min-height: 0; overflow: hidden; \}/);
+  assert.match(desktop, /\.g-trace \{ grid-area: 4 \/ 2 \/ 5 \/ 5; min-height: 0; overflow-x: hidden; overflow-y: auto; \}/);
   assert.equal(desktop.includes(".g-state {"), false);
   assert.match(desktop, /grid-template-rows: max-content auto minmax\(96px, 128px\) minmax\(0, 1\.2fr\) minmax\(84px, 0\.18fr\) minmax\(110px, 0\.5fr\)/);
   assert.equal(css.includes(".g-trace .signal-list { overflow: visible; }"), false);
   const signals = fs.readFileSync(new URL("../components/signal-watch.tsx", import.meta.url), "utf8");
   assert.match(signals, /signal-list trade-scroll min-h-0 flex-1 overflow-y-auto/);
+  assert.match(signals, /signal-watch mt-0\.5 flex min-h-\[148px\]/);
+  assert.match(desk, /min-h-0 shrink flex-col overflow-auto min-\[1180px\]:flex-row/);
+  // lists must not collapse to 0px when row 4 shrinks (minmax(0, 1.2fr))
+  assert.equal(desktop.includes("minmax(0, 1.2fr)"), true);
+
   const table = fs.readFileSync(new URL("../components/strategy-board.tsx", import.meta.url), "utf8");
   for (const label of ["Strategy", "Open", "Today", "Win", "P&L today", "P&L all", "Last signal", "Trend 4h", "BB fade", "BTC catch-up", "Trend 8h", "Trend off1", "Trend off2", "Trend off3"]) {
     assert.equal(table.includes(label), true, label);

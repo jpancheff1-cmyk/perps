@@ -922,7 +922,7 @@ test("fade closeness uses the closed 4h Bollinger reclaim, prior RSI, and ADX un
   assert.equal(rankedLine?.includes("alignToBtc"), false);
   assert.match(poller, /fadeFromCandles/);
   const css = fs.readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(css, /\.g-trace \{ grid-area: 4 \/ 2 \/ 5 \/ 5; min-height: 0; overflow: hidden; \}/);
+  assert.match(css, /\.g-trace \{ grid-area: 4 \/ 2 \/ 5 \/ 5; min-height: 0; overflow-x: hidden; overflow-y: auto; \}/);
   assert.equal(css.includes(".g-state { grid-area:"), false);
   const view = fs.readFileSync(new URL("../components/signal-watch.tsx", import.meta.url), "utf8");
   const fadeUi = view.slice(view.indexOf("function FadeTable"));

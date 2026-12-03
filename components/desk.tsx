@@ -417,12 +417,12 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           <ExposureBars rows={bars} />
         </div>
       </section>
-      <section id="activity" className="g-trace fui-panel flex h-full min-h-0 flex-col overflow-hidden px-2 py-0.5">
+      <section id="activity" className="g-trace fui-panel flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto px-2 py-0.5">
         <div className="mb-0.5 flex shrink-0 items-center justify-between gap-2">
           <h2 className="panel-literal truncate text-[11px] leading-none tracking-[0.12em] text-[#9fd8ff] uppercase">Strategies & Signal watch</h2>
           <SignalClock watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} />
         </div>
-        <div className="flex shrink-0 flex-col min-[1180px]:flex-row min-[1180px]:items-start">
+        <div className="flex min-h-0 shrink flex-col overflow-auto min-[1180px]:flex-row min-[1180px]:items-start">
           <StrategyRows rows={state?.strategyBoard?.rows} now={state?.serverTime} />
           {state ? <HealthStrip health={state.strategyBoard?.health ?? null} receivedAt={state.strategyBoard?.receivedAt ?? null} now={state.serverTime} /> : null}
         </div>

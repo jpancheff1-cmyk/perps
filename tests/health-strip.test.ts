@@ -183,5 +183,5 @@ test("the strip sits beside the strategy table and the page stays fixed", () => 
   // no wrapping legend
   assert.equal(view.includes("green ≤"), false);
   const css = fs.readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(css, /\.g-trace \{ grid-area: 4 \/ 2 \/ 5 \/ 5; min-height: 0; overflow: hidden; \}/);
+  assert.match(css, /\.g-trace \{ grid-area: 4 \/ 2 \/ 5 \/ 5; min-height: 0; overflow-x: hidden; overflow-y: auto; \}/);
 });
