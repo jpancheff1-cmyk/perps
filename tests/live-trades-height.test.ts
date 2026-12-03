@@ -5,7 +5,7 @@ import { closesSinceSofiaMidnight, sofiaMidnight } from "../lib/closed-window.ts
 import { CLOSES_SINCE_MS, recentCloses } from "../lib/recent-closes.ts";
 import type { FillInput } from "../lib/performance.ts";
 
-const ROWS = "max-content auto minmax(96px, 128px) minmax(268px, 1.2fr) minmax(84px, 0.18fr) minmax(100px, 0.5fr)";
+const ROWS = "max-content auto minmax(96px, 128px) minmax(268px, 1.2fr) minmax(84px, 0.18fr) minmax(110px, 0.5fr)";
 
 test("live trades scroll inside the list and the screen stays fixed", () => {
   const panel = fs.readFileSync(new URL("../components/trades-panel.tsx", import.meta.url), "utf8");
@@ -29,8 +29,8 @@ test("live trades scroll inside the list and the screen stays fixed", () => {
   assert.ok(screen);
   assert.match(screen[0], /overflow:\s*hidden/);
   assert.equal(screen[0].includes("overflow-y"), false);
-  assert.match(screen[0], /height:\s*calc\(100vh - 14px\)/);
-  assert.match(screen[0], /margin-bottom:\s*14px/);
+  assert.match(screen[0], /height:\s*calc\(100vh - 4px\)/);
+  assert.match(screen[0], /margin-bottom:\s*4px/);
   assert.match(screen[0], /border-bottom:\s*1px solid #1c3b55/);
   assert.match(css, /\.fui-panel \{[^}]*border:\s*1px solid #1c3b55/);
   assert.match(desktop, /\.g-trades \{ grid-area: 5 \/ 2 \/ 7 \/ 5; \}/);
