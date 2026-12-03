@@ -66,8 +66,7 @@ body {
   .g-closes { grid-area: 3 / 1 / 4 / 3; min-height: 0; overflow: hidden; }
   .g-pipeline { grid-area: 3 / 3 / 4 / 5; min-height: 0; overflow: auto; }
   .g-wallet { grid-area: 4 / 1 / 5 / 2; overflow: auto; }
-  .g-trace { grid-area: 4 / 2 / 5 / 4; }
-  .g-state { grid-area: 4 / 4 / 5 / 5; }
+  .g-trace { grid-area: 4 / 2 / 5 / 5; min-height: 0; overflow: hidden; }
   .g-shell { grid-area: 5 / 1 / 6 / 2; min-height: 96px; }
   .g-trades { grid-area: 5 / 2 / 7 / 5; }
   .g-phase { grid-area: 6 / 1 / 7 / 2; }
@@ -95,6 +94,7 @@ body {
 .trade-scroll::-webkit-scrollbar-thumb {
   background: #2b6f99;
 }
+.g-trace .signal-list { overflow: visible; }
 
 .fui-panel h2 {
   color: #00f0ff;
@@ -251,7 +251,6 @@ textarea {
   .g-trades { order: 2; }
   .g-phase { order: 3; }
   .g-trace { order: 4; }
-  .g-state { order: 5; }
   .g-closes { order: 6; }
   .g-pipeline { order: 7; }
   .g-feed { order: 8; }
