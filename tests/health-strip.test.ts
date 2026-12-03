@@ -170,6 +170,7 @@ test("the strip sits beside the strategy table and the page stays fixed", () => 
   for (const label of ["System health", "Order watcher", "Last close processed", "Background jobs", "Clock", "Dashboard data", "Strategy", "Last close", "Line sent", "Delay", "data-feed={strategy.id}", "data-health-badge", "— not logged yet"]) {
     assert.equal(view.includes(label), true, label);
   }
+  assert.match(view, /border-b border-solid border-\[#1c3b55\]/);
   assert.equal(view.includes("overflow-y"), false);
   assert.equal(view.includes("Instant watcher"), false);
   assert.equal(view.includes("Box post"), false);
