@@ -31,8 +31,12 @@ test("live trades scroll inside the list and the screen stays fixed", () => {
   assert.equal(screen[0].includes("overflow-y"), false);
   assert.match(screen[0], /height:\s*calc\(100vh - 4px\)/);
   assert.match(screen[0], /margin-bottom:\s*4px/);
-  assert.match(screen[0], /border-bottom:\s*1px solid #1c3b55/);
+  // the bottom rule must be inset by the 4px screen padding so it meets the
+  // left and right panel verticals instead of crossing past them
+  assert.equal(screen[0].includes("border-bottom"), false);
+  assert.match(css, /\.fui-screen::after \{[^}]*left:\s*4px;[^}]*right:\s*4px;[^}]*bottom:\s*0;[^}]*height:\s*1px;[^}]*background:\s*#1c3b55/);
   assert.match(css, /\.fui-panel \{[^}]*border:\s*1px solid #1c3b55/);
+  assert.equal(desk.includes("border-b border-solid border-[#1c3b55]"), false);
   assert.match(desktop, /\.g-trades \{ grid-area: 5 \/ 2 \/ 7 \/ 5; \}/);
   assert.match(css, /\.trade-scroll \{[^}]*scrollbar-width:\s*thin/);
   assert.match(css, /scrollbar-color:\s*#2b6f99\s+#071018/);

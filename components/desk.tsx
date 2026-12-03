@@ -270,7 +270,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
   const risk = openRisk(pricedRows, charts, equity.current, engineStops(view));
 
   return (
-    <div className="fui-grid fui-screen relative z-10 border-b border-solid border-[#1c3b55] bg-[#070710] text-[#e7f6ff] pb-[env(safe-area-inset-bottom)]">
+    <div className="fui-grid fui-screen relative z-10 bg-[#070710] text-[#e7f6ff] pb-[env(safe-area-inset-bottom)]">
       <TradeBeam beams={beams} reduced={reduced} />
       <header className="g-head fui-panel flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1">
         <div className="min-w-0">
