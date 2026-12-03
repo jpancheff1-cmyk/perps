@@ -1,11 +1,23 @@
 import { formatPrice, formatUsd, toneClass } from "@/lib/format";
-import { lastPaperboyScan } from "@/lib/pipeline";
 import type { RecentClose } from "@/lib/recent-closes";
+import { todaySummary } from "@/lib/today-summary";
 import { formatSofiaStamp } from "@/lib/time";
-import type { ActivityItem } from "@/lib/types";
+import type { AccountPayload } from "@/lib/types";
 
-export function DeskPanels({ closes, items, lastFillAt }: { closes: RecentClose[]; items: ActivityItem[]; lastFillAt: number | null }) {
-  const scan = lastPaperboyScan(items);
+export function DeskPanels({
+  closes,
+  account,
+  entries,
+  entriesCap,
+  now,
+}: {
+  closes: RecentClose[];
+  account: AccountPayload | null;
+  entries: number | null;
+  entriesCap: number | null;
+  now: number;
+}) {
+  const today = todaySummary({ closes, account, entries, entriesCap, now });
   return (
     <>
       <section id="closes" className="g-closes fui-panel flex h-full max-h-[160px] min-h-0 flex-col px-2.5 py-1">
@@ -33,17 +45,62 @@ export function DeskPanels({ closes, items, lastFillAt }: { closes: RecentClose[
           )}
         </div>
       </section>
-      <section id="pipeline" className="g-pipeline fui-panel flex items-center px-2.5 py-1">
-        <p className="min-w-0 truncate text-[13px] leading-tight text-[#d7eef8]">
-          Last scan: {when(scan)} · Last trade: {when(lastFillAt)}
-        </p>
+      <section id="pipeline" className="g-pipeline fui-panel flex flex-col px-2.5 py-1">
+        <Head title="Today · since 00:00 Sofia" tag="LIVE KRAKEN" tone="green" />
+        <div data-today className="grid min-h-0 flex-1 grid-cols-4 content-center gap-x-3 gap-y-1">
+          <Stat label="Net P&L" tone={toneClass(today.net)} big>
+            {formatUsd(today.net)}
+          </Stat>
+          <Stat label="Trades closed">{today.closed ? String(today.closed) : "—"}</Stat>
+          <Stat label="Wins / losses">
+            {today.wins == null || today.losses == null ? (
+              "—"
+            ) : (
+              <>
+                <span className="text-[#3DDC97]">{today.wins}</span>
+                <span className="text-[#8fb4c9]"> / </span>
+                <span className="text-[#fb7185]">{today.losses}</span>
+              </>
+            )}
+          </Stat>
+          <Stat label="Win rate" tone={today.winRate == null ? "" : today.winRate >= 50 ? "text-[#3DDC97]" : "text-[#fb7185]"}>
+            {today.winRate == null ? "—" : `${today.winRate.toFixed(1)}%`}
+          </Stat>
+          <Stat label="Best trade">{extreme(today.best)}</Stat>
+          <Stat label="Worst trade">{extreme(today.worst)}</Stat>
+          <Stat label="Open positions">
+            {today.open == null ? (
+              "—"
+            ) : (
+              <>
+                {today.open}
+                {today.open > 0 ? <span className={`ml-1 ${toneClass(today.unrealized)}`}>{formatUsd(today.unrealized)}</span> : null}
+              </>
+            )}
+          </Stat>
+          <Stat label="Entries today">{today.entries == null ? "—" : `${today.entries} / ${today.entriesCap ?? "—"}`}</Stat>
+        </div>
       </section>
     </>
   );
 }
 
-function when(ms: number | null) {
-  return ms == null ? "—" : formatSofiaStamp(ms).replace(",", "");
+function extreme(row: { coin: string; pnl: number } | null) {
+  if (!row) return "—";
+  return (
+    <>
+      <span className="text-[#e7f6ff]">{row.coin}</span> <span className={toneClass(row.pnl)}>{formatUsd(row.pnl)}</span>
+    </>
+  );
+}
+
+function Stat({ label, tone = "", big = false, children }: { label: string; tone?: string; big?: boolean; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="truncate text-[9px] leading-tight tracking-[0.1em] text-[#5f7d90] uppercase">{label}</div>
+      <div className={`truncate leading-tight font-bold tabular-nums ${big ? "text-[17px]" : "text-[13px]"} ${tone || "text-[#e7f6ff]"}`}>{children}</div>
+    </div>
+  );
 }
 
 function Head({ title, tag, tone = "cyan" }: { title: string; tag: string; tone?: "cyan" | "green" | "yellow" }) {

@@ -3,7 +3,7 @@
 import { formatUsd, toneClass } from "@/lib/format";
 import { formatStrategySignal, formatWinRate, strategyBoard, type StrategyStat } from "@/lib/strategy-board";
 
-const LABEL: Record<string, string> = {
+export const LABEL: Record<string, string> = {
   trend: "Trend 4h",
   bb_fade: "BB fade",
   btc_catchup: "BTC catch-up",
