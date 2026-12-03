@@ -191,7 +191,7 @@ export function demoDesk(now = Date.now()): DeskPayload {
     chatRelay: false,
     forceStopArmed: false,
     futuresProfit: { profit: null, method: null, depositPct: null, updatedAt: null },
-    strategyBoard: { generated_at: null, rows: strategyBoard(null) },
+    strategyBoard: { generated_at: null, rows: strategyBoard(null), health: null, today: null, receivedAt: null },
     signals: demoSignals(now),
   };
 }

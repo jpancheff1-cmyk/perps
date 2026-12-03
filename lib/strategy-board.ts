@@ -1,4 +1,5 @@
 import { formatSofiaTime, startOfSofiaDay } from "./time";
+import { parseHealth, type StrategyHealth } from "./strategy-health";
 
 /** Live strategies the desk shows. A missing stored field stays null. */
 export const STRATEGIES = [
@@ -39,11 +40,20 @@ export type StoredStrategyBoard = {
   generated_at: string | null;
   day_start: string | null;
   strategies: StoredStrategy[];
+  /** Box system-health snapshot. Optional: older posts do not carry it. */
+  health?: StrategyHealth | null;
+  /** Entries used today (box rule) and the daily cap. Optional. */
+  today?: { entries: number | null; entries_cap: number | null } | null;
+  /** When the desk received this post (ms, desk clock). Drives "box offline". */
+  received_at?: number | null;
 };
 
 export type StrategyBoardView = {
   generated_at: string | null;
   rows: StrategyStat[];
+  health: StrategyHealth | null;
+  today: { entries: number | null; entriesCap: number | null } | null;
+  receivedAt: number | null;
 };
 
 const IDS = new Set(STRATEGIES.map((strategy) => strategy.id));
@@ -97,6 +107,13 @@ function strategyId(row: Record<string, unknown>) {
   return STRATEGIES.find((strategy) => strategy.id === text || strategy.name.toLowerCase() === text)?.id ?? null;
 }
 
+function parseToday(value: unknown): { entries: number | null; entries_cap: number | null } | null {
+  const row = asRecord(value);
+  if (!row) return null;
+  const whole = (raw: unknown) => (typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? Math.round(raw) : null);
+  return { entries: whole(row.entries), entries_cap: whole(row.entries_cap ?? row.entriesCap) };
+}
+
 /** Light check of the box payload. CamelCase and snake_case field names are both accepted. */
 export function parseStrategyBoard(body: unknown): { ok: true; board: StoredStrategyBoard } | { ok: false; error: string } {
   const root = asRecord(body);
@@ -146,6 +163,8 @@ export function parseStrategyBoard(body: unknown): { ok: true; board: StoredStra
       generated_at: generated.text,
       day_start: day.text,
       strategies: [...byKey.values()],
+      health: parseHealth(root.health),
+      today: parseToday(root.today),
     },
   };
 }

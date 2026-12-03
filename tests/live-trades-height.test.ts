@@ -20,7 +20,7 @@ test("live trades scroll inside the list and the screen stays fixed", () => {
   assert.equal(trades[0].includes("overflow-auto"), false);
   assert.equal(desk.includes("settled="), false);
   assert.equal(desk.includes("closesSinceSofiaMidnight"), false);
-  assert.match(desk, /DeskPanels closes=\{state\?\.recentCloses/);
+  assert.match(desk, /<DeskPanels\s+closes=\{state\?\.recentCloses/);
   assert.equal(desk.includes(".slice(0, 4)"), false);
 
   const css = fs.readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
@@ -48,7 +48,7 @@ test("Live Trades lists only open positions and no closed rows", () => {
   assert.equal(panel.includes("settled"), false);
   assert.equal(panel.includes("closed.map"), false);
   assert.equal(desk.includes("settled="), false);
-  assert.match(desk, /DeskPanels closes=\{state\?\.recentCloses/);
+  assert.match(desk, /<DeskPanels\s+closes=\{state\?\.recentCloses/);
 });
 
 test("Sofia midnight keeps a trip opened yesterday and closed after 00:00", () => {

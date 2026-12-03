@@ -20,6 +20,6 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const parsed = parseStrategyBoard(body);
   if (!parsed.ok) return NextResponse.json(parsed, { status: 400 });
-  writeStrategyBoard(parsed.board);
+  writeStrategyBoard({ ...parsed.board, received_at: Date.now() });
   return NextResponse.json({ ok: true, generated_at: parsed.board.generated_at });
 }

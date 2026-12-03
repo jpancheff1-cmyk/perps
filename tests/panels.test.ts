@@ -318,7 +318,7 @@ test("closed-trade history pages until the fills cross 1 Nov and then stops", as
   }
 });
 
-test("the pipeline line uses the latest Paperboy brief and the latest Kraken fill", () => {
+test("the pipeline lib still finds the latest Paperboy brief and Kraken fill, and the strip shows TODAY instead", () => {
   assert.equal(lastPaperboyScan([]), null);
   const now = Date.parse("2026-11-29T16:00:00Z");
   const scan = lastPaperboyScan([
@@ -331,8 +331,9 @@ test("the pipeline line uses the latest Paperboy brief and the latest Kraken fil
   assert.equal(latestFillAt([]), null);
   assert.equal(latestFillAt([fill("a", "PF_ETHUSD", "buy", 1, 100, 1_000), fill("b", "PF_ETHUSD", "sell", 1, 110, 4_000)]), 4_000);
   const panel = fs.readFileSync(new URL("../components/desk-panels.tsx", import.meta.url), "utf8");
-  assert.match(panel, /Last scan:/);
-  assert.match(panel, /Last trade:/);
+  assert.equal(panel.includes("Last scan:"), false);
+  assert.equal(panel.includes("Last trade:"), false);
+  assert.match(panel, /Today · since 00:00 Sofia/);
   assert.equal(panel.includes("San Holo"), false);
   assert.equal(panel.includes("Last signal"), false);
   assert.equal(panel.includes("Shuriken"), false);

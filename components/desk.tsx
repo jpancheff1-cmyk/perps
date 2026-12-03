@@ -9,6 +9,8 @@ import { DeskPanels } from "@/components/desk-panels";
 import { CoinRow } from "@/components/coin-row";
 import { PriceBoard } from "@/components/price-board";
 import { SignalClock, SignalWatchPanel } from "@/components/signal-watch";
+import { HealthStrip } from "@/components/health-strip";
+import { boxOffline } from "@/lib/strategy-health";
 import { StrategyRows } from "@/components/strategy-board";
 import { ForceStop } from "@/components/force-stop";
 import { Digits, ExposureBars, Heatmap, Oscillator } from "@/components/fui/widgets";
@@ -329,7 +331,13 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
         open={new Set((view?.account.positions ?? []).filter((position) => position.size).map((position) => coinFromPerp(position.symbol)))}
         reduced={reduced}
       />
-      <DeskPanels closes={state?.recentCloses ?? []} items={state?.items ?? []} lastFillAt={state?.lastFillAt ?? null} />
+      <DeskPanels
+        closes={state?.recentCloses ?? []}
+        account={view?.account ?? null}
+        entries={state && !boxOffline(state.strategyBoard?.receivedAt ?? null, state.serverTime) ? (state.strategyBoard?.today?.entries ?? null) : null}
+        entriesCap={state && !boxOffline(state.strategyBoard?.receivedAt ?? null, state.serverTime) ? (state.strategyBoard?.today?.entriesCap ?? null) : null}
+        now={state?.serverTime ?? Date.now()}
+      />
       <section className="g-wallet fui-panel flex flex-col px-2 py-1">
         <PanelHead title="Wallet" tag={paperOn ? "PAPER" : view?.account.connected ? "LIVE" : "OFF"} tone={paperOn ? "yellow" : view?.account.connected ? "green" : "red"} />
         <div className="text-[clamp(1.15rem,2vw,1.7rem)] leading-none font-bold text-[#39ff14]">
@@ -414,7 +422,10 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           <h2 className="panel-literal truncate text-[11px] leading-none tracking-[0.12em] text-[#9fd8ff] uppercase">Strategies & Signal watch</h2>
           <SignalClock watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} />
         </div>
-        <StrategyRows rows={state?.strategyBoard?.rows} now={state?.serverTime} />
+        <div className="flex shrink-0 flex-col min-[1180px]:flex-row min-[1180px]:items-start">
+          <StrategyRows rows={state?.strategyBoard?.rows} now={state?.serverTime} />
+          {state ? <HealthStrip health={state.strategyBoard?.health ?? null} receivedAt={state.strategyBoard?.receivedAt ?? null} now={state.serverTime} /> : null}
+        </div>
         <SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} paper={paperOn} />
       </section>
       <section id="chat" className="g-chat" hidden />
