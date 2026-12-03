@@ -1,26 +1,89 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
+import { closesSinceSofiaMidnight, sofiaMidnight } from "../lib/closed-window.ts";
+import { CLOSES_SINCE_MS, recentCloses } from "../lib/recent-closes.ts";
+import type { FillInput } from "../lib/performance.ts";
 
 const ROWS = "max-content auto minmax(120px, 160px) minmax(212px, 1.05fr) minmax(96px, 0.22fr) minmax(134px, 0.62fr)";
 
-test("live trades grow with open rows instead of scrolling inside the panel", () => {
+test("live trades scroll inside the list and the screen stays fixed", () => {
   const panel = fs.readFileSync(new URL("../components/trades-panel.tsx", import.meta.url), "utf8");
-  assert.match(panel, /min-h-full/);
-  assert.match(panel, /data-trade-row=\{row\.symbol\}/);
-  assert.equal(panel.includes("overflow-y-auto"), false);
-  assert.equal(panel.includes("h-full min-h-0"), false);
+  assert.match(panel, /h-full min-h-0/);
+  assert.match(panel, /trade-scroll min-h-0 flex-1 space-y-1 overflow-y-auto/);
+  assert.equal(panel.includes("min-h-full"), false);
 
   const desk = fs.readFileSync(new URL("../components/desk.tsx", import.meta.url), "utf8");
   const trades = desk.match(/className="g-trades[^"]*"/);
   assert.ok(trades);
-  assert.match(trades[0], /min-h-full/);
+  assert.equal(trades[0], 'className="g-trades h-full min-h-0 overflow-hidden"');
   assert.equal(trades[0].includes("overflow-auto"), false);
+  assert.match(desk, /closesSinceSofiaMidnight/);
+  assert.equal(desk.includes(".slice(0, 4)"), false);
 
   const css = fs.readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   const desktop = css.slice(css.indexOf("@media (min-width: 1180px)"), css.indexOf("@media (max-width: 1179px)"));
-  assert.match(desktop, /\.g-trades \{[^}]*overflow:\s*visible/);
-  assert.match(desktop, /\.fui-screen \{[^}]*overflow-y:\s*auto/);
-  assert.match(css, new RegExp(`grid-template-rows:\\s*${ROWS.replace(/[().]/g, "\\$&")}`));
+  const screen = desktop.match(/\.fui-screen \{[^}]*\}/);
+  assert.ok(screen);
+  assert.match(screen[0], /overflow:\s*hidden/);
+  assert.equal(screen[0].includes("overflow-y"), false);
+  assert.match(desktop, /\.g-trades \{ grid-area: 5 \/ 2 \/ 7 \/ 5; \}/);
+  assert.match(css, /\.trade-scroll \{[^}]*scrollbar-width:\s*thin/);
+  assert.match(css, /scrollbar-color:\s*#2b6f99\s+#071018/);
+  assert.match(css, /\.trade-scroll::-webkit-scrollbar-thumb \{[^}]*background:\s*#2b6f99/);
   assert.equal(css.includes(`grid-template-rows: ${ROWS}`), true);
+});
+
+function fill(id: string, symbol: string, side: "buy" | "sell", size: number, price: number, time: number): FillInput {
+  return { id, symbol, side, size, price, time, realizedPnl: null };
+}
+
+test("Sofia midnight keeps a trip opened yesterday and closed after 00:00", () => {
+  const now = Date.parse("2026-12-03T12:30:00+02:00");
+  const midnight = sofiaMidnight(now);
+  assert.equal(midnight, Date.parse("2026-12-02T22:00:00.000Z"));
+  assert.equal(new Date(midnight).toISOString(), "2026-12-02T22:00:00.000Z");
+
+  const opened = Date.parse("2026-12-01T18:00:00Z");
+  const dogeClose = Date.parse("2026-12-02T23:22:09.719Z");
+  const portalClose = Date.parse("2026-12-03T09:39:00Z");
+  const strkClose = Date.parse("2026-12-03T10:22:00Z");
+  const beforeMidnight = midnight - 60_000;
+  const book = recentCloses(
+    [
+      fill("doge-open", "PF_DOGEUSD", "sell", 6222, 0.06, opened),
+      fill("doge-close", "PF_DOGEUSD", "buy", 6222, 0.05753, dogeClose),
+      fill("portal-open", "PF_PORTALUSD", "buy", 10, 0.04, opened),
+      fill("portal-close", "PF_PORTALUSD", "sell", 10, 0.05, portalClose),
+      fill("strk-open", "PF_STRKUSD", "buy", 20, 0.2, opened),
+      fill("strk-close", "PF_STRKUSD", "sell", 20, 0.18, strkClose),
+      fill("early-open", "PF_ETHUSD", "buy", 1, 100, opened),
+      fill("early-close", "PF_ETHUSD", "sell", 1, 110, beforeMidnight),
+    ],
+    [],
+    CLOSES_SINCE_MS,
+  );
+  assert.equal(book.some((trip) => trip.coin === "ETH"), true);
+  const today = closesSinceSofiaMidnight(book, now);
+  assert.deepEqual(
+    today.map((trip) => trip.coin),
+    ["STRK", "PORTAL", "DOGE"],
+  );
+  const doge = today.find((trip) => trip.coin === "DOGE");
+  assert.ok(doge);
+  assert.equal(doge.side, "short");
+  assert.ok(doge.openedAt < midnight);
+  assert.equal(doge.closedAt, dogeClose);
+  assert.equal(doge.exit, 0.05753);
+  assert.equal(today.some((trip) => trip.closedAt < midnight), false);
+  assert.equal(today.length, 3);
+
+  const many = Array.from({ length: 8 }, (_, index) => ({
+    coin: `C${index}`,
+    closedAt: midnight + (index + 1) * 1_000,
+    openedAt: midnight - 86_400_000,
+  }));
+  const uncapped = closesSinceSofiaMidnight(many, now);
+  assert.equal(uncapped.length, 8);
+  assert.ok(uncapped[0].closedAt > uncapped[1].closedAt);
 });
