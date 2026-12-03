@@ -5,7 +5,7 @@ import { closesSinceSofiaMidnight, sofiaMidnight } from "../lib/closed-window.ts
 import { CLOSES_SINCE_MS, recentCloses } from "../lib/recent-closes.ts";
 import type { FillInput } from "../lib/performance.ts";
 
-const ROWS = "max-content auto minmax(96px, 128px) minmax(268px, 1.2fr) minmax(84px, 0.18fr) minmax(110px, 0.5fr)";
+const ROWS = "max-content auto minmax(96px, 128px) minmax(0, 1.2fr) minmax(84px, 0.18fr) minmax(110px, 0.5fr)";
 
 test("live trades scroll inside the list and the screen stays fixed", () => {
   const panel = fs.readFileSync(new URL("../components/trades-panel.tsx", import.meta.url), "utf8");
@@ -42,6 +42,12 @@ test("live trades scroll inside the list and the screen stays fixed", () => {
   assert.match(css, /scrollbar-color:\s*#2b6f99\s+#071018/);
   assert.match(css, /\.trade-scroll::-webkit-scrollbar-thumb \{[^}]*background:\s*#2b6f99/);
   assert.equal(css.includes(`grid-template-rows: ${ROWS}`), true);
+  // row 4 has no 268px floor: shorter viewports (~730px) must not overflow
+  // .fui-screen and clip the Live trades bottom border
+  assert.equal(ROWS.includes("minmax(268px"), false);
+  assert.match(screen[0], /minmax\(0, 1\.2fr\)/);
+  assert.match(desktop, /\.g-wallet \{[^}]*min-height:\s*0/);
+
 });
 
 function fill(id: string, symbol: string, side: "buy" | "sell", size: number, price: number, time: number): FillInput {
