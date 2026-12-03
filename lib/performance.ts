@@ -34,6 +34,7 @@
  */
 
 import { finite } from "./format";
+import { excludeManualHistory } from "./manual-fills";
 
 export const LIVE_STARTING_EQUITY = 1000;
 /**
@@ -120,6 +121,10 @@ export type FillInput = {
   time: number;
   /** Venue realized price P&L for this fill. Used for linear contracts only. */
   realizedPnl: number | null;
+  /** Client order id from the venue, when present (e.g. te-cu-ETH-…, te-man-AAVE-…). */
+  cliOrdId?: string | null;
+  /** Venue order id, when present. */
+  orderId?: string | null;
 };
 
 export type LedgerKind = "trade" | "funding";
@@ -300,9 +305,10 @@ function fundingCash(row: LedgerInput) {
  * so net P&L can include it. Funding while flat is an orphan too.
  */
 export function buildRoundTrips(fills: FillInput[], ledger: LedgerInput[] = []): RoundTripBuild {
+  const cleaned = excludeManualHistory(fills, ledger);
   const prepared = annotateFills(
-    fills.filter((fill) => fill.symbol.trim() && fill.size > 0 && fill.price > 0 && Number.isFinite(fill.time) && (fill.side === "buy" || fill.side === "sell")),
-    ledger,
+    cleaned.fills.filter((fill) => fill.symbol.trim() && fill.size > 0 && fill.price > 0 && Number.isFinite(fill.time) && (fill.side === "buy" || fill.side === "sell")),
+    cleaned.ledger,
   );
   const events: BookEvent[] = [
     ...prepared.fills.map((fill) => ({ kind: "fill" as const, time: fill.time, id: fill.id, fill })),

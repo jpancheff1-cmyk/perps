@@ -1,5 +1,6 @@
 import { closesSinceSofiaMidnight } from "./closed-window";
 import { fetchKrakenHistory } from "./kraken-history";
+import { excludeManualHistory } from "./manual-fills";
 import { signedFee, type FillInput, type LedgerInput } from "./performance";
 import type { RecentClose } from "./types";
 import { coinFromPerp } from "./universe";
@@ -120,6 +121,9 @@ export type ClosedTradeBook = { trips: RecentClose[]; matchedIds: string[] };
  * Net P&L is account-log cash for the trip. Price math is only used when that trip has no log rows.
  */
 export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], since = CLOSES_SINCE_MS): ClosedTradeBook {
+  const cleaned = excludeManualHistory(fills, ledger);
+  fills = cleaned.fills;
+  ledger = cleaned.ledger;
   const bySymbol = new Map<string, FillInput[]>();
   for (const fill of fills) {
     if (!fill.symbol.trim() || !(fill.size > 0) || !(fill.price > 0) || !Number.isFinite(fill.time)) continue;

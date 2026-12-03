@@ -126,6 +126,18 @@ export function parseFills(json: unknown): ParsedFill[] {
     const time = eventMillis(rawTime);
     if (!id || !symbol || (side !== "buy" && side !== "sell") || size == null || price == null || time == null || !rawTime) continue;
     const realized = finite(row.realized_pnl ?? row.realizedPnl);
+    const cliOrdId =
+      typeof row.cliOrdId === "string" && row.cliOrdId.trim()
+        ? row.cliOrdId.trim()
+        : typeof row.cli_ord_id === "string" && row.cli_ord_id.trim()
+          ? row.cli_ord_id.trim()
+          : null;
+    const orderId =
+      typeof row.order_id === "string" && row.order_id.trim()
+        ? row.order_id.trim()
+        : typeof row.orderId === "string" && row.orderId.trim()
+          ? row.orderId.trim()
+          : null;
     fills.push({
       id,
       symbol,
@@ -134,6 +146,8 @@ export function parseFills(json: unknown): ParsedFill[] {
       price,
       time,
       realizedPnl: realized,
+      cliOrdId,
+      orderId,
       rawTime,
     });
   }
@@ -237,6 +251,8 @@ async function fetchFills(since: number, pageCap: number, paceMs: number, raw?: 
       price: fill.price,
       time: fill.time,
       realizedPnl: fill.realizedPnl,
+      cliOrdId: fill.cliOrdId,
+      orderId: fill.orderId,
     })),
     truncated,
   };
