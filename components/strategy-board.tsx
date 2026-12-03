@@ -24,16 +24,16 @@ function active(row: StrategyStat) {
 export function StrategyRows({ rows, now = Date.now() }: { rows?: StrategyStat[] | null; now?: number }) {
   const list = rows ?? strategyBoard(null);
   return (
-    <table className="w-max max-w-full shrink-0 border-collapse text-[10px]">
+    <table className="w-max max-w-full shrink-0 border-collapse text-[10px] leading-none">
       <thead>
-        <tr className="text-left text-[10px] uppercase tracking-[0.08em] text-[#5f7d90]">
-          <th className="pr-2 pb-0.5 font-medium">Strategy</th>
-          <th className="px-1 pb-0.5 text-right font-medium">Open</th>
-          <th className="px-1 pb-0.5 text-right font-medium">Today</th>
-          <th className="px-1 pb-0.5 text-right font-medium">Win</th>
-          <th className="px-1 pb-0.5 text-right font-medium">P&L today</th>
-          <th className="px-1 pb-0.5 text-right font-medium">P&L all</th>
-          <th className="pb-0.5 pl-1 text-right font-medium">Last signal</th>
+        <tr className="text-left text-[10px] uppercase tracking-[0.06em] text-[#5f7d90]">
+          <th className="pr-2 pb-px font-medium">Strategy</th>
+          <th className="px-1 pb-px text-right font-medium">Open</th>
+          <th className="px-1 pb-px text-right font-medium">Today</th>
+          <th className="px-1 pb-px text-right font-medium">Win</th>
+          <th className="px-1 pb-px text-right font-medium">P&L today</th>
+          <th className="px-1 pb-px text-right font-medium">P&L all</th>
+          <th className="pb-px pl-1 text-right font-medium">Last signal</th>
         </tr>
       </thead>
       <tbody>
@@ -41,13 +41,13 @@ export function StrategyRows({ rows, now = Date.now() }: { rows?: StrategyStat[]
           const on = active(row);
           return (
             <tr key={row.id} data-strategy={row.id} className={on ? "text-[#e7f6ff]" : "text-[#5f7d90]"}>
-              <td className={`py-px pr-2 normal-case ${on ? "text-[#9fd8ff]" : ""}`}>{LABEL[row.id] ?? row.name}</td>
-              <td className="px-1 py-px text-right tabular-nums">{count(row.open)}</td>
-              <td className="px-1 py-px text-right tabular-nums">{count(row.closedToday)}</td>
-              <td className="px-1 py-px text-right tabular-nums">{formatWinRate(row.winRate)}</td>
-              <td className={`px-1 py-px text-right tabular-nums ${toneClass(row.pnlToday)}`}>{row.pnlToday == null ? "—" : formatUsd(row.pnlToday)}</td>
-              <td className={`px-1 py-px text-right tabular-nums ${toneClass(row.pnlAll)}`}>{row.pnlAll == null ? "—" : formatUsd(row.pnlAll)}</td>
-              <td className="py-px pl-1 text-right tabular-nums">{formatStrategySignal(row.lastSignal, now)}</td>
+              <td className={`h-[14px] pr-2 normal-case ${on ? "text-[#9fd8ff]" : ""}`}>{LABEL[row.id] ?? row.name}</td>
+              <td className="h-[14px] px-1 text-right tabular-nums">{count(row.open)}</td>
+              <td className="h-[14px] px-1 text-right tabular-nums">{count(row.closedToday)}</td>
+              <td className="h-[14px] px-1 text-right tabular-nums">{formatWinRate(row.winRate)}</td>
+              <td className={`h-[14px] px-1 text-right tabular-nums ${toneClass(row.pnlToday)}`}>{row.pnlToday == null ? "—" : formatUsd(row.pnlToday)}</td>
+              <td className={`h-[14px] px-1 text-right tabular-nums ${toneClass(row.pnlAll)}`}>{row.pnlAll == null ? "—" : formatUsd(row.pnlAll)}</td>
+              <td className="h-[14px] pl-1 text-right tabular-nums">{formatStrategySignal(row.lastSignal, now)}</td>
             </tr>
           );
         })}

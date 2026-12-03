@@ -5,7 +5,7 @@ import { closesSinceSofiaMidnight, sofiaMidnight } from "../lib/closed-window.ts
 import { CLOSES_SINCE_MS, recentCloses } from "../lib/recent-closes.ts";
 import type { FillInput } from "../lib/performance.ts";
 
-const ROWS = "max-content auto minmax(120px, 160px) minmax(212px, 1.05fr) minmax(96px, 0.22fr) minmax(134px, 0.62fr)";
+const ROWS = "max-content auto minmax(96px, 128px) minmax(268px, 1.2fr) minmax(84px, 0.18fr) minmax(116px, 0.5fr)";
 
 test("live trades scroll inside the list and the screen stays fixed", () => {
   const panel = fs.readFileSync(new URL("../components/trades-panel.tsx", import.meta.url), "utf8");
