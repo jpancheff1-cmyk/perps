@@ -8,6 +8,7 @@ import { ActivityStream } from "@/components/activity-stream";
 import { DeskPanels } from "@/components/desk-panels";
 import { CoinRow } from "@/components/coin-row";
 import { SignalWatchPanel } from "@/components/signal-watch";
+import { StrategyRows } from "@/components/strategy-board";
 import { ForceStop } from "@/components/force-stop";
 import { Digits, ExposureBars, Heatmap, Oscillator, Ticker } from "@/components/fui/widgets";
 import { TradeBeam } from "@/components/trade-beam";
@@ -19,7 +20,7 @@ import { liquidationFeedLines } from "@/lib/live-feed";
 import { nextBeams, type BeamTarget } from "@/lib/trade-beam";
 import type { PaperSession } from "@/lib/paper";
 import { paperView } from "@/lib/paper-view";
-import { equityPlot, equityStats } from "@/lib/equity-math";
+import { equityStats } from "@/lib/equity-math";
 import { perpSymbol, UNIVERSE } from "@/lib/universe";
 import { formatCompact, formatPrice, formatQty, formatUsd } from "@/lib/format";
 import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
@@ -407,19 +408,12 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           <ExposureBars rows={bars} />
         </div>
       </section>
-      <section className="g-state fui-panel flex min-h-0 flex-col px-2 py-1">
-        <PanelHead title="Equity & drawdown" tag={paperOn ? "PAPER" : undefined} tone={paperOn ? "yellow" : "cyan"} />
-        <dl className="grid grid-cols-4 gap-x-2 gap-y-0.5 text-[10px] uppercase min-[1180px]:grid-cols-2">
-          <Fact label="Equity" value={equity.current == null ? "—" : formatUsd(equity.current)} />
-          <Fact label="Peak" value={equity.peak == null ? "—" : formatUsd(equity.peak)} />
-          <Fact label="Max DD" value={equity.maxDrawdownPct == null ? "—" : `${equity.maxDrawdownPct.toFixed(1)}%`} />
-          <Fact label="Today" value={equity.todayPnl == null ? "—" : formatUsd(equity.todayPnl)} />
-        </dl>
-        <div className="equity-chart min-h-0 flex-1"><EquityCurve points={equity.points} /></div>
-      </section>
-      <section id="activity" className="g-trace fui-panel flex min-h-0 flex-col px-2 py-1">
-        <PanelHead title="Signal watch" />
-        <SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} paper={paperOn} />
+      <section id="activity" className="g-trace fui-panel flex h-full min-h-0 flex-col px-2 py-1">
+        <PanelHead title="Strategies & Signal watch" />
+        <div className="trade-scroll min-h-0 flex-1 overflow-y-auto">
+          <StrategyRows />
+          <SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} paper={paperOn} />
+        </div>
       </section>
       <section id="chat" className="g-chat" hidden />
       <section id="balances" className="g-phase fui-panel flex min-h-0 flex-col px-2 py-1">
@@ -638,35 +632,6 @@ function CandleStrip({ candles }: { candles: MarketCandle[] }) {
           </g>
         );
       })}
-    </svg>
-  );
-}
-
-function EquityCurve({ points }: { points: { ts: number; equity: number }[] }) {
-  const linePoints = equityPlot(points);
-  if (linePoints.length < 2) return null;
-  let peak = linePoints[0].equity;
-  const peaks = linePoints.map((point) => {
-    if (point.equity > peak) peak = point.equity;
-    return peak;
-  });
-  const dataMin = Math.min(...linePoints.map((point) => point.equity));
-  const dataMax = Math.max(...peaks);
-  const pad = Math.max((dataMax - dataMin) * 0.35, Math.abs(dataMax) * 0.006);
-  const min = dataMin - pad;
-  const max = dataMax + pad * 0.25;
-  const span = max - min || 1;
-  const y = (value: number) => 58 - ((value - min) / span) * 50;
-  const x = (index: number) => (index / (linePoints.length - 1)) * 160;
-  const equityPath = linePoints.map((point, index) => `${index === 0 ? "M" : "L"}${x(index).toFixed(1)} ${y(point.equity).toFixed(1)}`).join(" ");
-  const band = 2.4;
-  const shade = `${peaks.map((value, index) => `${index === 0 ? "M" : "L"}${x(index).toFixed(1)} ${(y(value) + 0.4).toFixed(1)}`).join(" ")} ${peaks
-    .map((value, index) => `L${x(peaks.length - 1 - index).toFixed(1)} ${(y(peaks[peaks.length - 1 - index]) + band).toFixed(1)}`)
-    .join(" ")} Z`;
-  return (
-    <svg viewBox="0 0 160 64" className="h-full min-h-12 w-full" preserveAspectRatio="none" role="img" aria-label="Equity and drawdown">
-      <path d={shade} fill="#ff2a6a" opacity="0.45" />
-      <path d={equityPath} fill="none" stroke="#39ff14" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }
