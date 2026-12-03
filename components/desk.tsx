@@ -26,7 +26,7 @@ import { equityStats } from "@/lib/equity-math";
 import { coinFromPerp, perpSymbol, UNIVERSE } from "@/lib/universe";
 import { formatCompact, formatPrice, formatQty, formatUsd } from "@/lib/format";
 import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
-import { openRisk, type RecordedStop } from "@/lib/open-risk";
+import { openRisk, openRiskRowItems, openRiskSummaryItems, type RecordedStop } from "@/lib/open-risk";
 import { CLIENT_POLL_MS } from "@/lib/poll";
 import { formatSofiaTime } from "@/lib/time";
 import type { DeskPayload, MarketCandle, PositionChart } from "@/lib/types";
@@ -429,15 +429,15 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
         <SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} paper={paperOn} />
       </section>
       <section id="chat" className="g-chat" hidden />
-      <section id="balances" className="g-phase fui-panel flex min-h-0 flex-col px-2 py-1">
-        <PanelHead title="Open risk" tag={paperOn ? "PAPER" : `${risk.slots}/${risk.maxSlots}`} tone="yellow" />
-        <p className="text-[10px] leading-[1.2] uppercase text-[#9fd8ff]">
-          {risk.slots}/{risk.maxSlots} slots
-          {risk.totalUsd != null ? ` · risk ${plainUsd(risk.totalUsd)}` : ""}
-          {risk.totalPct != null ? ` · ${risk.totalPct.toFixed(1)}% eq` : ""}
-          {risk.notional != null ? ` · notional ${formatCompact(risk.notional)}${risk.notionalCap != null ? ` / ${formatCompact(risk.notionalCap)}` : ""}` : ""}
-        </p>
-        <div className="min-h-0 flex-1 space-y-1 overflow-auto text-[10px] uppercase">
+      <section id="balances" className="g-phase fui-panel flex h-full min-h-0 flex-col px-2 py-1">
+        <div className="shrink-0">
+          <PanelHead title="Open risk" tag={paperOn ? "PAPER" : `${risk.slots}/${risk.maxSlots}`} tone="yellow" />
+          <RiskStatLine
+            className="text-[10px] leading-[1.2] uppercase text-[#9fd8ff]"
+            items={openRiskSummaryItems(risk, plainUsd, formatCompact).map((text) => ({ text }))}
+          />
+        </div>
+        <div className="trade-scroll min-h-0 flex-1 space-y-1 overflow-y-auto text-[10px] uppercase">
           {risk.rows.map((row) => (
             <div key={row.id} className="min-w-0">
               <div className="flex items-baseline justify-between gap-1">
@@ -446,14 +446,10 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
                 </span>
                 <span className={`shrink-0 tabular-nums ${row.pnlUsd != null && row.pnlUsd < 0 ? "text-[#ff2a6a]" : "text-[#39ff14]"}`}>{formatUsd(row.pnlUsd)}</span>
               </div>
-              <p className="leading-[1.15] break-words text-[#d7f6ff]">
-                sz {formatQty(row.size)} · entry {formatPrice(row.entry)} · px {formatPrice(row.price)}
-                {" · "}
-                {row.stop == null ? <span className="text-[#ffcc00]">no stop</span> : `stop ${formatPrice(row.stop)}`}
-                {row.stopPct != null ? ` · ${row.stopPct.toFixed(1)}%` : ""}
-                {row.riskUsd != null ? ` · risk ${plainUsd(row.riskUsd)}` : ""}
-                {row.riskPct != null ? ` ${row.riskPct.toFixed(1)}%` : ""}
-              </p>
+              <RiskStatLine
+                className="leading-[1.15] text-[#d7f6ff]"
+                items={openRiskRowItems(row, { qty: formatQty, price: formatPrice, usd: plainUsd })}
+              />
               <span className="mt-0.5 block h-1 bg-[#102033]">
                 <span className="block h-1 bg-[#ffcc00]" style={{ width: `${Math.max(0, Math.min(100, row.sharePct))}%` }} />
               </span>
@@ -489,6 +485,19 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           )
         : null}
     </div>
+  );
+}
+
+function RiskStatLine({ items, className }: { items: { text: string; warn?: boolean }[]; className: string }) {
+  return (
+    <p className={`flex flex-wrap gap-x-1 ${className}`}>
+      {items.map((item, index) => (
+        <span key={index} className={`whitespace-nowrap${item.warn ? " text-[#ffcc00]" : ""}`}>
+          {item.text}
+          {index < items.length - 1 ? " ·" : ""}
+        </span>
+      ))}
+    </p>
   );
 }
 
