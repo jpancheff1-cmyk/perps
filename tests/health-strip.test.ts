@@ -7,7 +7,7 @@ import { NextRequest } from "next/server";
 import { POST as postBoard } from "../app/api/strategy-board/route.ts";
 import { parseStrategyBoard } from "../lib/strategy-board.ts";
 import { readStrategyBoard, resetStrategyBoardForTests } from "../lib/strategy-board-store.ts";
-import { BOX_OFFLINE_MS, boxOffline, clockLevel, feedLevel, overallLevel, parseHealth, watcherLevel } from "../lib/strategy-health.ts";
+import { BOX_OFFLINE_MS, boxOffline, clockLevel, feedLevel, lastPastClose, overallLevel, parseHealth, watcherLevel } from "../lib/strategy-health.ts";
 
 const BOX_HEALTH = {
   generated_at: "2026-12-03T13:45:59Z",
@@ -58,33 +58,43 @@ test("box health parses, drops unknown strategies, and never rejects the strateg
 test("levels: watcher, kill switch, clock, feed lateness, and the overall badge", () => {
   const health = parseHealth(BOX_HEALTH)!;
   const recv = NOW - 20_000;
-  assert.deepEqual(watcherLevel(health.watcher), { tone: "ok", label: "LIVE" });
-  assert.deepEqual(watcherLevel({ ...health.watcher!, killSwitch: true }), { tone: "bad", label: "KILL SWITCH" });
-  assert.deepEqual(watcherLevel({ ...health.watcher!, alive: false }), { tone: "bad", label: "STOPPED" });
-  assert.deepEqual(watcherLevel({ ...health.watcher!, mode: "shadow" }), { tone: "warn", label: "SHADOW" });
+  assert.deepEqual(watcherLevel(health.watcher), { tone: "ok", label: "Live" });
+  assert.deepEqual(watcherLevel({ ...health.watcher!, killSwitch: true }), { tone: "bad", label: "Kill switch on" });
+  assert.deepEqual(watcherLevel({ ...health.watcher!, alive: false }), { tone: "bad", label: "Stopped" });
+  assert.deepEqual(watcherLevel({ ...health.watcher!, mode: "shadow" }), { tone: "warn", label: "shadow" });
   assert.deepEqual(watcherLevel(null), { tone: "idle", label: "—" });
-  assert.deepEqual(clockLevel(0.4), { tone: "ok", label: "+0.4s" });
-  assert.deepEqual(clockLevel(1.09), { tone: "warn", label: "+1.1s" });
-  assert.deepEqual(clockLevel(-2.5), { tone: "bad", label: "−2.5s" });
+  // a clock under 2s is OK, not a warning (the live strip was yellow WATCH at +1.2s)
+  assert.deepEqual(clockLevel(0.4), { tone: "ok", label: "+0.4s vs Kraken (OK <2s)" });
+  assert.deepEqual(clockLevel(1.09), { tone: "ok", label: "+1.1s vs Kraken (OK <2s)" });
+  assert.deepEqual(clockLevel(1.2), { tone: "ok", label: "+1.2s vs Kraken (OK <2s)" });
+  assert.deepEqual(clockLevel(-2.5), { tone: "bad", label: "−2.5s vs Kraken (over 2s)" });
   assert.deepEqual(clockLevel(null), { tone: "idle", label: "—" });
   const f = (status: string, lateS: number | null) => feedLevel({ key: "trend", close: null, printed: null, lateS, outcome: null, status: status as never });
   assert.deepEqual(f("ok", 6.4), { tone: "ok", label: "+6s" });
-  assert.deepEqual(f("ok", 60), { tone: "ok", label: "+60s" });
+  assert.deepEqual(f("ok", 10), { tone: "ok", label: "+10s" });
+  assert.deepEqual(f("ok", 11), { tone: "warn", label: "+11s" });
+  assert.deepEqual(f("ok", 60), { tone: "warn", label: "+60s" });
   assert.deepEqual(f("late", 75.2), { tone: "bad", label: "+75s" });
   assert.deepEqual(f("missed", null), { tone: "bad", label: "missed" });
   assert.deepEqual(f("failed", null), { tone: "bad", label: "failed" });
-  assert.deepEqual(f("pending", null), { tone: "warn", label: "waiting" });
-  assert.deepEqual(f("none", null), { tone: "idle", label: "—" });
-  // clock 1.09s is a warning, everything else fine -> WATCH
-  assert.deepEqual(overallLevel(health, recv, NOW), { tone: "warn", label: "WATCH" });
-  const calm = { ...health, clock: { offsetS: 0.3, checkedAt: null } };
-  assert.deepEqual(overallLevel(calm, recv, NOW), { tone: "ok", label: "ALL OK" });
-  const late = { ...calm, feeds: [{ ...calm.feeds[1], status: "late" as const, lateS: 90 }] };
-  assert.deepEqual(overallLevel(late, recv, NOW), { tone: "bad", label: "ATTENTION" });
-  const slowHb = { ...calm, watcher: { ...calm.watcher!, heartbeatAgeS: 40 } };
-  assert.equal(overallLevel(slowHb, recv, NOW).tone, "bad");
-  const execDown = { ...calm, watcher: { ...calm.watcher!, execAlive: false } };
-  assert.equal(overallLevel(execDown, recv, NOW).tone, "bad");
+  assert.deepEqual(f("pending", null), { tone: "idle", label: "waiting" });
+  assert.deepEqual(f("none", null), { tone: "idle", label: "— not logged yet" });
+  // clock +1.09s and delays of 6s are fine -> ALL OK (no yellow WATCH)
+  assert.deepEqual(overallLevel(health, recv, NOW), { tone: "ok", label: "ALL OK" });
+  const amber = { ...health, feeds: [{ ...health.feeds[1], status: "ok" as const, lateS: 45 }] };
+  assert.deepEqual(overallLevel(amber, recv, NOW), { tone: "ok", label: "ALL OK" });
+  const late = { ...health, feeds: [{ ...health.feeds[1], status: "late" as const, lateS: 90 }] };
+  assert.deepEqual(overallLevel(late, recv, NOW), { tone: "bad", label: "FEED LATE" });
+  const missed = { ...health, feeds: [{ ...health.feeds[0], status: "missed" as const }] };
+  assert.deepEqual(overallLevel(missed, recv, NOW), { tone: "bad", label: "FEED LATE" });
+  const slowHb = { ...health, watcher: { ...health.watcher!, heartbeatAgeS: 40 } };
+  assert.deepEqual(overallLevel(slowHb, recv, NOW), { tone: "bad", label: "WATCHER DOWN" });
+  const execDown = { ...health, watcher: { ...health.watcher!, execAlive: false } };
+  assert.deepEqual(overallLevel(execDown, recv, NOW), { tone: "bad", label: "JOBS DOWN" });
+  const killed = { ...health, watcher: { ...health.watcher!, killSwitch: true } };
+  assert.deepEqual(overallLevel(killed, recv, NOW), { tone: "bad", label: "KILL SWITCH" });
+  const clockBad = { ...health, clock: { offsetS: 2.6, checkedAt: null } };
+  assert.deepEqual(overallLevel(clockBad, recv, NOW), { tone: "bad", label: "CLOCK" });
 });
 
 test("no post for more than 3 minutes (or never) is BOX OFFLINE", () => {
@@ -139,15 +149,34 @@ test("the strategy-board POST stores health and the desk's receive time, and old
   }
 });
 
+test("the last-close column is the most recent past close, never the next one", () => {
+  const now = Date.parse("2026-12-03T14:16:00Z"); // 16:16 Sofia
+  // Trend 8h last close at that moment is 08:00Z / 10:00 Sofia, not the next one at 16:00Z / 18:00
+  assert.equal(lastPastClose("trend_8h", now, Date.parse("2026-12-03T08:00:00Z")), Date.parse("2026-12-03T08:00:00Z"));
+  assert.equal(lastPastClose("trend_8h", now, Date.parse("2026-12-03T16:00:00Z")), Date.parse("2026-12-03T08:00:00Z"));
+  assert.equal(lastPastClose("trend_8h", now, null), Date.parse("2026-12-03T08:00:00Z"));
+  assert.equal(lastPastClose("btc_catchup", now, Date.parse("2026-12-03T14:00:00Z")), Date.parse("2026-12-03T14:00:00Z"));
+  assert.equal(lastPastClose("trend_off2", now, null), Date.parse("2026-12-03T14:00:00Z"));
+  assert.equal(lastPastClose("trend", now, null), Date.parse("2026-12-03T12:00:00Z"));
+  // exactly on an 8h close, that close is the last one
+  assert.equal(lastPastClose("trend_8h", Date.parse("2026-12-03T16:00:00Z"), Date.parse("2026-12-03T16:00:00Z")), Date.parse("2026-12-03T16:00:00Z"));
+});
+
 test("the strip sits beside the strategy table and the page stays fixed", () => {
   const desk = fs.readFileSync(new URL("../components/desk.tsx", import.meta.url), "utf8");
   assert.match(desk, /<HealthStrip health=\{state\.strategyBoard\?\.health \?\? null\} receivedAt=\{state\.strategyBoard\?\.receivedAt \?\? null\} now=\{state\.serverTime\}/);
   assert.match(desk, /<StrategyRows rows=\{state\?\.strategyBoard\?\.rows\}/);
   const view = fs.readFileSync(new URL("../components/health-strip.tsx", import.meta.url), "utf8");
-  for (const label of ["System health", "Instant watcher", "Last tick", "Clock vs Kraken", "Box post", "Feed", "Close", "Printed", "Late", "data-feed={strategy.id}", "data-health-badge"]) {
+  for (const label of ["System health", "Order watcher", "Last close processed", "Background jobs", "Clock", "Dashboard data", "Strategy", "Last close", "Line sent", "Delay", "data-feed={strategy.id}", "data-health-badge", "— not logged yet"]) {
     assert.equal(view.includes(label), true, label);
   }
   assert.equal(view.includes("overflow-y"), false);
+  assert.equal(view.includes("Instant watcher"), false);
+  assert.equal(view.includes("Box post"), false);
+  assert.equal(view.includes("Exec loop"), false);
+  assert.equal(view.includes("hb "), false);
+  // no wrapping legend
+  assert.equal(view.includes("green ≤"), false);
   const css = fs.readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(css, /\.g-trace \{ grid-area: 4 \/ 2 \/ 5 \/ 5; min-height: 0; overflow: hidden; \}/);
 });

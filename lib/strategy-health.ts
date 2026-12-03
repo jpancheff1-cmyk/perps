@@ -1,9 +1,21 @@
 /** Seconds without a post from the box before the strip says "box offline". */
 export const BOX_OFFLINE_MS = 180_000;
+/** Delay after the close: green up to this, amber up to FEED_LATE_LIMIT_S, red after (or missed). */
+export const FEED_OK_S = 10;
 export const FEED_LATE_LIMIT_S = 60;
-export const CLOCK_WARN_S = 1;
 export const CLOCK_LIMIT_S = 2;
 export const WATCHER_HB_LIMIT_S = 15;
+
+/** UTC hour h is a close for the strategy when h % mod === off (paper_trend/strat_feed.py STRATS). */
+export const FEED_GRID: Record<string, { mod: number; off: number }> = {
+  trend: { mod: 4, off: 0 },
+  bb_fade: { mod: 4, off: 0 },
+  btc_catchup: { mod: 1, off: 0 },
+  trend_8h: { mod: 8, off: 0 },
+  trend_off1: { mod: 4, off: 1 },
+  trend_off2: { mod: 4, off: 2 },
+  trend_off3: { mod: 4, off: 3 },
+};
 
 export type FeedStatus = "ok" | "late" | "missed" | "failed" | "pending" | "none";
 
@@ -38,7 +50,7 @@ export type StrategyHealth = {
 
 const STATUSES = new Set<FeedStatus>(["ok", "late", "missed", "failed", "pending", "none"]);
 /** Same ids as STRATEGIES in strategy-board.ts (not imported: that file imports this one). */
-const KEYS = new Set<string>(["trend", "bb_fade", "btc_catchup", "trend_8h", "trend_off1", "trend_off2", "trend_off3"]);
+const KEYS = new Set<string>(Object.keys(FEED_GRID));
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
@@ -127,10 +139,10 @@ export function boxOffline(receivedAt: number | null, now: number) {
 
 export function watcherLevel(watcher: WatcherHealth | null): HealthLevel {
   if (!watcher || watcher.alive == null) return { tone: "idle", label: "—" };
-  if (!watcher.alive) return { tone: "bad", label: "STOPPED" };
-  if (watcher.killSwitch) return { tone: "bad", label: "KILL SWITCH" };
-  if (watcher.mode && watcher.mode !== "live") return { tone: "warn", label: watcher.mode.toUpperCase() };
-  return { tone: "ok", label: "LIVE" };
+  if (watcher.killSwitch) return { tone: "bad", label: "Kill switch on" };
+  if (!watcher.alive) return { tone: "bad", label: "Stopped" };
+  if (watcher.mode && watcher.mode !== "live") return { tone: "warn", label: watcher.mode };
+  return { tone: "ok", label: "Live" };
 }
 
 export function heartbeatTone(age: number | null, limit: number): Tone {
@@ -138,38 +150,64 @@ export function heartbeatTone(age: number | null, limit: number): Tone {
   return age > limit ? "bad" : "ok";
 }
 
+/** Clock offset vs Kraken. Under the 2s limit is OK (no warning band). */
 export function clockLevel(offsetS: number | null): HealthLevel {
   if (offsetS == null) return { tone: "idle", label: "—" };
   const abs = Math.abs(offsetS);
-  const label = `${offsetS >= 0 ? "+" : "−"}${abs.toFixed(1)}s`;
-  return { tone: abs > CLOCK_LIMIT_S ? "bad" : abs > CLOCK_WARN_S ? "warn" : "ok", label };
+  const signed = `${offsetS >= 0 ? "+" : "−"}${abs.toFixed(1)}s`;
+  if (abs > CLOCK_LIMIT_S) return { tone: "bad", label: `${signed} vs Kraken (over ${CLOCK_LIMIT_S}s)` };
+  return { tone: "ok", label: `${signed} vs Kraken (OK <${CLOCK_LIMIT_S}s)` };
 }
 
+/** Green ≤10s, amber ≤60s, red over 60s or missed/failed. "none" is not an alarm: the close predates the feed log. */
 export function feedLevel(feed: FeedHealth): HealthLevel {
   switch (feed.status) {
-    case "ok":
-      return { tone: "ok", label: `+${Math.round(feed.lateS ?? 0)}s` };
-    case "late":
-      return { tone: "bad", label: `+${Math.round(feed.lateS ?? 0)}s` };
     case "missed":
       return { tone: "bad", label: "missed" };
     case "failed":
       return { tone: "bad", label: "failed" };
     case "pending":
-      return { tone: "warn", label: "waiting" };
-    default:
-      return { tone: "idle", label: "—" };
+      return { tone: "idle", label: "waiting" };
+    case "none":
+      return { tone: "idle", label: "— not logged yet" };
+    default: {
+      const late = feed.lateS;
+      if (late == null || !Number.isFinite(late)) return { tone: "idle", label: "—" };
+      const label = `+${Math.round(late)}s`;
+      if (late <= FEED_OK_S) return { tone: "ok", label };
+      if (late <= FEED_LATE_LIMIT_S) return { tone: "warn", label };
+      return { tone: "bad", label };
+    }
   }
 }
 
-/** Header badge: the worst thing on the strip. */
+/**
+ * Most recent past close for a strategy. If the box posts a future time (the next close),
+ * walk the UTC hour grid backwards so the table never shows a close that has not happened yet.
+ */
+export function lastPastClose(key: string, now: number, posted: number | null): number | null {
+  if (posted != null && Number.isFinite(posted) && posted <= now) return posted;
+  const grid = FEED_GRID[key];
+  if (!grid || !Number.isFinite(now)) return null;
+  const hour = 3_600_000;
+  let t = now - (now % hour);
+  const utcHour = (ms: number) => Math.floor(ms / hour) % 24;
+  let guard = 0;
+  while ((utcHour(t) % grid.mod !== grid.off || t > now) && guard++ < 48) t -= hour;
+  return t;
+}
+
+/** Header badge: ALL OK unless something is actually wrong. A clock under 2s and a delay ≤60s are not. */
 export function overallLevel(health: StrategyHealth | null, receivedAt: number | null, now: number): HealthLevel {
   if (boxOffline(receivedAt, now)) return { tone: "bad", label: "BOX OFFLINE" };
   if (!health) return { tone: "idle", label: "NO DATA" };
-  const tones = [watcherLevel(health.watcher).tone, clockLevel(health.clock?.offsetS ?? null).tone, ...health.feeds.map((feed) => feedLevel(feed).tone)];
-  if (health.watcher && health.watcher.execAlive === false) tones.push("bad");
-  if (health.watcher && heartbeatTone(health.watcher.heartbeatAgeS, WATCHER_HB_LIMIT_S) === "bad") tones.push("bad");
-  if (tones.includes("bad")) return { tone: "bad", label: "ATTENTION" };
-  if (tones.includes("warn")) return { tone: "warn", label: "WATCH" };
+  const watcher = health.watcher;
+  if (watcher?.killSwitch) return { tone: "bad", label: "KILL SWITCH" };
+  if (watcher && watcher.alive === false) return { tone: "bad", label: "WATCHER DOWN" };
+  if (watcher && heartbeatTone(watcher.heartbeatAgeS, WATCHER_HB_LIMIT_S) === "bad") return { tone: "bad", label: "WATCHER DOWN" };
+  if (watcher && watcher.execAlive === false) return { tone: "bad", label: "JOBS DOWN" };
+  if (clockLevel(health.clock?.offsetS ?? null).tone === "bad") return { tone: "bad", label: "CLOCK" };
+  const feedTones = health.feeds.map((feed) => feedLevel(feed).tone);
+  if (feedTones.includes("bad")) return { tone: "bad", label: "FEED LATE" };
   return { tone: "ok", label: "ALL OK" };
 }
