@@ -277,7 +277,7 @@ export type MarketLiquidation = {
 export type FuturesQuote = { coin: string; price: number; change24: number };
 
 /** Public Kraken Futures mark, or last when mark is absent, keyed by contract symbol. */
-export type TickerPrice = { symbol: string; price: number };
+export type TickerPrice = { symbol: string; price: number; /** 24h change in percent from the same public ticker row. */ change24?: number };
 
 /** All-time futures profit: realized PnL plus funding minus fees, plus open unrealized. */
 export type FuturesProfit = {

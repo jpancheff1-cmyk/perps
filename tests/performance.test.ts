@@ -27,11 +27,12 @@ import { applyPerformance, readBacktest, resetPerformanceForTests } from "../lib
 
 const DAY = 86_400_000;
 
-test("live book starts at $1000 on the Sofia morning of 25 Nov 2026", () => {
+test("live book counts only closes from 00:00 Sofia on 3 Dec 2026 (the $1000 base is unchanged)", () => {
   assert.equal(LIVE_STARTING_EQUITY, 1000);
+  assert.equal(new Date(LIVE_START_MS).toISOString(), "2026-12-02T22:00:00.000Z");
   assert.equal(formatSofiaTime(LIVE_START_MS), "00:00:00");
   const label = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Sofia", day: "numeric", month: "short", year: "numeric" }).format(new Date(LIVE_START_MS));
-  assert.equal(label, "25 Nov 2026");
+  assert.equal(label, "3 Dec 2026");
 });
 
 test("futures history nonces use nanoseconds and stay strictly increasing", () => {
@@ -464,14 +465,23 @@ test("performance routes require the right auth and do not leak secrets", async 
   process.env.KRAKEN_FUTURES_API_SECRET = "super-secret-futures-value";
   resetPerformanceForTests();
   resetLivePerformanceForTests();
-  const open = Date.parse("2026-11-25T10:00:00Z");
-  const close = Date.parse("2026-11-25T16:00:00Z");
+  const open = Date.parse("2026-12-03T10:00:00Z");
+  const close = Date.parse("2026-12-03T16:00:00Z");
+  // A live trip that closed before the window (must not count) and one that opened before it and closed inside it (must count).
+  const oldOpen = Date.parse("2026-12-02T08:00:00Z");
+  const oldClose = Date.parse("2026-12-02T10:00:00Z");
+  const straddleOpen = Date.parse("2026-12-02T20:00:00Z");
+  const straddleClose = Date.parse("2026-12-02T23:00:00Z");
   globalThis.fetch = async (input) => {
     const url = String(input);
     if (url.includes("/api/v3/fills")) {
       return Response.json({
         result: "success",
         fills: [
+          { fill_id: "old-o", symbol: "PF_ETHUSD", side: "buy", size: 1, price: 100, fillTime: new Date(oldOpen).toISOString(), fillType: "maker", realized_pnl: 0 },
+          { fill_id: "old-c", symbol: "PF_ETHUSD", side: "sell", size: 1, price: 150, fillTime: new Date(oldClose).toISOString(), fillType: "taker", realized_pnl: 50 },
+          { fill_id: "st-o", symbol: "PF_SOLUSD", side: "sell", size: 1, price: 100, fillTime: new Date(straddleOpen).toISOString(), fillType: "maker", realized_pnl: 0 },
+          { fill_id: "st-c", symbol: "PF_SOLUSD", side: "buy", size: 1, price: 96, fillTime: new Date(straddleClose).toISOString(), fillType: "taker", realized_pnl: 4 },
           { fill_id: "o", symbol: "PF_XBTUSD", side: "buy", size: 1, price: 100, fillTime: new Date(open).toISOString(), fillType: "maker", realized_pnl: 0 },
           { fill_id: "c", symbol: "PF_XBTUSD", side: "sell", size: 1, price: 110, fillTime: new Date(close).toISOString(), fillType: "taker", realized_pnl: 10 },
         ],
@@ -545,15 +555,29 @@ test("performance routes require the right auth and do not leak secrets", async 
     assert.equal(liveJson.source, "live");
     assert.equal(liveJson.available, true);
     assert.equal(liveJson.startingEquity, 1000);
-    assert.equal(liveJson.stats.totalTrades, 1);
-    assert.equal(liveJson.stats.netPnl, 9);
-    assert.ok(Math.abs(liveJson.stats.returnPct - 0.9) < 1e-9);
-    assert.equal(liveJson.curve[liveJson.curve.length - 1].cum, 9);
+    // XBT +10 less $1 fee = +9, plus SOL +4 that opened 2 Dec and closed 3 Dec 01:00 Sofia. The 2 Dec ETH +50 is out.
+    assert.equal(liveJson.stats.totalTrades, 2);
+    assert.equal(liveJson.stats.netPnl, 13);
+    assert.ok(Math.abs(liveJson.stats.returnPct - 1.3) < 1e-9);
+    assert.equal(liveJson.curve[liveJson.curve.length - 1].cum, 13);
+    assert.equal(liveJson.stats.winRate, 100);
     assert.equal(JSON.stringify(liveJson).includes("super-secret-futures-value"), false);
     assert.equal(JSON.stringify(liveJson).includes("read-key"), false);
 
     const direct = await liveReport();
-    assert.equal(direct.stats.netPnl, 9);
+    assert.equal(direct.stats.netPnl, 13);
+
+    // Under 7 days the annualised ratios stay empty instead of showing huge numbers.
+    resetLivePerformanceForTests();
+    const early = await liveReport(LIVE_START_MS + 2 * DAY);
+    assert.equal(early.stats.netPnl, 13);
+    assert.equal(early.stats.sharpe, null);
+    assert.equal(early.stats.sortino, null);
+    assert.equal(early.stats.calmar, null);
+    assert.equal(early.stats.winRate, 100);
+    resetLivePerformanceForTests();
+    const later = await liveReport(LIVE_START_MS + 9 * DAY);
+    assert.equal(later.stats.netPnl, 13);
   } finally {
     globalThis.fetch = originalFetch;
     for (const [key, value] of Object.entries(previous)) {

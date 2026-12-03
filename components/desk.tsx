@@ -323,13 +323,12 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           open={new Set((view?.account.positions ?? []).filter((position) => position.size).map((position) => coinName(position.symbol)))}
         />
       </header>
-      <section className="g-feed fui-panel flex max-h-[4.5rem] min-h-11 flex-col overflow-hidden px-2 py-0.5">
-        <PriceBoard
-          prices={state?.tickerPrices ?? []}
-          quotes={state?.quotes ?? []}
-          open={new Set((view?.account.positions ?? []).filter((position) => position.size).map((position) => coinFromPerp(position.symbol)))}
-        />
-      </section>
+      <PriceBoard
+        prices={state?.tickerPrices ?? []}
+        quotes={state?.quotes ?? []}
+        open={new Set((view?.account.positions ?? []).filter((position) => position.size).map((position) => coinFromPerp(position.symbol)))}
+        reduced={reduced}
+      />
       <DeskPanels closes={state?.recentCloses ?? []} items={state?.items ?? []} lastFillAt={state?.lastFillAt ?? null} />
       <section className="g-wallet fui-panel flex flex-col px-2 py-1">
         <PanelHead title="Wallet" tag={paperOn ? "PAPER" : view?.account.connected ? "LIVE" : "OFF"} tone={paperOn ? "yellow" : view?.account.connected ? "green" : "red"} />

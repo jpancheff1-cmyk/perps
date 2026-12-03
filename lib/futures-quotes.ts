@@ -5,8 +5,8 @@ import { coinFromPerp, perpSymbol, UNIVERSE } from "./universe";
 export type { FuturesQuote, TickerPrice };
 
 const TTL_MS = 5 * 60_000;
-/** Desk polls every 5s. Keep public marks inside the 5–10s refresh window. */
-export const TICKER_PRICE_TTL_MS = 8_000;
+/** Desk polls every 5s. A 5s cache hands every poll a fresh mark, so the moving feed really moves. */
+export const TICKER_PRICE_TTL_MS = 5_000;
 const TICKERS_URL = "https://futures.kraken.com/derivatives/api/v3/tickers";
 const ALLOWED = new Set(UNIVERSE.map((coin) => perpSymbol(coin)));
 
@@ -49,7 +49,8 @@ export function parseTickerPrices(json: unknown): TickerPrice[] {
     if (!symbol) continue;
     const price = finite(record.markPrice) ?? finite(record.last);
     if (price == null) continue;
-    prices.push({ symbol, price });
+    const change24 = finite(record.change24h);
+    prices.push(change24 == null ? { symbol, price } : { symbol, price, change24 });
   }
   return prices;
 }
@@ -77,7 +78,7 @@ export async function getFuturesQuotes(now = Date.now()): Promise<{ at: number; 
   }
 }
 
-/** Public tickers for open-position prices. Cached for 8 seconds. */
+/** Public tickers for open-position prices and the live feed. Cached for 5 seconds. */
 export async function getTickerPrices(now = Date.now()): Promise<{ at: number; prices: TickerPrice[] }> {
   if (priceCache && now - priceCache.at < TICKER_PRICE_TTL_MS) return priceCache;
   try {

@@ -1,6 +1,6 @@
 import { nextKrakenNonce, signKrakenRequest } from "./kraken";
 import { finite } from "./format";
-import { isLinearSymbol, isUsdAsset, LIVE_START_MS, type FillInput, type LedgerInput, type LedgerKind } from "./performance";
+import { isLinearSymbol, isUsdAsset, LIVE_HISTORY_FROM_MS, type FillInput, type LedgerInput, type LedgerKind } from "./performance";
 
 const ALLOWED_PATHS = new Set(["/api/v3/fills", "/api/history/v3/account-log"]);
 const PAGE_CAP = 10;
@@ -282,7 +282,7 @@ export type HistoryWindow = { since?: number; pageCap?: number; paceMs?: number 
 /** Read-only fills and account log. No order, cancel, or transfer endpoints. */
 export async function fetchKrakenHistory(window?: HistoryWindow): Promise<HistoryFetch | { ok: false; message: string }> {
   if (!krakenConfigured()) return { ok: false, message: "Kraken Futures keys are not set on the server." };
-  const since = window?.since ?? LIVE_START_MS;
+  const since = window?.since ?? LIVE_HISTORY_FROM_MS;
   const pageCap = window?.pageCap ?? PAGE_CAP;
   const paceMs = window?.paceMs ?? 0;
   try {

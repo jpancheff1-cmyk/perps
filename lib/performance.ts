@@ -36,8 +36,17 @@
 import { finite } from "./format";
 
 export const LIVE_STARTING_EQUITY = 1000;
-/** 00:00 on 25 Nov 2026 in Europe/Sofia (EET, UTC+2). */
-export const LIVE_START_MS = Date.parse("2026-11-25T00:00:00+02:00");
+/**
+ * Live Performance counts only LIVE (real Kraken) round trips that CLOSED on or after this moment:
+ * 00:00 on 3 Dec 2026 in Europe/Sofia (EET, UTC+2) = 2026-12-02T22:00:00Z. No paper trades, nothing earlier.
+ */
+export const LIVE_START_MS = Date.parse("2026-12-03T00:00:00+02:00");
+/**
+ * How far back fills and the account log are read, only so a trip that opened before the window and
+ * closed inside it (e.g. DOGE, opened 1 Dec, closed 3 Dec 01:22) still pairs its open with its close.
+ * Trips that closed before LIVE_START_MS are dropped after pairing.
+ */
+export const LIVE_HISTORY_FROM_MS = Date.parse("2026-11-25T00:00:00+02:00");
 export const RISK_FREE_RATE = 0;
 export const ANNUALIZATION_DAYS = 365;
 

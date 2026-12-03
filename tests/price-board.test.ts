@@ -9,7 +9,7 @@ test("the live feed is a scrolling price board for the strategy universe", () =>
   const cells = priceBoard(
     [
       { symbol: "PF_ETHUSD", price: 3180 },
-      { symbol: "PF_XBTUSD", price: 64250 },
+      { symbol: "PF_XBTUSD", price: 64250, change24: 0.8 },
     ],
     [
       { coin: "ETH", price: 1, change24: -1.25 },
@@ -29,7 +29,8 @@ test("the live feed is a scrolling price board for the strategy universe", () =>
   assert.equal(eth.open, true);
   assert.equal(btc.price, 64250);
   assert.equal(btc.symbol, "PF_XBTUSD");
-  assert.equal(btc.change24, null);
+  assert.equal(btc.change24, 0.8); // the live ticker row carries its own 24h change
+
   assert.equal(sol.price, 148);
   assert.equal(sol.change24, 4.5);
   assert.equal(ldo.price, null);
@@ -63,6 +64,10 @@ test("the live feed is a scrolling price board for the strategy universe", () =>
   assert.match(desk, /prices=\{state\?\.tickerPrices/);
   assert.match(desk, /quotes=\{state\?\.quotes/);
   const view = fs.readFileSync(new URL("../components/price-board.tsx", import.meta.url), "utf8");
-  assert.match(view, /trade-scroll min-h-0 flex-1 overflow-y-auto/);
-  assert.match(view, /data-price-coin=\{cell\.coin\}/);
+  // Same red strip and marquee as the old liquidation feed.
+  assert.match(view, /g-feed flex min-h-11 items-center gap-3 overflow-hidden border border-\[#ff5a7a\] bg-\[#3a0a14\]/);
+  assert.match(view, /● Live feed/);
+  assert.match(view, /ticker-track/);
+  assert.match(view, /duration-500/); // green and red flash when a price changes
+  assert.match(view, /data-price-coin/);
 });
