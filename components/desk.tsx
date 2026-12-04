@@ -414,11 +414,17 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           <h2 className="panel-literal truncate text-[11px] leading-none tracking-[0.12em] text-[#9fd8ff] uppercase">Strategies & Signal watch</h2>
           <SignalClock watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} />
         </div>
-        <div className="flex shrink-0 flex-col min-[1180px]:flex-row min-[1180px]:items-start">
-          <StrategyRows rows={state?.strategyBoard?.rows} now={state?.serverTime} />
-          {state ? <HealthStrip health={state.strategyBoard?.health ?? null} receivedAt={state.strategyBoard?.receivedAt ?? null} now={state.serverTime} /> : null}
+        <div className="grid min-h-0 flex-1 grid-cols-1 min-[1180px]:grid-cols-2 min-[1180px]:grid-rows-[auto_minmax(148px,1fr)]">
+          <div className="min-w-0">
+            <StrategyRows rows={state?.strategyBoard?.rows} now={state?.serverTime} />
+          </div>
+          {state ? (
+            <HealthStrip health={state.strategyBoard?.health ?? null} receivedAt={state.strategyBoard?.receivedAt ?? null} now={state.serverTime} />
+          ) : (
+            <div />
+          )}
+          <SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} paper={paperOn} />
         </div>
-        <SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} paper={paperOn} />
       </section>
       <section id="chat" className="g-chat" hidden />
       <section id="balances" className="g-phase fui-panel flex h-full min-h-0 flex-col px-2 py-1">

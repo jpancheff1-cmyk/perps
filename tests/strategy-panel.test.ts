@@ -29,8 +29,10 @@ test("equity panel is gone and the merged panel keeps the page fixed", () => {
   assert.equal(css.includes(".g-trace .signal-list { overflow: visible; }"), false);
   const signals = fs.readFileSync(new URL("../components/signal-watch.tsx", import.meta.url), "utf8");
   assert.match(signals, /signal-list trade-scroll min-h-0 flex-1 overflow-y-auto/);
-  assert.match(signals, /signal-watch mt-0\.5 flex min-h-\[148px\]/);
-  assert.match(desk, /flex shrink-0 flex-col min-\[1180px\]:flex-row min-\[1180px\]:items-start/);
+  assert.match(signals, /signal-watch contents/);
+  assert.match(desk, /grid min-h-0 flex-1 grid-cols-1 min-\[1180px\]:grid-cols-2 min-\[1180px\]:grid-rows-\[auto_minmax\(148px,1fr\)\]/);
+  assert.equal(desk.includes("min-[1180px]:flex-row min-[1180px]:items-start"), false);
+  assert.equal(signals.includes("min-[1180px]:grid-cols-2"), false);
   assert.equal(desk.includes("min-h-0 shrink flex-col overflow-auto"), false);
   // coin logo ticker is gone so row 1 shrinks and the strategy table plus lists can both stay on screen
   assert.equal(desk.includes("<CoinRow"), false);
