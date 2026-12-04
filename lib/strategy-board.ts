@@ -12,6 +12,7 @@ export const STRATEGIES = [
   { id: "trend_off3", name: "trend_off3" },
   { id: "short_lh", name: "short_lh" },
   { id: "short_fund", name: "short_fund" },
+  { id: "cap_long", name: "cap_long" },
 ] as const;
 
 export type StrategyStat = {

@@ -15,6 +15,7 @@ export const LABEL: Record<string, string> = {
   trend_off3: "Trend off3",
   short_lh: "Short LH",
   short_fund: "Short fund",
+  cap_long: "cap_long",
 };
 
 function count(value: number | null) {

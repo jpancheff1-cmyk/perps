@@ -158,6 +158,8 @@ test("the last-close column is the most recent past close, never the next one", 
   assert.equal(lastPastClose("btc_catchup", now, Date.parse("2026-12-03T14:00:00Z")), Date.parse("2026-12-03T14:00:00Z"));
   assert.equal(lastPastClose("trend_off2", now, null), Date.parse("2026-12-03T14:00:00Z"));
   assert.equal(lastPastClose("trend", now, null), Date.parse("2026-12-03T12:00:00Z"));
+  // cap_long closes at 02/06/10/14/18/22 Sofia, same UTC grid as trend (off 0). 16:16 Sofia is after 14:00 Sofia / 12:00Z.
+  assert.equal(lastPastClose("cap_long", now, null), Date.parse("2026-12-03T12:00:00Z"));
   // exactly on an 8h close, that close is the last one
   assert.equal(lastPastClose("trend_8h", Date.parse("2026-12-03T16:00:00Z"), Date.parse("2026-12-03T16:00:00Z")), Date.parse("2026-12-03T16:00:00Z"));
 });
