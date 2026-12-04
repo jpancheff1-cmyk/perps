@@ -165,7 +165,7 @@ test("the last-close column is the most recent past close, never the next one", 
 test("the strip sits beside the strategy table and the page stays fixed", () => {
   const desk = fs.readFileSync(new URL("../components/desk.tsx", import.meta.url), "utf8");
   assert.match(desk, /<HealthStrip health=\{state\.strategyBoard\?\.health \?\? null\} receivedAt=\{state\.strategyBoard\?\.receivedAt \?\? null\} now=\{state\.serverTime\}/);
-  assert.match(desk, /<StrategyRows rows=\{state\?\.strategyBoard\?\.rows\}/);
+  assert.match(desk, /<StrategyRows rows=\{state\?\.strategyBoard\?\.rows\} closes=\{state\?\.recentCloses\}/);
   const view = fs.readFileSync(new URL("../components/health-strip.tsx", import.meta.url), "utf8");
   for (const label of ["System health", "Order watcher", "Last close processed", "Background jobs", "Clock", "Dashboard data", "Strategy", "Last close", "Line sent", "Delay", "data-feed={strategy.id}", "data-health-badge", "— not logged yet"]) {
     assert.equal(view.includes(label), true, label);
@@ -173,7 +173,7 @@ test("the strip sits beside the strategy table and the page stays fixed", () => 
   assert.match(view, /min-\[1180px\]:border-l min-\[1180px\]:border-\[#1c3b55\]/);
   assert.equal(view.includes("border-b border-solid"), false);
   assert.equal(view.includes("min-[1180px]:ml-3"), false);
-  assert.match(desk, /min-\[1180px\]:grid-cols-2 min-\[1180px\]:grid-rows-\[auto_minmax\(148px,1fr\)\]/);
+  assert.match(desk, /min-\[1180px\]:grid-cols-2 min-\[1180px\]:grid-rows-\[auto_auto_minmax\(148px,1fr\)\]/);
   const signals = fs.readFileSync(new URL("../components/signal-watch.tsx", import.meta.url), "utf8");
   assert.match(signals, /min-\[1180px\]:border-l min-\[1180px\]:border-\[#1c3b55\] min-\[1180px\]:pl-3/);
   assert.equal(view.includes("overflow-hidden"), false);

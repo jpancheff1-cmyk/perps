@@ -17,6 +17,8 @@ export type StrategyStat = {
   name: string;
   open: number | null;
   closedToday: number | null;
+  /** Live Kraken closes in the Closed trades window (since 3 Dec 2026 00:00 Sofia). */
+  trades: number | null;
   winRate: number | null;
   pnlToday: number | null;
   pnlAll: number | null;
@@ -179,6 +181,7 @@ export function strategyBoard(stored: StoredStrategyBoard | null | undefined): S
       name: strategy.name,
       open: row?.open ?? null,
       closedToday: row?.closesToday ?? null,
+      trades: null,
       winRate: row?.winRate ?? null,
       pnlToday: row?.pnlToday ?? null,
       pnlAll: row?.pnlAll ?? null,

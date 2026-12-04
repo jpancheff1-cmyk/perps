@@ -2,6 +2,8 @@
 
 import { formatUsd, toneClass } from "@/lib/format";
 import { formatStrategySignal, formatWinRate, strategyBoard, type StrategyStat } from "@/lib/strategy-board";
+import { applyLiveCloseStats } from "@/lib/strategy-live-stats";
+import type { RecentClose } from "@/lib/types";
 
 export const LABEL: Record<string, string> = {
   trend: "Trend 4h",
@@ -18,11 +20,12 @@ function count(value: number | null) {
 }
 
 function active(row: StrategyStat) {
-  return (row.open != null && row.open > 0) || (row.closedToday != null && row.closedToday > 0) || (row.pnlToday != null && row.pnlToday !== 0) || (row.pnlAll != null && row.pnlAll !== 0) || row.winRate != null || row.lastSignal != null;
+  return (row.open != null && row.open > 0) || (row.closedToday != null && row.closedToday > 0) || (row.trades != null && row.trades > 0) || (row.pnlToday != null && row.pnlToday !== 0) || (row.pnlAll != null && row.pnlAll !== 0) || row.winRate != null || row.lastSignal != null;
 }
 
-export function StrategyRows({ rows, now = Date.now() }: { rows?: StrategyStat[] | null; now?: number }) {
-  const list = rows ?? strategyBoard(null);
+export function StrategyRows({ rows, closes, now = Date.now() }: { rows?: StrategyStat[] | null; closes?: RecentClose[] | null; now?: number }) {
+  const base = rows ?? strategyBoard(null);
+  const list = closes != null ? applyLiveCloseStats(base, closes) : base;
   return (
     <table className="w-max max-w-full shrink-0 border-collapse text-[10px] leading-none">
       <thead>
@@ -30,6 +33,7 @@ export function StrategyRows({ rows, now = Date.now() }: { rows?: StrategyStat[]
           <th className="pr-2 pb-px font-medium">Strategy</th>
           <th className="px-1 pb-px text-right font-medium">Open</th>
           <th className="px-1 pb-px text-right font-medium">Today</th>
+          <th className="px-1 pb-px text-right font-medium">Trades</th>
           <th className="px-1 pb-px text-right font-medium">Win</th>
           <th className="px-1 pb-px text-right font-medium">P&L today</th>
           <th className="px-1 pb-px text-right font-medium">P&L all</th>
@@ -44,6 +48,7 @@ export function StrategyRows({ rows, now = Date.now() }: { rows?: StrategyStat[]
               <td className={`h-[14px] pr-2 normal-case ${on ? "text-[#9fd8ff]" : ""}`}>{LABEL[row.id] ?? row.name}</td>
               <td className="h-[14px] px-1 text-right tabular-nums">{count(row.open)}</td>
               <td className="h-[14px] px-1 text-right tabular-nums">{count(row.closedToday)}</td>
+              <td className="h-[14px] px-1 text-right tabular-nums">{count(row.trades)}</td>
               <td className="h-[14px] px-1 text-right tabular-nums">{formatWinRate(row.winRate)}</td>
               <td className={`h-[14px] px-1 text-right tabular-nums ${toneClass(row.pnlToday)}`}>{row.pnlToday == null ? "—" : formatUsd(row.pnlToday)}</td>
               <td className={`h-[14px] px-1 text-right tabular-nums ${toneClass(row.pnlAll)}`}>{row.pnlAll == null ? "—" : formatUsd(row.pnlAll)}</td>

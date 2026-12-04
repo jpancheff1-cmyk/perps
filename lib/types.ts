@@ -300,6 +300,8 @@ export type RecentClose = {
   openedAt: number;
   /** True when no account-log row fell in the trip, so P&L is a price estimate. */
   estimate: boolean;
+  /** Live desk strategy from the trip's te- cliOrdId, or null when untagged / manual. */
+  strategy: string | null;
 };
 
 export type DeskPayload = {
