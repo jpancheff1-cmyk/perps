@@ -6,10 +6,12 @@ const TAGGED: Record<string, string> = {
   o1: "trend_off1",
   o2: "trend_off2",
   o3: "trend_off3",
+  lh: "short_lh",
+  sf: "short_fund",
 };
 
 /** te-fade-AAVE-20261203180004, te-cu-ETH-…-sl, te-t8-BTC-…-mclose, and the other tagged live prefixes. */
-const TAGGED_RE = /^te-(fade|cu|t8|o1|o2|o3)-[A-Z0-9]+-\d{14}(?:-.*)?$/;
+const TAGGED_RE = /^te-(fade|cu|t8|o1|o2|o3|lh|sf)-[A-Z0-9]+-\d{14}(?:-.*)?$/;
 /** 4h trend entries are te-<COIN>-<TS> with no strategy tag. Lowercase tags (te-man-, te-eth-scalp-…) do not match. */
 const TREND_RE = /^te-[A-Z0-9]+-\d{14}(?:-.*)?$/;
 
