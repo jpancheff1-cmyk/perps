@@ -84,9 +84,9 @@ export function HealthStrip({ health, receivedAt, now }: { health: StrategyHealt
     <div
       data-health-strip
       data-health-state={offline ? "offline" : overall.tone}
-      className="mt-0 mb-2 flex min-w-0 flex-1 flex-col gap-x-3 overflow-visible border-b border-solid border-[#1c3b55] pb-2 text-[10px] leading-none min-[1180px]:ml-3 min-[1180px]:flex-row min-[1180px]:border-l min-[1180px]:pl-3"
+      className="flex min-h-0 min-w-0 flex-col gap-x-3 overflow-visible text-[10px] leading-none min-[1180px]:flex-row min-[1180px]:border-l min-[1180px]:border-[#1c3b55] min-[1180px]:pl-3"
     >
-      <div className="flex min-w-0 shrink-0 flex-col min-[1180px]:w-[300px]">
+      <div className="flex min-w-0 flex-1 flex-col">
         <div className="mb-1 flex min-h-[18px] items-center justify-between gap-2 uppercase tracking-[0.06em]">
           <span className="text-[#5f7d90]">System health</span>
           <span data-health-badge className={`inline-flex items-center rounded-[2px] border px-1.5 py-0.5 text-[9px] leading-[12px] font-bold tracking-[0.06em] ${BADGE[overall.tone]}`}>
@@ -109,7 +109,7 @@ export function HealthStrip({ health, receivedAt, now }: { health: StrategyHealt
           {dash}
         </Row>
       </div>
-      <table className={`w-max max-w-full shrink-0 border-collapse self-start ${dim}`}>
+      <table className={`w-max max-w-full min-w-0 shrink-0 border-collapse self-start ${dim}`}>
         <thead>
           <tr className="text-left text-[10px] uppercase tracking-[0.06em] text-[#5f7d90]">
             <th className="pr-2 pb-px font-medium">Strategy</th>
