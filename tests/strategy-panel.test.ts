@@ -17,7 +17,7 @@ test("equity panel is gone and the merged panel keeps the page fixed", () => {
   const screen = desktop.match(/\.fui-screen \{[^}]*\}/);
   assert.equal(desk.includes("Equity & drawdown"), false);
   assert.match(desk, /Strategies & Signal watch/);
-  assert.match(desk, /<StrategyRows rows=\{state\?\.strategyBoard\?\.rows\}/);
+  assert.match(desk, /<StrategyRows rows=\{state\?\.strategyBoard\?\.rows\} closes=\{state\?\.recentCloses\}/);
   assert.match(desk, /<SignalWatchPanel /);
   assert.match(desk, /<SignalClock /);
   assert.equal(desk.includes('className="trade-scroll min-h-0 flex-1 overflow-y-auto"'), false);
@@ -30,7 +30,13 @@ test("equity panel is gone and the merged panel keeps the page fixed", () => {
   const signals = fs.readFileSync(new URL("../components/signal-watch.tsx", import.meta.url), "utf8");
   assert.match(signals, /signal-list trade-scroll min-h-0 flex-1 overflow-y-auto/);
   assert.match(signals, /signal-watch contents/);
-  assert.match(desk, /grid min-h-0 flex-1 grid-cols-1 min-\[1180px\]:grid-cols-2 min-\[1180px\]:grid-rows-\[auto_minmax\(148px,1fr\)\]/);
+  assert.match(desk, /grid min-h-0 flex-1 grid-cols-1 min-\[1180px\]:grid-cols-2 min-\[1180px\]:grid-rows-\[auto_auto_minmax\(148px,1fr\)\]/);
+  // header sits in the same 2-col grid so the vertical divider meets the panel top border
+  assert.match(desk, /min-\[1180px\]:contents/);
+  assert.match(desk, /min-\[1180px\]:border-l min-\[1180px\]:border-\[\#1c3b55\] min-\[1180px\]:pt-0\.5 min-\[1180px\]:pl-3/);
+  assert.equal(desk.includes('overflow-y-auto px-2 py-0.5'), false);
+  assert.match(desk, /overflow-y-auto px-2 pb-0\.5/);
+  assert.equal(desk.includes('mb-0.5 flex shrink-0 items-center justify-between gap-2">'), false);
   assert.equal(desk.includes("min-[1180px]:flex-row min-[1180px]:items-start"), false);
   assert.equal(signals.includes("min-[1180px]:grid-cols-2"), false);
   assert.equal(desk.includes("min-h-0 shrink flex-col overflow-auto"), false);
@@ -41,7 +47,7 @@ test("equity panel is gone and the merged panel keeps the page fixed", () => {
   assert.equal(desktop.includes("minmax(0, 1.2fr)"), true);
 
   const table = fs.readFileSync(new URL("../components/strategy-board.tsx", import.meta.url), "utf8");
-  for (const label of ["Strategy", "Open", "Today", "Win", "P&L today", "P&L all", "Last signal", "Trend 4h", "BB fade", "BTC catch-up", "Trend 8h", "Trend off1", "Trend off2", "Trend off3"]) {
+  for (const label of ["Strategy", "Open", "Today", "Trades", "Win", "P&L today", "P&L all", "Last signal", "Trend 4h", "BB fade", "BTC catch-up", "Trend 8h", "Trend off1", "Trend off2", "Trend off3"]) {
     assert.equal(table.includes(label), true, label);
   }
 });
@@ -92,6 +98,9 @@ test("the merged panel lists all seven strategies and fills only posted numbers"
   assert.match(view, /toneClass\(row\.pnlToday\)/);
   assert.match(view, /toneClass\(row\.pnlAll\)/);
   assert.match(view, /formatStrategySignal/);
+  assert.match(view, /applyLiveCloseStats/);
+  assert.match(view, /count\(row\.trades\)/);
+  assert.equal(fade.trades, null);
 });
 
 test("strategy board POST requires the ingest token and then stores the board", async () => {

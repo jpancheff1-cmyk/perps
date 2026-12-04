@@ -1,0 +1,31 @@
+/** Map a Kraken client order id to a live desk strategy. Exit suffixes are ignored. */
+const TAGGED: Record<string, string> = {
+  fade: "bb_fade",
+  cu: "btc_catchup",
+  t8: "trend_8h",
+  o1: "trend_off1",
+  o2: "trend_off2",
+  o3: "trend_off3",
+};
+
+/** te-fade-AAVE-20261203180004, te-cu-ETH-…-sl, te-t8-BTC-…-mclose, and the other tagged live prefixes. */
+const TAGGED_RE = /^te-(fade|cu|t8|o1|o2|o3)-[A-Z0-9]+-\d{14}(?:-.*)?$/;
+/** 4h trend entries are te-<COIN>-<TS> with no strategy tag. Lowercase tags (te-man-, te-eth-scalp-…) do not match. */
+const TREND_RE = /^te-[A-Z0-9]+-\d{14}(?:-.*)?$/;
+
+export function strategyFromCliOrdId(cid: string | null | undefined): string | null {
+  if (!cid) return null;
+  const tagged = TAGGED_RE.exec(cid);
+  if (tagged) return TAGGED[tagged[1]] ?? null;
+  if (TREND_RE.test(cid)) return "trend";
+  return null;
+}
+
+/** First mapped id in fill order. A trip's entry, TP, SL and mclose cids share a prefix. */
+export function strategyFromCliOrdIds(cids: readonly (string | null | undefined)[]): string | null {
+  for (const cid of cids) {
+    const id = strategyFromCliOrdId(cid);
+    if (id) return id;
+  }
+  return null;
+}

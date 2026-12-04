@@ -9,7 +9,7 @@ const NOW = Date.parse("2026-12-03T13:50:00Z"); // 15:50 Sofia on 3 Dec
 const MIDNIGHT = Date.parse("2026-12-02T22:00:00Z");
 
 function close(coin: string, pnlUsd: number, closedAt: number, estimate = false): RecentClose {
-  return { coin, side: "short", entry: 1, exit: 1, pnlUsd, closedAt, size: 1, openedAt: closedAt - 3_600_000, estimate };
+  return { coin, side: "short", entry: 1, exit: 1, pnlUsd, closedAt, size: 1, openedAt: closedAt - 3_600_000, estimate, strategy: null };
 }
 
 const POSITION = (size: number | null): AccountPosition => ({ symbol: "PF_ETHUSD", side: "short", size, entryPrice: 1534, unrealizedPnl: 6.1, leverage: 5, liquidationPrice: null, markPrice: 1525, openedAt: null });

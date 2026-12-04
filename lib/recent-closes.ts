@@ -2,6 +2,7 @@ import { closesSincePanelStart } from "./closed-window";
 import { fetchKrakenHistory } from "./kraken-history";
 import { excludeManualHistory } from "./manual-fills";
 import { signedFee, type FillInput, type LedgerInput } from "./performance";
+import { strategyFromCliOrdIds } from "./strategy-cid";
 import type { RecentClose } from "./types";
 import { coinFromPerp } from "./universe";
 
@@ -135,6 +136,7 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
   }
   const claimed = new Set<string>();
   const out: RecentClose[] = [];
+  const cidByFill = new Map(cleaned.fills.map((fill) => [fill.id, fill.cliOrdId]));
   for (const [symbol, list] of bySymbol) {
     list.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
     let trip: OpenTrip | null = null;
@@ -231,6 +233,7 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
         openedAt: draft.openedAt,
         size: draft.peak,
         estimate,
+        strategy: strategyFromCliOrdIds(draft.fillIds.map((id) => cidByFill.get(id))),
       });
     });
   }
