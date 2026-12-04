@@ -45,6 +45,8 @@ test("cliOrdId prefixes map to the seven live strategies; manuals and unknown ta
   assert.equal(strategyFromCliOrdId("te-o1-ETH-20261204000000-tp"), "trend_off1");
   assert.equal(strategyFromCliOrdId("te-o2-SOL-20261204000000-tclose"), "trend_off2");
   assert.equal(strategyFromCliOrdId("te-o3-LINK-20261204000000"), "trend_off3");
+  assert.equal(strategyFromCliOrdId("te-lh-ASTER-20261205000004"), "short_lh");
+  assert.equal(strategyFromCliOrdId("te-sf-INJ-20261205000004-sl"), "short_fund");
   assert.equal(strategyFromCliOrdId("te-NEAR-20261129093431"), "trend");
   assert.equal(strategyFromCliOrdId("te-ETH-20261203120000-sl"), "trend");
   assert.equal(strategyFromCliOrdId("te-man-AAVE-20261203161058"), null);

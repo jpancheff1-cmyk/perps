@@ -15,6 +15,8 @@ export const FEED_GRID: Record<string, { mod: number; off: number }> = {
   trend_off1: { mod: 4, off: 1 },
   trend_off2: { mod: 4, off: 2 },
   trend_off3: { mod: 4, off: 3 },
+  short_lh: { mod: 4, off: 0 },
+  short_fund: { mod: 4, off: 0 },
 };
 
 export type FeedStatus = "ok" | "late" | "missed" | "failed" | "pending" | "none";
