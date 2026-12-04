@@ -163,18 +163,9 @@ export function btcTrend(fourHour: Ohlc[], now = Date.now()): "up" | "down" | nu
   return fast > slow ? "up" : "down";
 }
 
-/** Alt longs need BTC EMA20 above EMA50. Alt shorts need the opposite. BTC is left alone. */
-export function alignToBtc(row: SignalRow, bias: "up" | "down" | null): SignalRow {
-  if (row.coin === "BTC") return row;
-  const tradable = row.status === "ready" || row.status === "near" || row.preview;
-  if (!tradable) return row;
-  if (row.trend != null && bias === row.trend) return row;
-  return {
-    ...row,
-    status: row.status === "ready" || row.status === "near" ? "no" : row.status,
-    missing: row.status === "ready" || row.status === "near" ? ["btc"] : row.missing,
-    preview: false,
-  };
+/** BTC 4h EMA20/50 alignment was removed 30 Nov 2026 22:04 Sofia to match the live engine (BTC_ALIGN=False). */
+export function alignToBtc(row: SignalRow, _bias: "up" | "down" | null): SignalRow {
+  return row;
 }
 
 export function signalFromCandles(coin: string, fourHour: Ohlc[], daily: Ohlc[], inPosition: boolean, now = Date.now()): SignalRow {

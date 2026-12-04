@@ -703,14 +703,16 @@ test("signal rules mark a 4h trend only when ADX and the daily side agree", () =
     missing: [] as const,
     preview: false,
   };
+  // Alignment is off: a ready/near alt keeps its own status even when BTC is on the other side.
   assert.equal(alignToBtc(readyLong, "up").status, "ready");
-  const blocked = alignToBtc(readyLong, "down");
-  assert.equal(blocked.status, "no");
-  assert.deepEqual(blocked.missing, ["btc"]);
+  const againstBtc = alignToBtc(readyLong, "down");
+  assert.equal(againstBtc.status, "ready");
+  assert.deepEqual(againstBtc.missing, []);
   assert.equal(alignToBtc({ ...readyLong, coin: "BTC" }, "down").status, "ready");
   const nearShort = { ...readyLong, coin: "SOL", trend: "down" as const, status: "near" as const, missing: ["adx" as const] };
   assert.equal(alignToBtc(nearShort, "down").status, "near");
-  assert.deepEqual(alignToBtc(nearShort, "up").missing, ["btc"]);
+  assert.deepEqual(alignToBtc(nearShort, "up").missing, ["adx"]);
+  assert.equal(alignToBtc(nearShort, "up").status, "near");
 
   const kept = keepSignalRows([readyLong], [{ coin: "ETH", ok: false, row: thin }]);
   assert.equal(kept.keptPrevious, true);
