@@ -206,3 +206,130 @@ test("excludeManualHistory drops listed fills even without a te-man- cid", () =>
   assert.equal(cleaned.fills.length, 1);
   assert.equal(cleaned.fills[0].id, "keep");
 });
+
+const HYPE_OPEN = Date.parse("2026-12-04T17:08:06.088Z"); // 19:08:06 Europe/Sofia
+const HYPE_CLOSE = Date.parse("2026-12-04T19:03:57Z"); // 21:03:57 Europe/Sofia
+const HYPE_ENTRY_ORDER = "a361cabe-1021-4f7d-9a47-9dd5cbe2a4c9";
+const HYPE_CLOSE_ORDER = "edd306f9-1b92-4b1a-afa2-68ab580d1023";
+
+test("the 4 Dec manual HYPE short is excluded by order/fill id, not by coin", () => {
+  assert.equal(isManualFill({ orderId: HYPE_ENTRY_ORDER }), true);
+  assert.equal(isManualFill({ orderId: HYPE_CLOSE_ORDER }), true);
+  assert.equal(isManualFill({ id: "cacdff4d-0a20-4630-96f2-80746ce5afc1" }), true);
+  assert.equal(isManualFill({ id: "55bd2092-9b4a-48f3-9550-9f10b59d1b66" }), true);
+  assert.equal(isManualFill({ id: "159ee069-9aa4-4d80-ae9e-b0a8e8321dce" }), true);
+  assert.equal(isManualFill({ id: "e7b3bb3e-64f8-4f98-9189-e08fff96b13b" }), true);
+  assert.equal(isManualFill({ id: "9c0b19b0-5975-4d5f-b3e1-0f57a2372855" }), true);
+  // a later pipeline HYPE still counts; never match on the coin alone
+  assert.equal(isManualFill({ id: "later-hype", orderId: "later-hype-order", cliOrdId: "te-fade-HYPE-20261205000000" }), false);
+  assert.equal(isManualCid("te-o3-HYPE-20261204210003"), false);
+
+  const fills: FillInput[] = [
+    fill({
+      id: "cacdff4d-0a20-4630-96f2-80746ce5afc1",
+      symbol: "PF_HYPEUSD",
+      side: "sell",
+      size: 31.8,
+      price: 62.056,
+      time: HYPE_OPEN,
+      orderId: HYPE_ENTRY_ORDER,
+    }),
+    fill({
+      id: "9c0b19b0-5975-4d5f-b3e1-0f57a2372855",
+      symbol: "PF_HYPEUSD",
+      side: "sell",
+      size: 2,
+      price: 62.055,
+      time: HYPE_OPEN,
+      orderId: HYPE_ENTRY_ORDER,
+    }),
+    fill({
+      id: "e7b3bb3e-64f8-4f98-9189-e08fff96b13b",
+      symbol: "PF_HYPEUSD",
+      side: "buy",
+      size: 1.4,
+      price: 63.001,
+      time: HYPE_CLOSE,
+      realizedPnl: -1.32308284024,
+      orderId: HYPE_CLOSE_ORDER,
+    }),
+    fill({
+      id: "159ee069-9aa4-4d80-ae9e-b0a8e8321dce",
+      symbol: "PF_HYPEUSD",
+      side: "buy",
+      size: 7.4,
+      price: 63.005,
+      time: HYPE_CLOSE,
+      realizedPnl: -7.02303786982,
+      orderId: HYPE_CLOSE_ORDER,
+    }),
+    fill({
+      id: "55bd2092-9b4a-48f3-9550-9f10b59d1b66",
+      symbol: "PF_HYPEUSD",
+      side: "buy",
+      size: 25,
+      price: 63.005,
+      time: HYPE_CLOSE,
+      realizedPnl: -23.72647928994,
+      orderId: HYPE_CLOSE_ORDER,
+    }),
+    fill({
+      id: "doge-close",
+      symbol: "PF_DOGEUSD",
+      side: "buy",
+      size: 6222,
+      price: 0.05753,
+      time: DOGE_CLOSE,
+      realizedPnl: 10.8885,
+      cliOrdId: "te-fade-DOGE-20261201101220-tp",
+    }),
+    fill({
+      id: "doge-open",
+      symbol: "PF_DOGEUSD",
+      side: "sell",
+      size: 6222,
+      price: 0.05928,
+      time: Date.parse("2026-12-01T08:12:21Z"),
+      cliOrdId: "te-fade-DOGE-20261201101220",
+    }),
+    fill({
+      id: "pipe-hype-open",
+      symbol: "PF_HYPEUSD",
+      side: "sell",
+      size: 10,
+      price: 60,
+      time: Date.parse("2026-12-05T10:00:00Z"),
+      cliOrdId: "te-fade-HYPE-20261205120000",
+      orderId: "pipeline-hype-order",
+    }),
+    fill({
+      id: "pipe-hype-close",
+      symbol: "PF_HYPEUSD",
+      side: "buy",
+      size: 10,
+      price: 59,
+      time: Date.parse("2026-12-05T12:00:00Z"),
+      realizedPnl: 10,
+      cliOrdId: "te-fade-HYPE-20261205120000-tp",
+      orderId: "pipeline-hype-close",
+    }),
+  ];
+
+  const book = closedTradeBook(fills, []);
+  assert.equal(book.trips.some((trip) => trip.coin === "HYPE" && trip.openedAt === HYPE_OPEN), false);
+  assert.equal(book.trips.some((trip) => trip.coin === "DOGE"), true);
+  const later = book.trips.find((trip) => trip.coin === "HYPE");
+  assert.ok(later);
+  assert.equal(later.openedAt, Date.parse("2026-12-05T10:00:00Z"));
+  assert.ok(later.pnlUsd > 0);
+
+  const today = todaySummary({ closes: book.trips, account: null, entries: 1, entriesCap: 20, now: Date.parse("2026-12-04T22:00:00+02:00") });
+  assert.equal(today.closed, 2); // DOGE + later pipeline HYPE; manual HYPE gone
+  assert.equal(today.wins, 2);
+  assert.equal(today.losses, 0);
+  assert.equal(book.trips.some((trip) => trip.openedAt === HYPE_OPEN), false);
+
+  const perf = buildRoundTrips(fills, []);
+  assert.equal(perf.trades.some((trade) => trade.openedAt === HYPE_OPEN), false);
+  assert.equal(perf.trades.some((trade) => trade.symbol === "PF_HYPEUSD" && trade.openedAt === Date.parse("2026-12-05T10:00:00Z")), true);
+});
