@@ -8,7 +8,7 @@ import { POST as postBoard } from "../app/api/strategy-board/route.ts";
 import { formatStrategySignal, formatWinRate, parseStrategyBoard, strategyBoard, STRATEGIES } from "../lib/strategy-board.ts";
 import { readStrategyBoard, resetStrategyBoardForTests } from "../lib/strategy-board-store.ts";
 
-const NAMES = ["trend (4h)", "bb_fade", "btc_catchup", "trend_8h", "trend_off1", "trend_off2", "trend_off3", "short_lh", "short_fund"];
+const NAMES = ["trend (4h)", "bb_fade", "btc_catchup", "trend_8h", "trend_off1", "trend_off2", "trend_off3", "short_lh", "short_fund", "cap_long"];
 
 test("equity panel is gone and the merged panel keeps the page fixed", () => {
   const desk = fs.readFileSync(new URL("../components/desk.tsx", import.meta.url), "utf8");
@@ -51,7 +51,7 @@ test("equity panel is gone and the merged panel keeps the page fixed", () => {
   assert.equal(desktop.includes("minmax(0, 1.2fr)"), true);
 
   const table = fs.readFileSync(new URL("../components/strategy-board.tsx", import.meta.url), "utf8");
-  for (const label of ["Strategy", "Open", "Today", "Trades", "Win", "P&L today", "P&L all", "Last signal", "Trend 4h", "BB fade", "BTC catch-up", "Trend 8h", "Trend off1", "Trend off2", "Trend off3"]) {
+  for (const label of ["Strategy", "Open", "Today", "Trades", "Win", "P&L today", "P&L all", "Last signal", "Trend 4h", "BB fade", "BTC catch-up", "Trend 8h", "Trend off1", "Trend off2", "Trend off3", "Short LH", "Short fund", "cap_long"]) {
     assert.equal(table.includes(label), true, label);
   }
 });

@@ -47,6 +47,12 @@ test("cliOrdId prefixes map to the seven live strategies; manuals and unknown ta
   assert.equal(strategyFromCliOrdId("te-o3-LINK-20261204000000"), "trend_off3");
   assert.equal(strategyFromCliOrdId("te-lh-ASTER-20261205000004"), "short_lh");
   assert.equal(strategyFromCliOrdId("te-sf-INJ-20261205000004-sl"), "short_fund");
+  assert.equal(strategyFromCliOrdId("te-cl-ETH-20261205020000"), "cap_long");
+  assert.equal(strategyFromCliOrdId("te-cl-ETH-20261205020000-tp"), "cap_long");
+  assert.equal(strategyFromCliOrdId("te-cl-ETH-20261205020000-sl"), "cap_long");
+  assert.equal(strategyFromCliOrdId("te-cl-ETH-20261205020000-slb2"), "cap_long");
+  assert.equal(strategyFromCliOrdId("te-cl-ETH-20261205020000-tstop"), "cap_long");
+  assert.equal(strategyFromCliOrdId("te-cl-ETH-20261205020000-close"), "cap_long");
   assert.equal(strategyFromCliOrdId("te-NEAR-20261129093431"), "trend");
   assert.equal(strategyFromCliOrdId("te-ETH-20261203120000-sl"), "trend");
   assert.equal(strategyFromCliOrdId("te-man-AAVE-20261203161058"), null);
@@ -83,7 +89,7 @@ test("TRADES, WIN % and P&L ALL use the same 11 live Kraken closes since 3 Dec 0
   assert.equal(formatWinRate(by.btc_catchup.winRate), "67%");
   assert.equal(formatUsd(by.btc_catchup.pnlAll), "+$3.38");
 
-  for (const id of ["trend", "trend_8h", "trend_off1", "trend_off2", "trend_off3"]) {
+  for (const id of ["trend", "trend_8h", "trend_off1", "trend_off2", "trend_off3", "cap_long"]) {
     assert.equal(by[id].trades, 0);
     assert.equal(by[id].winRate, null);
     assert.equal(by[id].pnlAll, 0);
