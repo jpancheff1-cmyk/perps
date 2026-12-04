@@ -43,7 +43,7 @@ function TrendTable({ rows, paper }: { rows: SignalRow[]; paper: boolean }) {
     return (b.score ?? -1) - (a.score ?? -1) || a.coin.localeCompare(b.coin);
   });
   return (
-    <div className="flex min-h-0 min-w-0 flex-col border-t border-[#1c3b55] pt-0.5">
+    <div className="flex min-h-0 min-w-0 flex-col border-t border-[#1c3b55] pt-0.5 min-[1180px]:pb-0.5">
       <div className="text-[10px] tracking-[0.14em] text-[#00f0ff] uppercase">Trend</div>
       <div className="signal-sort mb-1 flex gap-1 min-[1180px]:hidden">
         <button type="button" onClick={() => setSort("score")} className="px-2 text-[11px] uppercase text-[#9fd8ff]">Score</button>
@@ -82,7 +82,7 @@ function FadeTable({ rows, paper }: { rows: FadeRow[]; paper: boolean }) {
     return (b.score ?? -1) - (a.score ?? -1) || a.coin.localeCompare(b.coin);
   });
   return (
-    <div className="flex min-h-0 min-w-0 flex-col border-t border-[#1c3b55] pt-0.5 min-[1180px]:border-l min-[1180px]:border-[#1c3b55] min-[1180px]:pl-3">
+    <div className="flex min-h-0 min-w-0 flex-col border-t border-[#1c3b55] pt-0.5 min-[1180px]:border-l min-[1180px]:border-[#1c3b55] min-[1180px]:pb-0.5 min-[1180px]:pl-3">
       <div className="text-[10px] tracking-[0.14em] text-[#00f0ff] uppercase">Fade</div>
       <div className="signal-sort mb-1 flex gap-1 min-[1180px]:hidden">
         <button type="button" onClick={() => setSort("score")} className="px-2 text-[11px] uppercase text-[#9fd8ff]">Score</button>
