@@ -1,6 +1,6 @@
 "use client";
 
-import { formatPct, formatPrice, formatUsd, toneClass } from "@/lib/format";
+import { formatLeverage, formatPct, formatPrice, formatUsd, toneClass } from "@/lib/format";
 import { buildOpenFutures, sideBadge, withLivePrices } from "@/lib/futures-book";
 import type { AccountPayload, TickerPrice } from "@/lib/types";
 
@@ -24,6 +24,11 @@ export function OpenFuturesTrades({ account, query = "", paper = false, prices =
                     {sideBadge(row.side, row.size)}
                   </span>
                   <h3 className="truncate font-semibold leading-none">{row.symbol}</h3>
+                  {!paper && row.leverage != null && Number.isFinite(row.leverage) && row.leverage > 0 && (
+                    <span data-trade-leverage={row.symbol} className="shrink-0 rounded-sm border border-[#1c3b55] px-1 text-[10px] font-bold tabular-nums leading-none text-[#9fd8ff]">
+                      {formatLeverage(row.leverage)}
+                    </span>
+                  )}
                   {paper && <span className="text-[10px] font-bold text-[#ffcc00]">PAPER</span>}
                 </div>
                 <div className={`leading-none tabular-nums ${toneClass(row.pnlUsd)}`}>
