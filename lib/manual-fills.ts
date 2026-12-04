@@ -13,6 +13,9 @@ export const MANUAL_CIDS = new Set([
   "te-man-ONDO-20261203161241",
 ]);
 
+/** te-man- cids that are real strategy trades, not one-off manuals. */
+export const MANUAL_ALLOW = new Set(["te-man-XRP-20261205005610"]);
+
 export const MANUAL_ORDER_IDS = new Set([
   "a361cabe-1021-4f7d-9a47-9dd5cbe2a4c9", // HYPE 4 Dec short entry
   "edd306f9-1b92-4b1a-afa2-68ab580d1023", // HYPE 4 Dec short close
@@ -43,7 +46,7 @@ export const MANUAL_FILL_IDS = new Set([
   "d2e1da0a-b8bf-45e1-8ebe-c34988455420",
 ]);
 
-const CLOSE_SUFFIX = /-(tp|sl|mclose|trail|tstop|slr|slg|tpg|close|gclose|tclose)$/i;
+const CLOSE_SUFFIX = /-(?:tp\d*|slb\d+|sl|mclose|trail|tstop|slr|slg|tpg|close|gclose|tclose)$/i;
 const WINDOW_PAD_MS = 120_000;
 
 export type ManualFillRef = {
@@ -61,12 +64,18 @@ export type ManualLedgerRef = {
 };
 
 export function baseCid(cid: string): string {
-  return cid.replace(CLOSE_SUFFIX, "");
+  let body = cid;
+  for (;;) {
+    const next = body.replace(CLOSE_SUFFIX, "");
+    if (next === body) return body;
+    body = next;
+  }
 }
 
 export function isManualCid(cid: string | null | undefined): boolean {
   if (!cid) return false;
   const body = baseCid(cid);
+  if (MANUAL_ALLOW.has(body)) return false;
   if (MANUAL_CIDS.has(body) || MANUAL_CIDS.has(cid)) return true;
   return /^te-man-/i.test(cid);
 }

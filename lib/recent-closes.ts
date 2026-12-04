@@ -1,6 +1,6 @@
 import { closesSincePanelStart } from "./closed-window";
 import { fetchKrakenHistory } from "./kraken-history";
-import { excludeManualHistory } from "./manual-fills";
+import { baseCid, excludeManualHistory } from "./manual-fills";
 import { signedFee, type FillInput, type LedgerInput } from "./performance";
 import { strategyFromCliOrdIds } from "./strategy-cid";
 import type { RecentClose } from "./types";
@@ -136,6 +136,7 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
   }
   const claimed = new Set<string>();
   const out: RecentClose[] = [];
+  const keys: (string | null)[] = [];
   const cidByFill = new Map(cleaned.fills.map((fill) => [fill.id, fill.cliOrdId]));
   for (const [symbol, list] of bySymbol) {
     list.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
@@ -235,12 +236,53 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
         estimate,
         strategy: strategyFromCliOrdIds(draft.fillIds.map((id) => cidByFill.get(id))),
       });
+      keys.push(baseKey(draft.fillIds, cidByFill));
     });
   }
   return {
-    trips: out.sort((a, b) => b.closedAt - a.closedAt || a.coin.localeCompare(b.coin) || a.side.localeCompare(b.side)),
+    trips: mergeByEntry(out, keys),
     matchedIds: [...claimed],
   };
+}
+
+function baseKey(fillIds: readonly string[], cidByFill: Map<string, string | null | undefined>): string | null {
+  for (const id of fillIds) {
+    const cid = cidByFill.get(id);
+    if (cid?.trim()) return baseCid(cid);
+  }
+  return null;
+}
+
+/** Exit fills of one entry (same base client id) are one row. Win/loss follows the summed P&L. */
+function mergeByEntry(trips: RecentClose[], keys: readonly (string | null)[]): RecentClose[] {
+  const groups = new Map<string, RecentClose[]>();
+  const singles: RecentClose[] = [];
+  trips.forEach((trip, index) => {
+    const key = keys[index];
+    if (!key) {
+      singles.push(trip);
+      return;
+    }
+    const bucket = groups.get(`${trip.coin}|${key}`) ?? [];
+    bucket.push(trip);
+    groups.set(`${trip.coin}|${key}`, bucket);
+  });
+  const merged = [...groups.values()].map((list) => {
+    if (list.length === 1) return list[0];
+    const ordered = list.slice().sort((a, b) => a.openedAt - b.openedAt || a.closedAt - b.closedAt);
+    const last = ordered.reduce((best, trip) => (trip.closedAt >= best.closedAt ? trip : best));
+    return {
+      ...ordered[0],
+      exit: last.exit,
+      pnlUsd: ordered.reduce((sum, trip) => sum + trip.pnlUsd, 0),
+      closedAt: last.closedAt,
+      openedAt: ordered[0].openedAt,
+      size: Math.max(...ordered.map((trip) => trip.size)),
+      estimate: ordered.every((trip) => trip.estimate),
+      strategy: ordered.find((trip) => trip.strategy)?.strategy ?? null,
+    };
+  });
+  return [...singles, ...merged].sort((a, b) => b.closedAt - a.closedAt || a.coin.localeCompare(b.coin) || a.side.localeCompare(b.side));
 }
 
 export function recentCloses(fills: FillInput[], ledger: LedgerInput[] = [], since = CLOSES_SINCE_MS): RecentClose[] {

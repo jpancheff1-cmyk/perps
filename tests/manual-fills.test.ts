@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseFills } from "../lib/kraken-history.ts";
-import { isManualCid, isManualFill, excludeManualHistory } from "../lib/manual-fills.ts";
+import { baseCid, isManualCid, isManualFill, excludeManualHistory } from "../lib/manual-fills.ts";
 import { buildRoundTrips, type FillInput, type LedgerInput } from "../lib/performance.ts";
 import { closedTradeBook } from "../lib/recent-closes.ts";
 import { todaySummary } from "../lib/today-summary.ts";
@@ -332,4 +332,92 @@ test("the 4 Dec manual HYPE short is excluded by order/fill id, not by coin", ()
   const perf = buildRoundTrips(fills, []);
   assert.equal(perf.trades.some((trade) => trade.openedAt === HYPE_OPEN), false);
   assert.equal(perf.trades.some((trade) => trade.symbol === "PF_HYPEUSD" && trade.openedAt === Date.parse("2026-12-05T10:00:00Z")), true);
+});
+
+test("the allowed XRP te-man- short counts as one trend_off3 trade, and other te-man- cids stay out", () => {
+  assert.equal(isManualCid("te-man-XRP-20261205005610"), false);
+  assert.equal(isManualCid("te-man-XRP-20261205005610-tp1"), false);
+  assert.equal(isManualCid("te-man-XRP-20261205005610-tp2"), false);
+  assert.equal(isManualCid("te-man-XRP-20261205005610-mclose"), false);
+  assert.equal(isManualCid("te-man-AAVE-20261203161058"), true);
+  assert.equal(isManualCid("te-man-AAVE-20261203161058-tp1"), true);
+  assert.equal(isManualCid("te-man-ONDO-20261203161241-mclose"), true);
+  assert.equal(isManualFill({ orderId: "a362473c-6308-4c33-93a9-d6468c7a4d5c", cliOrdId: "te-man-XRP-20261205005610" }), false);
+  for (const suffix of ["tp", "tp1", "tp2", "tp3", "sl", "slb2", "mclose", "trail", "tstop", "close"]) {
+    assert.equal(baseCid(`te-o3-PUMP-20261204180000-${suffix}`), "te-o3-PUMP-20261204180000", suffix);
+  }
+
+  const xrp = "te-man-XRP-20261205005610";
+  const open = Date.parse("2026-12-04T22:56:10Z");
+  const fills: FillInput[] = [
+    fill({ id: "xrp-o", symbol: "PF_XRPUSD", side: "sell", size: 3, price: 2, time: open, cliOrdId: xrp, orderId: "a362473c-6308-4c33-93a9-d6468c7a4d5c" }),
+    fill({ id: "xrp-1", symbol: "PF_XRPUSD", side: "buy", size: 1, price: 1.9, time: open + 60_000, realizedPnl: 4.4528, cliOrdId: `${xrp}-tp1` }),
+    fill({ id: "xrp-2", symbol: "PF_XRPUSD", side: "buy", size: 1, price: 1.8, time: open + 120_000, realizedPnl: 8.8451, cliOrdId: `${xrp}-tp2` }),
+    fill({ id: "xrp-3", symbol: "PF_XRPUSD", side: "buy", size: 1, price: 1.7, time: open + 180_000, realizedPnl: 5.6991, cliOrdId: `${xrp}-mclose` }),
+    fill({ id: "aave-o", symbol: "PF_AAVEUSD", side: "buy", size: 1, price: 90, time: T0, cliOrdId: "te-man-AAVE-20261203161058" }),
+    fill({ id: "aave-c", symbol: "PF_AAVEUSD", side: "sell", size: 1, price: 89, time: T1, realizedPnl: -9, cliOrdId: "te-man-AAVE-20261203161058-mclose" }),
+  ];
+  const ledger: LedgerInput[] = [
+    { id: "lx1", kind: "trade", execution: "xrp-1", contract: "PF_XRPUSD", asset: "USD", time: open + 60_000, fee: 0, realizedPnl: 4.4528, realizedFunding: 0, liquidationFee: 0, tradePrice: 1.9 },
+    { id: "lx2", kind: "trade", execution: "xrp-2", contract: "PF_XRPUSD", asset: "USD", time: open + 120_000, fee: 0, realizedPnl: 8.8451, realizedFunding: 0, liquidationFee: 0, tradePrice: 1.8 },
+    { id: "lx3", kind: "trade", execution: "xrp-3", contract: "PF_XRPUSD", asset: "USD", time: open + 180_000, fee: 0, realizedPnl: 5.6991, realizedFunding: 0, liquidationFee: 0, tradePrice: 1.7 },
+  ];
+  const book = closedTradeBook(fills, ledger);
+  const xrpTrips = book.trips.filter((trip) => trip.coin === "XRP");
+  assert.equal(xrpTrips.length, 1);
+  assert.equal(xrpTrips[0].strategy, "trend_off3");
+  assert.equal(xrpTrips[0].side, "short");
+  assert.ok(Math.abs(xrpTrips[0].pnlUsd - 18.997) < 1e-9);
+  assert.equal(book.trips.some((trip) => trip.coin === "AAVE"), false);
+
+  const summary = todaySummary({ closes: book.trips, account: null, entries: null, entriesCap: null, now: open + 200_000 });
+  assert.equal(summary.closed, 1);
+  assert.equal(summary.wins, 1);
+  assert.equal(summary.losses, 0);
+
+  const perf = buildRoundTrips(fills, ledger);
+  const xrpPerf = perf.trades.filter((trade) => trade.symbol === "PF_XRPUSD");
+  assert.equal(xrpPerf.length, 1);
+  assert.ok(Math.abs(xrpPerf[0].pnlUsd - 18.997) < 1e-9);
+  assert.equal(perf.trades.some((trade) => trade.symbol === "PF_AAVEUSD"), false);
+});
+
+test("three take-profit exits of one entry are one closed trade, win or loss on the sum", () => {
+  const cid = "te-o3-PUMP-20261204180000";
+  const t0 = Date.parse("2026-12-04T16:00:00Z");
+  const fills: FillInput[] = [
+    fill({ id: "e1", symbol: "PF_PUMPUSD", side: "sell", size: 3, price: 1, time: t0, cliOrdId: cid }),
+    fill({ id: "c1", symbol: "PF_PUMPUSD", side: "buy", size: 3, price: 0.9, time: t0 + 60_000, realizedPnl: 10, cliOrdId: `${cid}-tp1` }),
+    fill({ id: "e2", symbol: "PF_PUMPUSD", side: "sell", size: 2, price: 0.9, time: t0 + 61_000, cliOrdId: cid }),
+    fill({ id: "c2", symbol: "PF_PUMPUSD", side: "buy", size: 2, price: 0.8, time: t0 + 120_000, realizedPnl: -4, cliOrdId: `${cid}-tp2` }),
+    fill({ id: "e3", symbol: "PF_PUMPUSD", side: "sell", size: 1, price: 0.8, time: t0 + 121_000, cliOrdId: cid }),
+    fill({ id: "c3", symbol: "PF_PUMPUSD", side: "buy", size: 1, price: 0.7, time: t0 + 180_000, realizedPnl: 30.9445, cliOrdId: `${cid}-tp3` }),
+  ];
+  const book = closedTradeBook(fills, []);
+  const rows = book.trips.filter((trip) => trip.coin === "PUMP");
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].strategy, "trend_off3");
+  assert.equal(rows[0].side, "short");
+  assert.ok(rows[0].pnlUsd > 0);
+  const summary = todaySummary({ closes: book.trips, account: null, entries: null, entriesCap: null, now: t0 + 200_000 });
+  assert.equal(summary.closed, 1);
+  assert.equal(summary.wins, 1);
+  assert.equal(summary.losses, 0);
+
+  const losing: FillInput[] = [
+    fill({ id: "le1", symbol: "PF_PUMPUSD", side: "sell", size: 2, price: 1, time: t0, cliOrdId: "te-o3-PUMP-20261204190000" }),
+    fill({ id: "lc1", symbol: "PF_PUMPUSD", side: "buy", size: 2, price: 1.1, time: t0 + 60_000, realizedPnl: 4, cliOrdId: "te-o3-PUMP-20261204190000-tp1" }),
+    fill({ id: "le2", symbol: "PF_PUMPUSD", side: "sell", size: 2, price: 1.1, time: t0 + 61_000, cliOrdId: "te-o3-PUMP-20261204190000" }),
+    fill({ id: "lc2", symbol: "PF_PUMPUSD", side: "buy", size: 2, price: 1.4, time: t0 + 120_000, realizedPnl: -12, cliOrdId: "te-o3-PUMP-20261204190000-tp2" }),
+  ];
+  const lost = closedTradeBook(losing, []);
+  assert.equal(lost.trips.length, 1);
+  assert.ok(lost.trips[0].pnlUsd < 0);
+  const lostSummary = todaySummary({ closes: lost.trips, account: null, entries: null, entriesCap: null, now: t0 + 200_000 });
+  assert.equal(lostSummary.wins, 0);
+  assert.equal(lostSummary.losses, 1);
+
+  const perf = buildRoundTrips(fills, []);
+  assert.equal(perf.trades.filter((trade) => trade.symbol === "PF_PUMPUSD").length, 1);
+  assert.ok(perf.trades[0].pnlUsd > 0);
 });
