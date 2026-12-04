@@ -34,7 +34,7 @@
  */
 
 import { finite } from "./format";
-import { excludeManualHistory } from "./manual-fills";
+import { baseCid, excludeManualHistory } from "./manual-fills";
 
 export const LIVE_STARTING_EQUITY = 1000;
 /**
@@ -158,6 +158,7 @@ type Book = {
   pnl: number;
   peak: number;
   unpriceable: boolean;
+  baseKey: string | null;
 };
 
 type AnnotatedFill = FillInput & {
@@ -331,7 +332,7 @@ export function buildRoundTrips(fills: FillInput[], ledger: LedgerInput[] = []):
     bySymbol.set(symbol, list);
   }
 
-  const trades: ClosedRoundTrip[] = [];
+  const trades: (ClosedRoundTrip & { baseKey: string | null })[] = [];
   const orphans: CashEvent[] = [];
   let skipped = 0;
   for (const row of loose) {
@@ -365,12 +366,63 @@ export function buildRoundTrips(fills: FillInput[], ledger: LedgerInput[] = []):
     if (Math.abs(book.pnl) > 1e-9) orphans.push({ ts: book.touchedAt, pnlUsd: book.pnl });
   }
 
-  trades.sort((a, b) => a.closedAt - b.closedAt || a.openedAt - b.openedAt || a.symbol.localeCompare(b.symbol));
+  const grouped = mergeSameEntry(trades);
+  grouped.sort((a, b) => a.closedAt - b.closedAt || a.openedAt - b.openedAt || a.symbol.localeCompare(b.symbol));
   orphans.sort((a, b) => a.ts - b.ts);
-  return { trades, orphans, skipped };
+  return { trades: grouped, orphans, skipped };
 }
 
-function applyFill(book: Book | null, fill: AnnotatedFill): { book: Book | null; closed: ClosedRoundTrip | null; skipped: boolean } {
+function entryKey(fill: AnnotatedFill): string | null {
+  const cid = fill.cliOrdId?.trim();
+  return cid ? baseCid(cid) : null;
+}
+
+/** Scale-out exits that share an entry client id are one trade. Win/loss follows the summed P&L. */
+function mergeSameEntry(trades: (ClosedRoundTrip & { baseKey: string | null })[]): ClosedRoundTrip[] {
+  const groups = new Map<string, (ClosedRoundTrip & { baseKey: string | null })[]>();
+  const singles: ClosedRoundTrip[] = [];
+  for (const trade of trades) {
+    if (!trade.baseKey) {
+      singles.push(stripKey(trade));
+      continue;
+    }
+    const id = `${trade.symbol}|${trade.baseKey}`;
+    const bucket = groups.get(id) ?? [];
+    bucket.push(trade);
+    groups.set(id, bucket);
+  }
+  const merged = [...groups.values()].map((list) => {
+    if (list.length === 1) return stripKey(list[0]);
+    const ordered = list.slice().sort((a, b) => a.openedAt - b.openedAt || a.closedAt - b.closedAt);
+    const last = ordered.reduce((best, trade) => (trade.closedAt >= best.closedAt ? trade : best));
+    return {
+      symbol: ordered[0].symbol,
+      side: ordered[0].side,
+      openedAt: ordered[0].openedAt,
+      closedAt: last.closedAt,
+      pnlUsd: ordered.reduce((sum, trade) => sum + trade.pnlUsd, 0),
+      rMultiple: null,
+      entry: ordered[0].entry,
+      exit: last.exit,
+    };
+  });
+  return [...singles, ...merged];
+}
+
+function stripKey(trade: ClosedRoundTrip & { baseKey: string | null }): ClosedRoundTrip {
+  return {
+    symbol: trade.symbol,
+    side: trade.side,
+    openedAt: trade.openedAt,
+    closedAt: trade.closedAt,
+    pnlUsd: trade.pnlUsd,
+    rMultiple: trade.rMultiple,
+    entry: trade.entry,
+    exit: trade.exit,
+  };
+}
+
+function applyFill(book: Book | null, fill: AnnotatedFill): { book: Book | null; closed: (ClosedRoundTrip & { baseKey: string | null }) | null; skipped: boolean } {
   const delta = fill.side === "buy" ? fill.size : -fill.size;
   if (!book || isFlat(book.position, book.peak)) {
     return {
@@ -388,6 +440,7 @@ function applyFill(book: Book | null, fill: AnnotatedFill): { book: Book | null;
     book.peak = Math.max(book.peak, Math.abs(book.position));
     book.pnl += fill.feeCash + fill.fundingCash + pricePiece(fill);
     book.touchedAt = fill.time;
+    if (!book.baseKey) book.baseKey = entryKey(fill);
     return { book, closed: null, skipped: false };
   }
 
@@ -401,6 +454,7 @@ function applyFill(book: Book | null, fill: AnnotatedFill): { book: Book | null;
   book.touchedAt = fill.time;
   const newPos = book.position + delta;
   const closedFlat = isFlat(newPos, Math.max(book.peak, absDelta)) || Math.sign(newPos) !== Math.sign(book.position);
+  if (!book.baseKey) book.baseKey = entryKey(fill);
   if (!closedFlat) {
     book.position = newPos;
     return { book, closed: null, skipped: false };
@@ -420,6 +474,7 @@ function applyFill(book: Book | null, fill: AnnotatedFill): { book: Book | null;
       pnl: fill.feeCash * (1 - fraction) + fill.fundingCash * (1 - fraction),
       peak: remainder,
       unpriceable: false,
+      baseKey: entryKey(fill) && entryKey(fill) !== book.baseKey ? entryKey(fill) : null,
     },
     closed,
     skipped,
@@ -436,6 +491,7 @@ function openBook(fill: AnnotatedFill, delta: number, pnl: number): Book {
     pnl,
     peak: Math.abs(delta),
     unpriceable: false,
+    baseKey: entryKey(fill),
   };
 }
 
@@ -454,7 +510,7 @@ function reducePnl(book: Book, fill: AnnotatedFill, closeQty: number): number | 
   return dir * (fill.price - book.avg) * closeQty;
 }
 
-function toTrade(book: Book, fill: AnnotatedFill): ClosedRoundTrip | null {
+function toTrade(book: Book, fill: AnnotatedFill): (ClosedRoundTrip & { baseKey: string | null }) | null {
   if (!Number.isFinite(book.pnl)) return null;
   return {
     symbol: fill.symbol,
@@ -465,6 +521,7 @@ function toTrade(book: Book, fill: AnnotatedFill): ClosedRoundTrip | null {
     rMultiple: null,
     entry: book.avg,
     exit: fill.price,
+    baseKey: book.baseKey,
   };
 }
 

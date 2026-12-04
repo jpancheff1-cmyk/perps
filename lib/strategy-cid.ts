@@ -1,3 +1,10 @@
+import { baseCid } from "./manual-fills";
+
+/** The 5 Dec XRP short was sent with a te-man- cid but it is the trend_off3 trade. */
+const ALLOWED_STRATEGY: Record<string, string> = {
+  "te-man-XRP-20261205005610": "trend_off3",
+};
+
 /** Map a Kraken client order id to a live desk strategy. Exit suffixes are ignored. */
 const TAGGED: Record<string, string> = {
   fade: "bb_fade",
@@ -17,6 +24,8 @@ const TREND_RE = /^te-[A-Z0-9]+-\d{14}(?:-.*)?$/;
 
 export function strategyFromCliOrdId(cid: string | null | undefined): string | null {
   if (!cid) return null;
+  const allowed = ALLOWED_STRATEGY[baseCid(cid)];
+  if (allowed) return allowed;
   const tagged = TAGGED_RE.exec(cid);
   if (tagged) return TAGGED[tagged[1]] ?? null;
   if (TREND_RE.test(cid)) return "trend";
