@@ -1,4 +1,4 @@
-import { closesSinceSofiaMidnight } from "./closed-window";
+import { closesSincePanelStart } from "./closed-window";
 import type { AccountPayload, RecentClose } from "./types";
 
 export type TodayExtreme = { coin: string; pnl: number };
@@ -22,8 +22,9 @@ export type TodaySummary = {
 };
 
 /**
- * TODAY strip numbers. Closed trades are the same rows as the Closed trades panel and the Performance panel
- * (flat-to-flat trips from Kraken fills and the account log), restricted to closes since 00:00 Sofia.
+ * SINCE 3 DEC strip numbers. Closed-trade stats use the same live Kraken rows as the Closed trades panel
+ * (flat-to-flat trips from Kraken fills and the account log), from 00:00 Sofia on 3 Dec 2026 onward.
+ * Entries today stay the box's daily count (the cap is per Sofia day). Open positions are the current book.
  */
 export function todaySummary(input: {
   closes: readonly RecentClose[];
@@ -32,7 +33,7 @@ export function todaySummary(input: {
   entriesCap: number | null;
   now?: number;
 }): TodaySummary {
-  const today = closesSinceSofiaMidnight(input.closes, input.now).filter((trade) => Number.isFinite(trade.pnlUsd));
+  const today = closesSincePanelStart(input.closes).filter((trade) => Number.isFinite(trade.pnlUsd));
   const wins = today.filter((trade) => trade.pnlUsd > 0);
   const losses = today.filter((trade) => trade.pnlUsd < 0);
   const ordered = today.slice().sort((a, b) => b.pnlUsd - a.pnlUsd);

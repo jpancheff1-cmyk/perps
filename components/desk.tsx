@@ -6,7 +6,6 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { ActivityStream } from "@/components/activity-stream";
 import { DeskPanels } from "@/components/desk-panels";
-import { CoinRow } from "@/components/coin-row";
 import { PriceBoard } from "@/components/price-board";
 import { SignalClock, SignalWatchPanel } from "@/components/signal-watch";
 import { HealthStrip } from "@/components/health-strip";
@@ -317,13 +316,6 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
             </button>
           )}
         </div>
-        <CoinRow
-          paper={paperOn}
-          rows={view?.signals.rows ?? []}
-          quotes={state?.quotes ?? []}
-          updatedAt={state?.quotesAt ?? null}
-          open={new Set((view?.account.positions ?? []).filter((position) => position.size).map((position) => coinName(position.symbol)))}
-        />
       </header>
       <PriceBoard
         prices={state?.tickerPrices ?? []}
@@ -422,7 +414,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           <h2 className="panel-literal truncate text-[11px] leading-none tracking-[0.12em] text-[#9fd8ff] uppercase">Strategies & Signal watch</h2>
           <SignalClock watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} />
         </div>
-        <div className="flex min-h-0 shrink flex-col overflow-auto min-[1180px]:flex-row min-[1180px]:items-start">
+        <div className="flex shrink-0 flex-col min-[1180px]:flex-row min-[1180px]:items-start">
           <StrategyRows rows={state?.strategyBoard?.rows} now={state?.serverTime} />
           {state ? <HealthStrip health={state.strategyBoard?.health ?? null} receivedAt={state.strategyBoard?.receivedAt ?? null} now={state.serverTime} /> : null}
         </div>
