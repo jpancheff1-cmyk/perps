@@ -1,10 +1,11 @@
 /**
  * Stats-only filter for manual one-off Kraken Futures trades.
  *
- * The user opened the 3 Dec 2026 AAVE and ONDO longs by hand (Trading.exe te-man- cids).
- * Closed trades, the TODAY bar, and live Performance share this helper so those trips
- * do not count. A later pipeline trade on the same coin (e.g. te-fade-AAVE-…) still counts:
- * matching is by order id, fill id, or the te-man- cliOrdId prefix, never by coin.
+ * The user opened the 3 Dec 2026 AAVE and ONDO longs by hand (Trading.exe te-man- cids)
+ * and the 4 Dec 2026 HYPE short directly on Kraken (no te-man- cid). Closed trades, the
+ * SINCE 3 DEC / TODAY bar, and live Performance share this helper so those trips do not
+ * count. A later pipeline trade on the same coin (e.g. te-fade-AAVE-… or te-o3-HYPE-…)
+ * still counts: matching is by order id, fill id, or the te-man- cliOrdId prefix, never by coin.
  */
 
 export const MANUAL_CIDS = new Set([
@@ -13,6 +14,8 @@ export const MANUAL_CIDS = new Set([
 ]);
 
 export const MANUAL_ORDER_IDS = new Set([
+  "a361cabe-1021-4f7d-9a47-9dd5cbe2a4c9", // HYPE 4 Dec short entry
+  "edd306f9-1b92-4b1a-afa2-68ab580d1023", // HYPE 4 Dec short close
   "a35f886a-6d46-4860-bf11-eab7b3ceb944", // AAVE entry
   "a35f8ca8-10f3-4236-8ae8-1a153d70ddbc", // AAVE mclose
   "a35f886b-15dd-418d-80ab-7e455710fb2f", // AAVE sl (unfilled)
@@ -24,6 +27,11 @@ export const MANUAL_ORDER_IDS = new Set([
 ]);
 
 export const MANUAL_FILL_IDS = new Set([
+  "9c0b19b0-5975-4d5f-b3e1-0f57a2372855", // HYPE 4 Dec short entry
+  "cacdff4d-0a20-4630-96f2-80746ce5afc1",
+  "55bd2092-9b4a-48f3-9550-9f10b59d1b66", // HYPE 4 Dec short close
+  "159ee069-9aa4-4d80-ae9e-b0a8e8321dce",
+  "e7b3bb3e-64f8-4f98-9189-e08fff96b13b",
   "8d503a28-fa5a-41d1-b62a-9c7a94314704", // AAVE entry
   "a76129fa-54ff-458e-9f73-33393d7e0a95",
   "e1cfc744-2be3-4b6b-8ea5-1ae6f6db0687",
