@@ -73,7 +73,9 @@ body {
     overflow: hidden;
     grid-template-columns: 0.96fr 1.2fr 1.15fr 1.1fr;
     /* Row 4 (Wallet / Strategies) may shrink below 268px so Live trades always fits inside calc(100vh - 4px). A 268px floor overflowed shorter viewports (~730px) and overflow:hidden clipped the trades panel bottom border and last row. */
-    grid-template-rows: max-content auto minmax(96px, 128px) minmax(0, 1.2fr) minmax(84px, 0.18fr) minmax(110px, 0.5fr);
+    /* Row 5 is Trading.exe (.g-shell min-height: 96px). The previous 84px floor left the
+       shell 12px too tall, so it covered the 4px gap and 8px of Open risk (top border + header) at every desktop size. */
+    grid-template-rows: max-content auto minmax(96px, 128px) minmax(0, 1.2fr) minmax(96px, 0.18fr) minmax(110px, 0.5fr);
     gap: 4px;
   }
   .g-head { grid-area: 1 / 1 / 2 / 5; min-height: max-content; overflow: visible; }
