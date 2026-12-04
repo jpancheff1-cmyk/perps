@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { closesSinceSofiaMidnight, sofiaMidnight } from "../lib/closed-window.ts";
+import { closesSincePanelStart, closesSinceSofiaMidnight, PANEL_CLOSES_SINCE_MS, sofiaMidnight } from "../lib/closed-window.ts";
 import { CLOSES_SINCE_MS, recentCloses } from "../lib/recent-closes.ts";
 import type { FillInput } from "../lib/performance.ts";
 
@@ -114,3 +114,53 @@ test("Sofia midnight keeps a trip opened yesterday and closed after 00:00", () =
   assert.equal(uncapped.length, 8);
   assert.ok(uncapped[0].closedAt > uncapped[1].closedAt);
 });
+
+test("Closed trades keep every live trip closed at or after 3 Dec 00:00 Sofia, with no today-only cut or count cap", () => {
+  assert.equal(PANEL_CLOSES_SINCE_MS, Date.parse("2026-12-03T00:00:00+02:00"));
+  const afterMidnight = Date.parse("2026-12-04T07:23:00+02:00");
+  const opened = Date.parse("2026-12-02T16:00:00Z");
+  const sui = Date.parse("2026-12-03T20:05:25+02:00");
+  const doge = Date.parse("2026-12-03T01:22:09+02:00");
+  const before = Date.parse("2026-11-30T14:20:10+02:00");
+  const book = recentCloses(
+    [
+      fill("sui-open", "PF_SUIUSD", "buy", 1, 0.66, opened),
+      fill("sui-close", "PF_SUIUSD", "sell", 1, 0.63, sui),
+      fill("doge-open", "PF_DOGEUSD", "sell", 1, 0.06, opened),
+      fill("doge-close", "PF_DOGEUSD", "buy", 1, 0.057, doge),
+      fill("near-open", "PF_NEARUSD", "buy", 1, 2, before - 3_600_000),
+      fill("near-close", "PF_NEARUSD", "sell", 1, 1.9, before),
+    ],
+    [],
+    CLOSES_SINCE_MS,
+  );
+  const panel = closesSincePanelStart(book);
+  assert.deepEqual(
+    panel.map((trip) => trip.coin),
+    ["SUI", "DOGE"],
+  );
+  assert.equal(panel.some((trip) => trip.coin === "NEAR"), false);
+  assert.ok(panel.find((trip) => trip.coin === "SUI")!.openedAt < PANEL_CLOSES_SINCE_MS);
+  // a today-only filter on 4 Dec would drop these; the panel window must not
+  const todayOnly = closesSinceSofiaMidnight(book, afterMidnight);
+  assert.equal(todayOnly.length, 0);
+  assert.ok(panel.length >= 2);
+
+  const many = Array.from({ length: 12 }, (_, index) => ({
+    coin: `C${index}`,
+    closedAt: PANEL_CLOSES_SINCE_MS + (index + 1) * 1_000,
+    openedAt: PANEL_CLOSES_SINCE_MS - 86_400_000,
+  }));
+  const uncapped = closesSincePanelStart(many);
+  assert.equal(uncapped.length, 12);
+  assert.ok(uncapped[0].closedAt > uncapped[1].closedAt);
+
+  const recent = fs.readFileSync(new URL("../lib/recent-closes.ts", import.meta.url), "utf8");
+  assert.match(recent, /closesSincePanelStart\(book\.trips\)/);
+  assert.equal(recent.includes("closesSinceSofiaMidnight(book"), false);
+  const panels = fs.readFileSync(new URL("../components/desk-panels.tsx", import.meta.url), "utf8");
+  assert.match(panels, /trade-scroll min-h-0 flex-1 overflow-y-auto/);
+  assert.match(panels, /LIVE KRAKEN/);
+  assert.equal(panels.includes("paper"), false);
+});
+

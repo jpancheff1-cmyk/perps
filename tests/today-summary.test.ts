@@ -14,7 +14,7 @@ function close(coin: string, pnlUsd: number, closedAt: number, estimate = false)
 
 const POSITION = (size: number | null): AccountPosition => ({ symbol: "PF_ETHUSD", side: "short", size, entryPrice: 1534, unrealizedPnl: 6.1, leverage: 5, liquidationPrice: null, markPrice: 1525, openedAt: null });
 
-test("TODAY numbers come from live closes since 00:00 Sofia: net after fees, W/L, rate, best, worst", () => {
+test("SINCE 3 DEC numbers come from live closes since 3 Dec 00:00 Sofia: net after fees, W/L, rate, best, worst", () => {
   // the six real closes of 3 Dec (account-log cash, after fees and funding) plus one from yesterday that must not count
   const closes = [
     close("DOGE", 10.7053, Date.parse("2026-12-02T23:22:09Z")),
@@ -36,6 +36,35 @@ test("TODAY numbers come from live closes since 00:00 Sofia: net after fees, W/L
   assert.equal(s.open, 1);
   assert.equal(s.unrealized, 6.1);
   assert.equal(s.entries, 6);
+  assert.equal(s.entriesCap, 20);
+});
+
+
+test("after Sofia midnight on 4 Dec, Closed trades and SINCE 3 DEC still include 3 Dec live closes, not 30 Nov", () => {
+  const dec4 = Date.parse("2026-12-04T07:23:00+02:00");
+  const closes = [
+    close("SUI", -12.2701, Date.parse("2026-12-03T20:05:25+02:00")),
+    close("DOGE", -11.5389, Date.parse("2026-12-03T20:05:25+02:00")),
+    close("ONDO", -8.8842, Date.parse("2026-12-03T20:05:25+02:00")),
+    close("AAVE", -8.0964, Date.parse("2026-12-03T20:05:24+02:00")),
+    close("ETH", -30.7319, Date.parse("2026-12-03T16:11:09+02:00")),
+    close("ASTER", 7.3799, Date.parse("2026-12-03T13:12:23+02:00")),
+    close("LTC", 16.5907, Date.parse("2026-12-03T13:11:05+02:00")),
+    close("SOL", 8.9639, Date.parse("2026-12-03T12:50:41+02:00")),
+    close("STRK", -30.7413, Date.parse("2026-12-03T12:22:52+02:00")),
+    close("PORTAL", 31.9145, Date.parse("2026-12-03T11:39:12+02:00")),
+    close("DOGE", 10.7053, Date.parse("2026-12-03T01:22:09+02:00")),
+    close("NEAR", -19.8079, Date.parse("2026-11-30T14:20:10+02:00")),
+  ];
+  const s = todaySummary({ closes, account: { connected: true, positions: [], unrealizedPnl: 0 }, entries: 0, entriesCap: 20, now: dec4 });
+  assert.equal(s.closed, 11);
+  assert.ok(Math.abs((s.net ?? 0) - -26.7085) < 1e-6);
+  assert.equal(s.wins, 5);
+  assert.equal(s.losses, 6);
+  assert.ok(Math.abs((s.winRate ?? 0) - (5 / 11) * 100) < 1e-9);
+  assert.deepEqual(s.best, { coin: "PORTAL", pnl: 31.9145 });
+  assert.deepEqual(s.worst, { coin: "STRK", pnl: -30.7413 });
+  assert.equal(s.entries, 0);
   assert.equal(s.entriesCap, 20);
 });
 
@@ -77,7 +106,7 @@ test("the box posts entries used today and the desk keeps it with the board", ()
 
 test("the old Last scan / Last trade line is gone and the TODAY strip keeps the page fixed", () => {
   const panel = fs.readFileSync(new URL("../components/desk-panels.tsx", import.meta.url), "utf8");
-  for (const label of ["Today · since 00:00 Sofia", "Net P&L", "Trades closed", "Wins / losses", "Win rate", "Best trade", "Worst trade", "Open positions", "Entries today", "data-today"]) {
+  for (const label of ["Since 3 Dec 00:00 Sofia", "Net P&L", "Trades closed", "Wins / losses", "Win rate", "Best trade", "Worst trade", "Open positions", "Entries today", "data-today"]) {
     assert.equal(panel.includes(label), true, label);
   }
   assert.equal(panel.includes("Last scan"), false);

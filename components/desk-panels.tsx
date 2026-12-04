@@ -21,12 +21,12 @@ export function DeskPanels({
   return (
     <>
       <section id="closes" className="g-closes fui-panel flex h-full max-h-[160px] min-h-0 flex-col px-2.5 py-1">
-        <Head title="Closed trades" tag={closes.length ? "KRAKEN" : "NO DATA"} tone={closes.length ? "green" : "yellow"} />
+        <Head title="Closed trades" tag={closes.length ? "LIVE KRAKEN" : "NO DATA"} tone={closes.length ? "green" : "yellow"} />
         <p className="flex shrink-0 items-baseline justify-between gap-2 text-[10px] leading-tight uppercase text-[#8fb4c9]">
           <span className="min-w-0 truncate">Coin · side · entry → exit</span>
           <span className="shrink-0">P&L · close</span>
         </p>
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="trade-scroll min-h-0 flex-1 overflow-y-auto">
           {closes.length === 0 ? (
             <p className="text-[13px] leading-tight text-[#d7eef8]">no data</p>
           ) : (
@@ -46,7 +46,7 @@ export function DeskPanels({
         </div>
       </section>
       <section id="pipeline" className="g-pipeline fui-panel flex flex-col px-2.5 py-1">
-        <Head title="Today · since 00:00 Sofia" tag="LIVE KRAKEN" tone="green" />
+        <Head title="Since 3 Dec 00:00 Sofia" tag="LIVE KRAKEN" tone="green" />
         <div data-today className="grid min-h-0 flex-1 grid-cols-4 content-center gap-x-3 gap-y-1">
           <Stat label="Net P&L" tone={toneClass(today.net)} big>
             {formatUsd(today.net)}

@@ -333,7 +333,7 @@ test("the pipeline lib still finds the latest Paperboy brief and Kraken fill, an
   const panel = fs.readFileSync(new URL("../components/desk-panels.tsx", import.meta.url), "utf8");
   assert.equal(panel.includes("Last scan:"), false);
   assert.equal(panel.includes("Last trade:"), false);
-  assert.match(panel, /Today · since 00:00 Sofia/);
+  assert.match(panel, /Since 3 Dec 00:00 Sofia/);
   assert.equal(panel.includes("San Holo"), false);
   assert.equal(panel.includes("Last signal"), false);
   assert.equal(panel.includes("Shuriken"), false);
