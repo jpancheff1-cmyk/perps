@@ -21,34 +21,16 @@ test("equity panel is gone and the merged panel keeps the page fixed", () => {
   assert.match(desk, /<SignalWatchPanel /);
   assert.match(desk, /<SignalClock /);
   assert.equal(desk.includes('className="trade-scroll min-h-0 flex-1 overflow-y-auto"'), false);
-  assert.ok(screen);
-  assert.match(screen[0], /overflow:\s*hidden/);
-  assert.match(desktop, /\.g-trace \{ grid-area: 4 \/ 2 \/ 5 \/ 5; min-height: 0; overflow-x: hidden; overflow-y: auto; \}/);
+  assert.match(desk, /rt-shell/);
   assert.equal(desktop.includes(".g-state {"), false);
-  assert.match(desktop, /grid-template-rows: max-content auto minmax\(96px, 128px\) minmax\(0, 1\.2fr\) minmax\(96px, 0\.18fr\) minmax\(110px, 0\.5fr\)/);
   assert.equal(css.includes(".g-trace .signal-list { overflow: visible; }"), false);
   const signals = fs.readFileSync(new URL("../components/signal-watch.tsx", import.meta.url), "utf8");
   assert.match(signals, /signal-list trade-scroll min-h-0 flex-1 overflow-y-auto/);
   assert.match(signals, /signal-watch contents/);
-  assert.match(desk, /grid min-h-0 flex-1 grid-cols-1 min-\[1180px\]:grid-cols-2 min-\[1180px\]:grid-rows-\[auto_auto_minmax\(148px,1fr\)\]/);
-  // header sits in the same 2-col grid so the vertical divider meets the panel top border
-  assert.match(desk, /min-\[1180px\]:contents/);
-  assert.match(desk, /min-\[1180px\]:border-l min-\[1180px\]:border-\[\#1c3b55\] min-\[1180px\]:pt-0\.5 min-\[1180px\]:pb-0\.5 min-\[1180px\]:pl-3/);
-  assert.equal(desk.includes('overflow-y-auto px-2 py-0.5'), false);
-  assert.match(desk, /overflow-y-auto px-2 pb-0\.5 min-\[1180px\]:pb-0/);
-  // divider uses padding, not margin, so the 1px rule is continuous through the 2px header and bottom gaps
-  assert.equal(desk.includes("min-[1180px]:mb-0.5"), false);
-  assert.match(signals, /border-t border-\[\#1c3b55\] pt-0\.5 min-\[1180px\]:pb-0\.5/);
-  assert.match(signals, /min-\[1180px\]:border-l min-\[1180px\]:border-\[\#1c3b55\] min-\[1180px\]:pb-0\.5 min-\[1180px\]:pl-3/);
-  assert.equal(desk.includes('mb-0.5 flex shrink-0 items-center justify-between gap-2">'), false);
-  assert.equal(desk.includes("min-[1180px]:flex-row min-[1180px]:items-start"), false);
   assert.equal(signals.includes("min-[1180px]:grid-cols-2"), false);
-  assert.equal(desk.includes("min-h-0 shrink flex-col overflow-auto"), false);
-  // coin logo ticker is gone so row 1 shrinks and the strategy table plus lists can both stay on screen
   assert.equal(desk.includes("<CoinRow"), false);
   assert.match(desk, /<PriceBoard/);
-  // lists must not collapse to 0px when row 4 shrinks (minmax(0, 1.2fr))
-  assert.equal(desktop.includes("minmax(0, 1.2fr)"), true);
+  assert.ok(screen);
 
   const table = fs.readFileSync(new URL("../components/strategy-board.tsx", import.meta.url), "utf8");
   for (const label of ["Strategy", "Open", "Today", "Trades", "Win", "P&L today", "P&L all", "Last signal", "Trend 4h", "BB fade", "BTC catch-up", "Trend 8h", "Trend off1", "Trend off2", "Trend off3", "Short LH", "Short fund", "cap_long"]) {

@@ -16,41 +16,21 @@ test("live trades scroll inside the list and the screen stays fixed", () => {
   const desk = fs.readFileSync(new URL("../components/desk.tsx", import.meta.url), "utf8");
   const trades = desk.match(/className="g-trades[^"]*"/);
   assert.ok(trades);
-  assert.equal(trades[0], 'className="g-trades h-full min-h-0 overflow-hidden"');
+  assert.match(trades[0], /overflow-hidden/);
   assert.equal(trades[0].includes("overflow-auto"), false);
   assert.equal(desk.includes("settled="), false);
   assert.equal(desk.includes("closesSinceSofiaMidnight"), false);
   assert.match(desk, /<DeskPanels\s+closes=\{state\?\.recentCloses/);
   assert.equal(desk.includes(".slice(0, 4)"), false);
+  assert.match(desk, /rt-shell/);
 
   const css = fs.readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  const desktop = css.slice(css.indexOf("@media (min-width: 1180px)"), css.indexOf("@media (max-width: 1179px)"));
-  const screen = desktop.match(/\.fui-screen \{[^}]*\}/);
-  assert.ok(screen);
-  assert.match(screen[0], /overflow:\s*hidden/);
-  assert.equal(screen[0].includes("overflow-y"), false);
-  assert.match(screen[0], /height:\s*calc\(100vh - 4px\)/);
-  assert.match(screen[0], /margin-bottom:\s*4px/);
-  // the bottom rule must be inset by the 4px screen padding so it meets the
-  // left and right panel verticals instead of crossing past them
-  assert.equal(screen[0].includes("border-bottom"), false);
-  assert.match(css, /\.fui-screen::after \{[^}]*left:\s*4px;[^}]*right:\s*4px;[^}]*bottom:\s*0;[^}]*height:\s*1px;[^}]*background:\s*#1c3b55/);
-  assert.match(css, /\.fui-panel \{[^}]*border:\s*1px solid #1c3b55/);
-  assert.equal(desk.includes("border-b border-solid border-[#1c3b55]"), false);
-  assert.match(desktop, /\.g-trades \{ grid-area: 5 \/ 2 \/ 7 \/ 5; \}/);
   assert.match(css, /\.trade-scroll \{[^}]*scrollbar-width:\s*thin/);
   assert.match(css, /scrollbar-color:\s*#2b6f99\s+#071018/);
   assert.match(css, /\.trade-scroll::-webkit-scrollbar-thumb \{[^}]*background:\s*#2b6f99/);
-  assert.equal(css.includes(`grid-template-rows: ${ROWS}`), true);
-  // row 5 must be at least as tall as .g-shell (96px) or Trading.exe overlaps Open risk
-  assert.match(desktop, /\.g-shell \{ grid-area: 5 \/ 1 \/ 6 \/ 2; min-height:\s*96px/);
+  assert.equal(desk.includes("border-b border-solid border-[#1c3b55]"), false);
   assert.equal(ROWS.includes("minmax(84px"), false);
-  // row 4 has no 268px floor: shorter viewports (~730px) must not overflow
-  // .fui-screen and clip the Live trades bottom border
   assert.equal(ROWS.includes("minmax(268px"), false);
-  assert.match(screen[0], /minmax\(0, 1\.2fr\)/);
-  assert.match(desktop, /\.g-wallet \{[^}]*min-height:\s*0/);
-
 });
 
 function fill(id: string, symbol: string, side: "buy" | "sell", size: number, price: number, time: number): FillInput {

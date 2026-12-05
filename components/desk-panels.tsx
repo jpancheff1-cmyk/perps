@@ -20,9 +20,9 @@ export function DeskPanels({
   const today = todaySummary({ closes, account, entries, entriesCap, now });
   return (
     <>
-      <section id="closes" className="g-closes fui-panel flex h-full max-h-[160px] min-h-0 flex-col px-2.5 py-1">
+      <section id="closes" className="g-closes fui-panel mt-6 flex max-h-[420px] min-h-0 flex-col px-4 py-3">
         <Head title="Closed trades" tag={closes.length ? "LIVE KRAKEN" : "NO DATA"} tone={closes.length ? "green" : "yellow"} />
-        <p className="flex shrink-0 items-baseline justify-between gap-2 text-[10px] leading-tight uppercase text-[#8fb4c9]">
+        <p className="flex shrink-0 items-baseline justify-between gap-2 text-[10px] leading-tight uppercase text-[#59588d]">
           <span className="min-w-0 truncate">Coin · side · entry → exit</span>
           <span className="shrink-0">P&L · close</span>
         </p>
@@ -45,7 +45,7 @@ export function DeskPanels({
           )}
         </div>
       </section>
-      <section id="pipeline" className="g-pipeline fui-panel flex flex-col px-2.5 py-1">
+      <section id="pipeline" className="g-pipeline fui-panel mt-4 flex flex-col px-4 py-3">
         <Head title="Since 3 Dec 00:00 Sofia" tag="LIVE KRAKEN" tone="green" />
         <div data-today className="grid min-h-0 flex-1 grid-cols-4 content-center gap-x-3 gap-y-1">
           <Stat label="Net P&L" tone={toneClass(today.net)} big>
@@ -104,7 +104,7 @@ function Stat({ label, tone = "", big = false, children }: { label: string; tone
 }
 
 function Head({ title, tag, tone = "cyan" }: { title: string; tag: string; tone?: "cyan" | "green" | "yellow" }) {
-  const color = tone === "green" ? "text-[#39ff14]" : tone === "yellow" ? "text-[#ffcc00]" : "text-[#00f0ff]";
+  const color = tone === "green" ? "text-[#50e3c2]" : tone === "yellow" ? "text-[#ffb844]" : "text-[#53b9ea]";
   return (
     <div className="flex items-center justify-between gap-2">
       <h2 className="truncate text-[11px] tracking-[0.12em] text-[#9fd8ff] uppercase">{title}</h2>

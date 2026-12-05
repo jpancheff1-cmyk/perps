@@ -45,7 +45,7 @@ test("closed trades are every round trip since 1 Nov 2026 Sofia, newest first", 
   const panel = fs.readFileSync(new URL("../components/desk-panels.tsx", import.meta.url), "utf8");
   assert.match(panel, /overflow-y-auto/);
   assert.match(panel, /Coin · side · entry → exit/);
-  assert.match(panel, /max-h-\[160px\]/);
+  assert.match(panel, /max-h-\[420px\]/);
 });
 
 function log(id: string, contract: string, time: number, realized: number, fee: number, funding = 0, execution: string | null = null): LedgerInput {

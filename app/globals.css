@@ -32,8 +32,11 @@ body {
   padding-top: env(safe-area-inset-top);
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
-  background: #070710;
-  color: #e7f6ff;
+  background:
+    radial-gradient(ellipse 1500px 1050px at 100% -6%, rgb(32, 29, 71) 0%, rgb(23, 21, 58) 100%) no-repeat,
+    #17153a;
+  color: #ffffff;
+  font-family: "Helvetica Neue", Helvetica, Inter, "Segoe UI", system-ui, sans-serif;
 }
 
 .fui-panel {
@@ -97,7 +100,7 @@ body {
   .g-trades article.trade-row h3,
   .g-trades article.trade-row p { line-height: 1.05; }
   .g-trades h2, .g-trades h3 { font-size: 15px; }
-  .g-osc, .g-heat, .g-quant { display: none; }
+  .g-ask, .g-pay { display: none; }
   .signal-row, .fade-row { line-height: 1.1; padding-top: 1px; padding-bottom: 1px; }
 }
 
@@ -116,7 +119,7 @@ body {
 }
 
 .fui-panel h2 {
-  color: #00f0ff;
+  color: #b1afcd;
   letter-spacing: 0.14em;
   text-transform: uppercase;
   font-size: 11px;
@@ -364,8 +367,48 @@ textarea {
   height: 8px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #3a3b42;
+  background: #3a3868;
   border-radius: 999px;
+}
+
+/* RecehTok Dark shell. Visual only: the desk sections keep their data. */
+.fui-panel {
+  background: linear-gradient(218deg, rgba(40, 36, 88, 0.61) 0%, rgba(38, 35, 83, 0.7) 42%, rgba(62, 59, 115, 0) 105%);
+  border: 1px solid #312f62;
+  border-radius: 10px;
+  backdrop-filter: blur(10px);
+}
+.rt-app {
+  display: block;
+  min-height: 100vh;
+  color: #fff;
+}
+.rt-sidebar {
+  background: linear-gradient(180deg, rgba(38, 34, 80, 0.65) 0%, rgba(27, 25, 66, 0.85) 57%, #17163b 100%);
+}
+.rt-card-sel {
+  border-color: transparent;
+  background: linear-gradient(159deg, #40ddff 0%, #14bae3 19%, #13b1e6 69%, #11aadf 82%, #0b98c5 100%);
+}
+.g-feed {
+  border-color: #312f62 !important;
+  background: transparent !important;
+  color: #b1afcd !important;
+}
+@media (min-width: 1180px) {
+  .rt-shell {
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    min-height: 100vh;
+  }
+  .rt-sidebar { position: sticky; top: 0; height: 100vh; }
+  .rt-main { padding: 32px 28px 56px; }
+}
+@media (max-width: 1179px) {
+  .rt-shell { display: flex; flex-direction: column; }
+  .rt-sidebar { position: relative; width: 100%; }
+  .rt-main { padding: 16px 14px 80px; width: 100%; }
+  .rt-cards, .rt-tiles, .rt-split { grid-template-columns: 1fr !important; }
 }
 ::-webkit-scrollbar-track {
   background: transparent;

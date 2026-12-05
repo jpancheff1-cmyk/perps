@@ -30,36 +30,29 @@ export function StrategyRows({ rows, closes, now = Date.now() }: { rows?: Strate
   const base = rows ?? strategyBoard(null);
   const list = closes != null ? applyLiveCloseStats(base, closes) : base;
   return (
-    <table className="w-max max-w-full shrink-0 border-collapse text-[10px] leading-none">
-      <thead>
-        <tr className="text-left text-[10px] uppercase tracking-[0.06em] text-[#5f7d90]">
-          <th className="pr-2 pb-px font-medium">Strategy</th>
-          <th className="px-1 pb-px text-right font-medium">Open</th>
-          <th className="px-1 pb-px text-right font-medium">Today</th>
-          <th className="px-1 pb-px text-right font-medium">Trades</th>
-          <th className="px-1 pb-px text-right font-medium">Win</th>
-          <th className="px-1 pb-px text-right font-medium">P&L today</th>
-          <th className="px-1 pb-px text-right font-medium">P&L all</th>
-          <th className="pb-px pl-1 text-right font-medium">Last signal</th>
-        </tr>
-      </thead>
-      <tbody>
-        {list.map((row) => {
-          const on = active(row);
-          return (
-            <tr key={row.id} data-strategy={row.id} className={on ? "text-[#e7f6ff]" : "text-[#5f7d90]"}>
-              <td className={`h-[14px] pr-2 normal-case ${on ? "text-[#9fd8ff]" : ""}`}>{LABEL[row.id] ?? row.name}</td>
-              <td className="h-[14px] px-1 text-right tabular-nums">{count(row.open)}</td>
-              <td className="h-[14px] px-1 text-right tabular-nums">{count(row.closedToday)}</td>
-              <td className="h-[14px] px-1 text-right tabular-nums">{count(row.trades)}</td>
-              <td className="h-[14px] px-1 text-right tabular-nums">{formatWinRate(row.winRate)}</td>
-              <td className={`h-[14px] px-1 text-right tabular-nums ${toneClass(row.pnlToday)}`}>{row.pnlToday == null ? "—" : formatUsd(row.pnlToday)}</td>
-              <td className={`h-[14px] px-1 text-right tabular-nums ${toneClass(row.pnlAll)}`}>{row.pnlAll == null ? "—" : formatUsd(row.pnlAll)}</td>
-              <td className="h-[14px] pl-1 text-right tabular-nums">{formatStrategySignal(row.lastSignal, now)}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <div className="rt-tiles grid grid-cols-2 gap-3 min-[900px]:grid-cols-5">
+      <h3 className="sr-only">Strategy</h3>
+      {list.map((row) => {
+        const on = active(row);
+        return (
+          <article key={row.id} data-strategy={row.id} className={`relative min-h-[168px] overflow-hidden rounded-[10px] border border-[#312f62] bg-[rgba(18,16,48,0.45)] p-3 ${on ? "" : "opacity-70"}`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] font-bold text-[#b1afcd]">{LABEL[row.id] ?? row.name}</span>
+              <span className={`text-[9px] font-bold tracking-[0.5px] uppercase ${on ? "text-[#50e3c2]" : "text-[#59588d]"}`}>{on ? "Live" : "Live · idle"}</span>
+            </div>
+            <p className="mt-3 text-[10px] tracking-[0.4px] text-[#59588d] uppercase">P&L today</p>
+            <p className={`text-[21px] tabular-nums ${toneClass(row.pnlToday)}`}>{row.pnlToday == null ? "—" : formatUsd(row.pnlToday)}</p>
+            <dl className="mt-3 grid grid-cols-3 gap-2 text-[11px]">
+              <div><dt className="text-[9px] tracking-[0.4px] text-[#59588d] uppercase">Open</dt><dd className="text-[#7877b1]">{count(row.open)}</dd></div>
+              <div><dt className="text-[9px] tracking-[0.4px] text-[#59588d] uppercase">Today</dt><dd className="text-[#7877b1]">{count(row.closedToday)}</dd></div>
+              <div><dt className="text-[9px] tracking-[0.4px] text-[#59588d] uppercase">Trades</dt><dd className="text-[#7877b1]">{count(row.trades)}</dd></div>
+              <div><dt className="text-[9px] tracking-[0.4px] text-[#59588d] uppercase">Win</dt><dd className="text-[#7877b1]">{formatWinRate(row.winRate)}</dd></div>
+              <div className="col-span-2"><dt className="text-[9px] tracking-[0.4px] text-[#59588d] uppercase">P&L all</dt><dd className={`tabular-nums ${toneClass(row.pnlAll)}`}>{row.pnlAll == null ? "—" : formatUsd(row.pnlAll)}</dd></div>
+              <div className="col-span-3"><dt className="text-[9px] tracking-[0.4px] text-[#59588d] uppercase">Last signal</dt><dd className="text-[#b1afcd]">{formatStrategySignal(row.lastSignal, now)}</dd></div>
+            </dl>
+          </article>
+        );
+      })}
+    </div>
   );
 }
