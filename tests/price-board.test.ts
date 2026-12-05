@@ -64,9 +64,9 @@ test("the live feed is a scrolling price board for the strategy universe", () =>
   assert.match(desk, /prices=\{state\?\.tickerPrices/);
   assert.match(desk, /quotes=\{state\?\.quotes/);
   const view = fs.readFileSync(new URL("../components/price-board.tsx", import.meta.url), "utf8");
-  // Muted RecehTok strip. The marquee, universe, and price flash stay.
-  assert.match(view, /g-feed mt-4 flex min-h-11 items-center gap-3 overflow-hidden border border-\[#312f62\]/);
-  assert.match(view, /Live feed/);
+  // Same red strip and marquee as the old liquidation feed.
+  assert.match(view, /g-feed flex min-h-11 items-center gap-3 overflow-hidden border border-\[#ff5a7a\] bg-\[#3a0a14\]/);
+  assert.match(view, /● Live feed/);
   assert.match(view, /ticker-track/);
   assert.match(view, /duration-500/); // green and red flash when a price changes
   assert.match(view, /data-price-coin/);

@@ -86,8 +86,7 @@ function walkFonts(dir: string, hits: string[]) {
     else if (/\.(tsx|css)$/.test(entry.name)) {
       const text = fs.readFileSync(full, "utf8");
       const families = [...text.matchAll(/font-family:\s*([^;]+)/g)].map((match) => match[1].trim());
-      const allowed = '"Helvetica Neue", Helvetica, Inter, "Segoe UI", system-ui, sans-serif';
-      if (/font-mono|Roboto_Mono|ui-monospace|monospace/.test(text) || families.some((family) => family !== "inherit" && family !== allowed)) hits.push(full);
+      if (/font-mono|Roboto_Mono|ui-monospace|monospace/.test(text) || families.some((family) => family !== "inherit")) hits.push(full);
     }
   }
 }
