@@ -269,192 +269,123 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
   const risk = openRisk(pricedRows, charts, equity.current, engineStops(view));
 
   return (
-    <div className="fui-grid rt-app relative z-10 pb-[env(safe-area-inset-bottom)]">
+    <div className="fui-grid fui-screen relative z-10 bg-[#070710] text-[#e7f6ff] pb-[env(safe-area-inset-bottom)]">
       <TradeBeam beams={beams} reduced={reduced} />
-      <div className="rt-shell">
-        <aside className="rt-sidebar overflow-hidden">
-          <div className="flex items-center gap-3 px-8 pt-8">
-            <img src="/recehtok/imgLogo.svg" alt="" className="h-5 w-5" />
-            <div className="text-[18px] font-bold text-white">Mission <span className="font-normal text-white/45">Control</span></div>
-          </div>
-          <nav className="mt-10 flex flex-col gap-5 px-8 text-[14px] tracking-[0.5px] text-[#6f6c99]">
-            <a href="#top" className="flex items-center gap-3 text-[#53b9ea]"><img src="/recehtok/imgActiveStateMark.svg" alt="" className="h-4 w-4" />Dashboard</a>
-            <a href="#equity" className="flex items-center gap-3"><img src="/recehtok/imgWallet.svg" alt="" className="h-4 w-4" />Equity</a>
-            <a href="#strategies" className="flex items-center gap-3"><img src="/recehtok/imgGroup5.svg" alt="" className="h-4 w-4" />Strategies</a>
-            <a href="#trades" className="flex items-center gap-3"><img src="/recehtok/imgTrade.svg" alt="" className="h-4 w-4" />Trades</a>
-            <a href="#health" className="flex items-center gap-3"><img src="/recehtok/imgGroup8.svg" alt="" className="h-4 w-4" />Health</a>
-          </nav>
-          <section className="g-shell mx-6 mt-8 rounded-[10px] border border-[#312f62] bg-[rgba(41,39,85,0.45)] p-4 text-center">
-            <h2 title="Trading.exe" className="text-[12px] text-[#b1afcd]">Trading.exe</h2>
+      <header className="g-head fui-panel flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1">
+        <div className="min-w-0">
+          <h1 className="text-[13px] font-bold tracking-[0.14em] text-[#00f0ff] uppercase">Mission Control</h1>
+          {paperOn && <span className="border border-[#ffcc00] px-1 text-[10px] font-bold text-[#ffcc00]">PAPER</span>}
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <span className="text-lg font-bold text-[#00f0ff] tabular-nums">{clock || "—"}</span>
+          {view && <OneUp items={view.items} trades={view.trades} />}
+          <ForceStop
+            compact
+            armed={state?.forceStopArmed ?? false}
+            onDone={() => void refresh()}
+            companion={
+              <button type="button" onClick={() => setPerformanceOpen(true)} className="h-7 bg-[#00f0ff] px-2 text-[11px] font-bold tracking-wide text-[#041018] uppercase">
+                Performance
+              </button>
+            }
+          />
+          <button type="button" onClick={() => void lock()} className="h-7 border border-[#16324a] px-2 text-[11px] uppercase">Lock</button>
+          <button
+            type="button"
+            onClick={() => {
+              const url = new URL(window.location.href);
+              if (paperOn) url.searchParams.delete("paper");
+              else url.searchParams.set("paper", "1");
+              window.location.assign(url.toString());
+            }}
+            className="h-7 border border-[#ffcc00] px-2 text-[11px] font-bold text-[#ffcc00] uppercase"
+          >
+            {paperOn ? "Live" : "Paper"}
+          </button>
+          {paperOn && (
             <button
-              ref={shell ? avatarRef : undefined}
               type="button"
-              aria-label="Open chat"
-              aria-expanded={chatOpen}
-              aria-controls="avatar-chat"
-              onClick={() => setChatOpen((open) => !open)}
-              className="mx-auto mt-2 cursor-pointer"
+              onClick={() =>
+                void fetch("/api/paper", { method: "POST" }).then(async (response) => {
+                  if (response.ok) setPaper((await response.json()) as PaperSession);
+                })
+              }
+              className="h-7 border border-[#16324a] px-2 text-[11px] uppercase"
             >
-              {shell ? <WireGlobe reduced={reduced} spit={spit} /> : <img src="/recehtok/imgIconIllustrations.svg" alt="" className="mx-auto h-14" />}
+              Reset
             </button>
-          </section>
-        </aside>
-        <main id="top" className="rt-main min-w-0">
-          <header className="g-head mb-6 flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h1 className="text-[30px] leading-9 font-bold text-white/90">Mission Control</h1>
-              <p className="mt-1 text-[13px] text-[#8584c4]">{clock || "—"} Sofia · {paperOn ? "paper book" : "live Kraken desk"}</p>
-              {paperOn && <span className="mt-1 inline-block rounded-full border border-dashed border-[#312f62] px-2 text-[10px] font-bold tracking-[0.6px] text-[#ffb844] uppercase">PAPER</span>}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-[0.6px] uppercase ${paperOn ? "border-dashed border-[#312f62] text-[#6f6c99]" : "border-[#50e3c2]/40 text-[#50e3c2]"}`}>{paperOn ? "Live · not in this view" : "Live · Kraken Futures"}</span>
-              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold tracking-[0.6px] uppercase ${paperOn ? "border-[#ffb844] text-[#ffb844]" : "border-dashed border-[#312f62] text-[#6f6c99]"}`}>{paperOn ? "Paper" : "Paper · not in snapshot"}</span>
-              {view && <OneUp items={view.items} trades={view.trades} />}
-              <ForceStop
-                compact
-                armed={state?.forceStopArmed ?? false}
-                onDone={() => void refresh()}
-                companion={
-                  <button type="button" onClick={() => setPerformanceOpen(true)} className="h-8 rounded-[10px] bg-[#343261] px-3 text-[13px] text-[#9796cf]">
-                    Performance
-                  </button>
-                }
-              />
-              <button type="button" onClick={() => void lock()} className="h-8 rounded-[10px] bg-[#343261] px-3 text-[13px] text-[#9796cf]">Lock</button>
-              <button
-                type="button"
-                onClick={() => {
-                  const url = new URL(window.location.href);
-                  if (paperOn) url.searchParams.delete("paper");
-                  else url.searchParams.set("paper", "1");
-                  window.location.assign(url.toString());
-                }}
-                className="h-8 rounded-[10px] border border-[#ffb844] px-3 text-[13px] font-bold text-[#ffb844]"
-              >
-                {paperOn ? "Live" : "Paper"}
-              </button>
-              {paperOn && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    void fetch("/api/paper", { method: "POST" }).then(async (response) => {
-                      if (response.ok) setPaper((await response.json()) as PaperSession);
-                    })
-                  }
-                  className="h-8 rounded-[10px] bg-[#343261] px-3 text-[13px] text-[#9796cf]"
-                >
-                  Reset
-                </button>
-              )}
-            </div>
-          </header>
-          <PriceBoard
-            prices={state?.tickerPrices ?? []}
-            quotes={state?.quotes ?? []}
-            open={new Set((view?.account.positions ?? []).filter((position) => position.size).map((position) => coinFromPerp(position.symbol)))}
-            reduced={reduced}
-          />
-          <section id="equity" className="g-wallet mt-6">
-            <h2 className="text-[12px] font-medium tracking-[0.24px] text-[#b1afcd] uppercase">Equity</h2>
-            <div className="rt-cards mt-4 grid grid-cols-2 gap-4 min-[900px]:grid-cols-4">
-              <button type="button" className="rt-card-sel relative h-[86px] rounded-[10px] text-left">
-                <span className="absolute top-3 left-4 text-[11px] text-white/70 uppercase">Equity</span>
-                <span className="absolute top-8 right-4 text-[21px] font-medium text-white">{total == null ? "—" : formatUsd(total)}</span>
-              </button>
-              <div className="relative h-[86px] rounded-[10px] border border-[#312f62] px-4 py-3">
-                <BalanceLine label="Futures" value={futuresBook == null ? "—" : formatUsd(futuresBook)} note={view?.account.staleAt ? `stale ${formatSofiaTime(view.account.staleAt).slice(0, 5)}` : undefined} />
-              </div>
-              <div className="relative h-[86px] rounded-[10px] border border-[#312f62] px-4 py-3">
-                <BalanceLine label="Spot" value={view?.spot.connected ? formatUsd(view.spot.totalUsd) : "—"} />
-              </div>
-              <div className="relative h-[86px] rounded-[10px] border border-[#312f62] px-4 py-3">
-                <BalanceLine label="Kraken Earn" value={view?.earn.connected ? formatUsd(view.earn.totalUsd) : earnTile(view?.earn)} />
-              </div>
-            </div>
-            <dl className="mt-3 grid grid-cols-2 gap-3 text-[12px] min-[900px]:grid-cols-4">
-              <Fact label="Unrealized" value={view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"} tone={toneOf(view?.account.unrealizedPnl)} />
-              <Fact label="Available" value={view?.account.connected ? formatUsd(view.account.availableMargin) : "—"} />
-              <Fact label="Open" value={view ? String(openCount) : "—"} />
-              <TotalProfit profit={view?.futuresProfit} />
-            </dl>
-            {!paperOn && view?.account.message ? <p className="mt-2 text-[12px] text-[#ffb844]">{view.account.message}</p> : null}
-          </section>
-          <DeskPanels
-            closes={state?.recentCloses ?? []}
-            account={view?.account ?? null}
-            entries={state && !boxOffline(state.strategyBoard?.receivedAt ?? null, state.serverTime) ? (state.strategyBoard?.today?.entries ?? null) : null}
-            entriesCap={state && !boxOffline(state.strategyBoard?.receivedAt ?? null, state.serverTime) ? (state.strategyBoard?.today?.entriesCap ?? null) : null}
-            now={state?.serverTime ?? Date.now()}
-          />
-          <div className="rt-split mt-8 grid items-start gap-6 min-[1180px]:grid-cols-[minmax(0,1.6fr)_minmax(280px,0.9fr)]">
-            <section className="g-osc min-h-[280px]">
-              <h2 className="text-[12px] font-medium tracking-[0.24px] text-[#b1afcd] uppercase">Equity</h2>
-              <EquityGlow points={equity.points} />
-              <div className="mt-3 grid gap-3 min-[900px]:grid-cols-2">
-                <div>
-                  <PanelHead title="Model-book edge oscillator" tag={focus ? coinName(focus) : "—"} />
-                  <div className="min-h-16"><Oscillator values={returns} /></div>
-                </div>
-                <div className="g-heat">
-                  <PanelHead title="Fill arrival" />
-                  <Heatmap cells={heat} />
-                  <ul className="mt-2 space-y-0.5 text-[11px] text-[#b1afcd]">
-                    {charts.slice(0, 5).map((chart) => {
-                      const first = chart.candles[0]?.c;
-                      const change = first && chart.last ? ((chart.last - first) / first) * 100 : null;
-                      return (
-                        <li key={chart.symbol} className="flex justify-between gap-2">
-                          <span>{coinName(chart.symbol)}</span>
-                          <span className={change == null ? "" : change >= 0 ? "text-[#50e3c2]" : "text-[#e3507a]"}>{change == null ? "—" : `${change.toFixed(2)}%`}</span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              </div>
-            </section>
-            <section id="health" className="rounded-[10px] bg-[rgba(38,35,83,0.7)] p-4 shadow-[0_48px_69px_rgba(23,18,43,0.55)]">
-              {state ? <HealthStrip health={state.strategyBoard?.health ?? null} receivedAt={state.strategyBoard?.receivedAt ?? null} now={state.serverTime} /> : <Loading label="Loading health…" />}
-            </section>
-          </div>
-          <section id="strategies" className="g-trace mt-8">
-            <div className="mb-3 flex items-baseline justify-between">
-              <h2 className="text-[12px] font-medium tracking-[0.24px] text-[#b1afcd] uppercase">Strategies & Signal watch</h2>
-              <SignalClock watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} />
-            </div>
-            <StrategyRows rows={state?.strategyBoard?.rows} closes={state?.recentCloses} now={state?.serverTime} />
-            <div className="mt-4">
-              <h3 className="mb-2 text-[12px] text-[#b1afcd] uppercase">Signal watch</h3>
-              <SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} paper={paperOn} />
-            </div>
-          </section>
-          <section id="trades" className="g-trades mt-8 h-auto min-h-0 overflow-hidden">
-            {view ? <OpenFuturesTrades account={view.account} prices={state?.tickerPrices ?? []} query={query} paper={paperOn} /> : <Loading label="Loading trades…" />}
-          </section>
-          <section id="balances" className="g-phase mt-8 rounded-[10px] border border-[#312f62] p-4">
-            <PanelHead title="Open risk" tag={paperOn ? "PAPER" : `${risk.slots}/${risk.maxSlots}`} tone="yellow" />
-            <RiskStatLine className="text-[12px] text-[#b1afcd]" items={openRiskSummaryItems(risk, plainUsd, formatCompact).map((text) => ({ text }))} />
-            <div className="trade-scroll mt-3 min-h-0 max-h-64 flex-1 space-y-2 overflow-y-auto text-[12px]">
-              {risk.rows.map((row) => (
-                <div key={row.id}>
-                  <div className="flex justify-between">
-                    <span className={`whitespace-nowrap ${row.side === "short" ? "text-[#e3507a]" : "text-[#50e3c2]"}`}>{paperOn ? "PAPER " : ""}{row.coin} {row.side === "short" ? "S" : "L"}</span>
-                    <span className={`shrink-0 whitespace-nowrap ${row.pnlUsd != null && row.pnlUsd < 0 ? "text-[#e3507a]" : "text-[#50e3c2]"}`}>{formatUsd(row.pnlUsd)}</span>
-                  </div>
-                  <RiskStatLine className="text-[#b1afcd]" items={openRiskRowItems(row, { qty: formatQty, price: formatPrice, usd: plainUsd })} />
-                  <span className="mt-1 block h-1 rounded bg-[#312f62]"><span className="block h-1 rounded bg-[#53b9ea]" style={{ width: `${Math.max(0, Math.min(100, row.sharePct))}%` }} /></span>
-                </div>
-              ))}
-            </div>
-          </section>
-          <section className="g-quant mt-8">
-            <PanelHead title="Quant metrics" />
-            <CandleStrip candles={focusChart?.candles.slice(-28) ?? []} />
-            <ExposureBars rows={bars} />
-          </section>
-          <section id="chat" className="g-chat" hidden />
-        </main>
-      </div>
+          )}
+        </div>
+      </header>
+      <PriceBoard
+        prices={state?.tickerPrices ?? []}
+        quotes={state?.quotes ?? []}
+        open={new Set((view?.account.positions ?? []).filter((position) => position.size).map((position) => coinFromPerp(position.symbol)))}
+        reduced={reduced}
+      />
+      <DeskPanels
+        closes={state?.recentCloses ?? []}
+        account={view?.account ?? null}
+        entries={state && !boxOffline(state.strategyBoard?.receivedAt ?? null, state.serverTime) ? (state.strategyBoard?.today?.entries ?? null) : null}
+        entriesCap={state && !boxOffline(state.strategyBoard?.receivedAt ?? null, state.serverTime) ? (state.strategyBoard?.today?.entriesCap ?? null) : null}
+        now={state?.serverTime ?? Date.now()}
+      />
+      <section className="g-wallet fui-panel flex flex-col px-2 py-1">
+        <PanelHead title="Wallet" tag={paperOn ? "PAPER" : view?.account.connected ? "LIVE" : "OFF"} tone={paperOn ? "yellow" : view?.account.connected ? "green" : "red"} />
+        <div className="text-[clamp(1.15rem,2vw,1.7rem)] leading-none font-bold text-[#39ff14]">
+          <Digits value={total == null ? "—" : formatUsd(total)} />
+        </div>
+        <div className="mt-1 space-y-0.5 text-[12px]">
+          <BalanceLine label="Futures" value={futuresBook == null ? "—" : formatUsd(futuresBook)} note={view?.account.staleAt ? `stale ${formatSofiaTime(view.account.staleAt).slice(0, 5)}` : undefined} />
+          <BalanceLine label="Spot" value={view?.spot.connected ? formatUsd(view.spot.totalUsd) : "—"} />
+          <BalanceLine label="Kraken Earn" value={view?.earn.connected ? formatUsd(view.earn.totalUsd) : earnTile(view?.earn)} />
+        </div>
+        {!paperOn && view?.account.message ? <p className="mt-1 break-words text-[11px] leading-tight text-[#ffcc00]">{view.account.message}</p> : null}
+        <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-[12px] uppercase">
+          <Fact label="Unrealized" value={view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"} tone={toneOf(view?.account.unrealizedPnl)} />
+          <Fact label="Available" value={view?.account.connected ? formatUsd(view.account.availableMargin) : "—"} />
+          <Fact label="Open" value={view ? String(openCount) : "—"} />
+          <TotalProfit profit={view?.futuresProfit} />
+        </dl>
+      </section>
+      <section className="g-osc fui-panel flex flex-col px-2 py-1">
+        <PanelHead title="Model-book edge oscillator" tag={focus ? coinName(focus) : "—"} />
+        <div className="min-h-16 flex-1">
+          <Oscillator values={returns} />
+        </div>
+      </section>
+      <section className="g-heat fui-panel flex flex-col px-2 py-1">
+        <PanelHead title="Fill arrival" />
+        <Heatmap cells={heat} />
+        <ul className="mt-1 space-y-0.5 text-[11px] uppercase text-[#8fb4c9]">
+          {charts.slice(0, 5).map((chart) => {
+            const first = chart.candles[0]?.c;
+            const change = first && chart.last ? ((chart.last - first) / first) * 100 : null;
+            return (
+              <li key={chart.symbol} className="flex justify-between gap-2">
+                <span>{coinName(chart.symbol)}</span>
+                <span className={change == null ? "" : change >= 0 ? "text-[#ffcc00]" : "text-[#6aa7ff]"}>{change == null ? "—" : `${change.toFixed(2)}%`}</span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+      <section className="g-shell fui-panel relative h-full min-h-0">
+        <div className="pointer-events-none absolute top-1 right-2 left-2 z-10">
+          <PanelHead title="Trading.exe" literal />
+        </div>
+        <button
+          ref={shell ? avatarRef : undefined}
+          type="button"
+          aria-label="Open chat"
+          aria-expanded={chatOpen}
+          aria-controls="avatar-chat"
+          onClick={() => setChatOpen((open) => !open)}
+          className="absolute inset-0 z-[1] cursor-pointer border-0 bg-transparent p-0"
+        >
+          {shell && <WireGlobe reduced={reduced} spit={spit} />}
+        </button>
+      </section>
       {shellReady && !shell ? (
         <button
           ref={avatarRef}
@@ -463,44 +394,97 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           aria-expanded={chatOpen}
           aria-controls="avatar-chat"
           onClick={() => setChatOpen((open) => !open)}
-          className="fixed right-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom)+var(--keyboard-inset,0px))] z-40 cursor-pointer"
+          className="fixed right-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom)+var(--keyboard-inset,0px))] z-40 h-24 w-24 cursor-pointer border-0 bg-transparent p-0"
         >
           <WireGlobe reduced={reduced} spit={spit} />
         </button>
       ) : null}
+      <section className="g-trades h-full min-h-0 overflow-hidden">
+        {view ? <OpenFuturesTrades account={view.account} prices={state?.tickerPrices ?? []} query={query} paper={paperOn} /> : <Loading label="Loading trades…" />}
+      </section>
+      <section className="g-quant fui-panel flex min-h-0 flex-col px-2 py-1">
+        <PanelHead title="Quant metrics" />
+        <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] gap-1">
+          <CandleStrip candles={focusChart?.candles.slice(-28) ?? []} />
+          <ExposureBars rows={bars} />
+        </div>
+      </section>
+      <section id="activity" className="g-trace fui-panel flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto px-2 pb-0.5 min-[1180px]:pb-0">
+        <div className="grid min-h-0 flex-1 grid-cols-1 min-[1180px]:grid-cols-2 min-[1180px]:grid-rows-[auto_auto_minmax(148px,1fr)]">
+          <div className="mb-0.5 flex shrink-0 items-center justify-between gap-2 pt-0.5 min-[1180px]:contents">
+            <h2 className="panel-literal truncate text-[11px] leading-none tracking-[0.12em] text-[#9fd8ff] uppercase min-[1180px]:pb-0.5 min-[1180px]:pt-0.5">Strategies & Signal watch</h2>
+            <div className="min-[1180px]:flex min-[1180px]:items-center min-[1180px]:justify-end min-[1180px]:border-l min-[1180px]:border-[#1c3b55] min-[1180px]:pt-0.5 min-[1180px]:pb-0.5 min-[1180px]:pl-3">
+              <SignalClock watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} />
+            </div>
+          </div>
+          <div className="min-w-0">
+            <StrategyRows rows={state?.strategyBoard?.rows} closes={state?.recentCloses} now={state?.serverTime} />
+          </div>
+          {state ? (
+            <HealthStrip health={state.strategyBoard?.health ?? null} receivedAt={state.strategyBoard?.receivedAt ?? null} now={state.serverTime} />
+          ) : (
+            <div className="min-[1180px]:border-l min-[1180px]:border-[#1c3b55]" />
+          )}
+          <SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} paper={paperOn} />
+        </div>
+      </section>
+      <section id="chat" className="g-chat" hidden />
+      <section id="balances" className="g-phase fui-panel flex h-full min-h-0 flex-col px-2 py-1">
+        <div className="shrink-0">
+          <PanelHead title="Open risk" tag={paperOn ? "PAPER" : `${risk.slots}/${risk.maxSlots}`} tone="yellow" />
+          <RiskStatLine
+            className="text-[10px] leading-[1.2] uppercase text-[#9fd8ff]"
+            items={openRiskSummaryItems(risk, plainUsd, formatCompact).map((text) => ({ text }))}
+          />
+        </div>
+        <div className="trade-scroll min-h-0 flex-1 space-y-1 overflow-y-auto text-[10px] uppercase">
+          {risk.rows.map((row) => (
+            <div key={row.id} className="min-w-0">
+              <div className="flex items-baseline justify-between gap-1">
+                <span className={row.side === "short" ? "text-[#ff2a6a]" : "text-[#39ff14]"}>
+                  {paperOn ? "PAPER " : ""}{row.coin} {row.side === "short" ? "S" : "L"}
+                </span>
+                <span className={`shrink-0 tabular-nums ${row.pnlUsd != null && row.pnlUsd < 0 ? "text-[#ff2a6a]" : "text-[#39ff14]"}`}>{formatUsd(row.pnlUsd)}</span>
+              </div>
+              <RiskStatLine
+                className="leading-[1.15] text-[#d7f6ff]"
+                items={openRiskRowItems(row, { qty: formatQty, price: formatPrice, usd: plainUsd })}
+              />
+              <span className="mt-0.5 block h-1 bg-[#102033]">
+                <span className="block h-1 bg-[#ffcc00]" style={{ width: `${Math.max(0, Math.min(100, row.sharePct))}%` }} />
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
       {performanceOpen ? <PerformancePanel onClose={() => setPerformanceOpen(false)} /> : null}
       {chatOpen && chatBox
         ? createPortal(
-            <div id="avatar-chat" role="dialog" aria-label="Chat" className="fixed z-50 flex flex-col rounded-[10px] border border-[#312f62] bg-[#1b1942] px-2 py-1" style={{ left: chatBox.left, top: chatBox.top, width: chatBox.width, height: chatBox.height }}>
+            <div
+              id="avatar-chat"
+              role="dialog"
+              aria-label="Chat"
+              className="fui-panel fixed z-50 flex flex-col px-2 py-1"
+              style={{ left: chatBox.left, top: chatBox.top, width: chatBox.width, height: chatBox.height }}
+            >
               <div className="flex items-center justify-between gap-2">
-                <PanelHead title="Chat" />
-                <button type="button" aria-label="Close chat" onClick={() => setChatOpen(false)} className="min-h-11 min-w-11 cursor-pointer text-[18px] text-[#53b9ea]">×</button>
+                <div className="min-w-0 flex-1">
+                  <PanelHead title="Chat" />
+                </div>
+                <button type="button" aria-label="Close chat" onClick={() => setChatOpen(false)} className="mb-1 min-h-11 min-w-11 shrink-0 cursor-pointer text-[18px] leading-none text-[#00f0ff]">
+                  ×
+                </button>
               </div>
               <div className="min-h-0 flex-1 overflow-hidden">
-                {view ? <ActivityStream items={view.items} chatRelay={view.chatRelay} onRefresh={() => void refresh()} query={query} dock /> : <Loading label="Loading chat…" />}
+                <div className="h-full">
+                  {view ? <ActivityStream items={view.items} chatRelay={view.chatRelay} onRefresh={() => void refresh()} query={query} dock /> : <Loading label="Loading chat…" />}
+                </div>
               </div>
             </div>,
             document.body,
           )
         : null}
     </div>
-  );
-}
-
-function EquityGlow({ points }: { points: { ts: number; equity: number }[] }) {
-  if (points.length < 2) return <p className="mt-3 text-[12px] text-[#59588d]">No equity history yet</p>;
-  const width = 640;
-  const height = 280;
-  const values = points.map((point) => point.equity);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  const step = (width - 16) / (points.length - 1);
-  const d = points.map((point, index) => `${index === 0 ? "M" : "L"}${8 + index * step} ${height - 12 - ((point.equity - min) / span) * (height - 28)}`).join(" ");
-  return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="mt-3 h-[280px] w-full" role="img" aria-label="Equity">
-      <path d={d} fill="none" stroke="#ff4dca" strokeWidth="3" strokeLinecap="round" />
-    </svg>
   );
 }
 
