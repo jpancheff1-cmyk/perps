@@ -16,17 +16,17 @@ import { STRATEGIES } from "@/lib/strategy-board";
 import { formatSofiaTime } from "@/lib/time";
 
 const TONE: Record<Tone, string> = {
-  ok: "text-[#39ff14]",
-  warn: "text-[#ffcc00]",
-  bad: "text-[#ff2a6a]",
-  idle: "text-[#5f7d90]",
+  ok: "text-[#50e3c2]",
+  warn: "text-[#ffb844]",
+  bad: "text-[#e3507a]",
+  idle: "text-[#59588d]",
 };
 
 const BADGE: Record<Tone, string> = {
-  ok: "border-[#39ff14] bg-[#39ff14]/10 text-[#39ff14]",
-  warn: "border-[#ffcc00] bg-[#ffcc00]/10 text-[#ffcc00]",
-  bad: "border-[#ff2a6a] bg-[#ff2a6a]/15 text-[#ff2a6a]",
-  idle: "border-[#1c3b55] text-[#5f7d90]",
+  ok: "border-[#50e3c2] bg-[#50e3c2]/10 text-[#50e3c2]",
+  warn: "border-[#ffb844] bg-[#ffb844]/10 text-[#ffb844]",
+  bad: "border-[#e3507a] bg-[#e3507a]/15 text-[#e3507a]",
+  idle: "border-[#312f62] text-[#59588d]",
 };
 
 function hhmm(ms: number | null) {
@@ -84,7 +84,7 @@ export function HealthStrip({ health, receivedAt, now }: { health: StrategyHealt
     <div
       data-health-strip
       data-health-state={offline ? "offline" : overall.tone}
-      className="flex min-h-0 min-w-0 flex-col gap-x-3 overflow-visible text-[10px] leading-none min-[1180px]:flex-row min-[1180px]:border-l min-[1180px]:border-[#1c3b55] min-[1180px]:pl-3"
+      className="flex min-h-0 min-w-0 flex-col gap-x-3 overflow-visible text-[12px] leading-none"
     >
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="mb-1 flex min-h-[18px] items-center justify-between gap-2 uppercase tracking-[0.06em]">
