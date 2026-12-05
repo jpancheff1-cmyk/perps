@@ -19,6 +19,8 @@ export const FEED_GRID: Record<string, { mod: number; off: number }> = {
   short_fund: { mod: 4, off: 0 },
   // 02/06/10/14/18/22 Sofia (00/04/08/12/16/20 UTC in winter).
   cap_long: { mod: 4, off: 0 },
+  // Daily 16:00 UTC, which is 18:00 Sofia.
+  tsmom: { mod: 24, off: 16 },
 };
 
 export type FeedStatus = "ok" | "late" | "missed" | "failed" | "pending" | "none";

@@ -53,6 +53,12 @@ test("cliOrdId prefixes map to the seven live strategies; manuals and unknown ta
   assert.equal(strategyFromCliOrdId("te-cl-ETH-20261205020000-slb2"), "cap_long");
   assert.equal(strategyFromCliOrdId("te-cl-ETH-20261205020000-tstop"), "cap_long");
   assert.equal(strategyFromCliOrdId("te-cl-ETH-20261205020000-close"), "cap_long");
+  assert.equal(strategyFromCliOrdId("te-tm-BNB-20261205180004"), "tsmom");
+  assert.equal(strategyFromCliOrdId("te-tm-BNB-20261205180004-tp"), "tsmom");
+  assert.equal(strategyFromCliOrdId("te-tm-BNB-20261205180004-sl"), "tsmom");
+  assert.equal(strategyFromCliOrdId("te-tm-BNB-20261205180004-slb2"), "tsmom");
+  assert.equal(strategyFromCliOrdId("te-tm-BNB-20261205180004-tstop"), "tsmom");
+  assert.equal(strategyFromCliOrdId("te-tm-BNB-20261205180004-close"), "tsmom");
   assert.equal(strategyFromCliOrdId("te-NEAR-20261129093431"), "trend");
   assert.equal(strategyFromCliOrdId("te-ETH-20261203120000-sl"), "trend");
   assert.equal(strategyFromCliOrdId("te-man-AAVE-20261203161058"), null);
