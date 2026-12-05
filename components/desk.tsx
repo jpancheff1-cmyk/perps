@@ -28,7 +28,7 @@ import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
 import { openRisk, openRiskRowItems, openRiskSummaryItems, type RecordedStop } from "@/lib/open-risk";
 import { CLIENT_POLL_MS } from "@/lib/poll";
 import { formatSofiaTime } from "@/lib/time";
-import type { DeskPayload, MarketCandle, PositionChart } from "@/lib/types";
+import type { AccountPosition, DeskPayload, MarketCandle, PositionChart } from "@/lib/types";
 
 const WireGlobe = dynamic(() => import("@/components/fui/globe").then((mod) => mod.WireGlobe), {
   ssr: false,
@@ -52,6 +52,8 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
   const [paper, setPaper] = useState<PaperSession | null>(null);
   const [beams, setBeams] = useState<BeamTarget[]>([]);
   const [spit, setSpit] = useState(0);
+  const [burst, setBurst] = useState(1);
+  const [simOpens, setSimOpens] = useState<AccountPosition[]>([]);
   const beamSeen = useRef(new Set<string>());
   const beamPrimed = useRef(false);
   const [demoOn, setDemoOn] = useState(false);
@@ -95,8 +97,30 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
     if (!fresh.length) return;
     for (const beam of fresh) beamSeen.current.add(beam.id);
     setBeams((current) => [...current, ...fresh].slice(-8));
+    setBurst(fresh.length);
     setSpit((value) => value + 1);
   }, [state, paper, paperOn]);
+
+  useEffect(() => {
+    if (!demoOn) return;
+    const onSim = (event: Event) => {
+      const detail = (event as CustomEvent<{ symbol?: string; side?: string; coin?: string }>).detail ?? {};
+      const symbol = detail.symbol || "PF_AVAXUSD";
+      const side = detail.side || "long";
+      const coin = detail.coin || "AVAX";
+      setSimOpens((current) => [
+        ...current,
+        { symbol, side, size: 1, entryPrice: 36, unrealizedPnl: 0, leverage: 3, liquidationPrice: null, markPrice: 36, openedAt: Date.now() },
+      ]);
+      window.setTimeout(() => {
+        setBeams((current) => [...current, { id: `sim:${symbol}:${side}:${Date.now()}`, symbol, coin, side, size: 1, paper: false }].slice(-8));
+        setBurst(1);
+        setSpit((value) => value + 1);
+      }, 40);
+    };
+    window.addEventListener("desk-sim-open", onSim);
+    return () => window.removeEventListener("desk-sim-open", onSim);
+  }, [demoOn]);
 
   useEffect(() => {
     if (!paperOn) return;
@@ -383,7 +407,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           onClick={() => setChatOpen((open) => !open)}
           className="absolute inset-0 z-[1] cursor-pointer border-0 bg-transparent p-0"
         >
-          {shell && <WireGlobe reduced={reduced} spit={spit} />}
+          {shell && <WireGlobe reduced={reduced} spit={spit} burst={burst} />}
         </button>
       </section>
       {shellReady && !shell ? (
@@ -396,11 +420,11 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           onClick={() => setChatOpen((open) => !open)}
           className="fixed right-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom)+var(--keyboard-inset,0px))] z-40 h-24 w-24 cursor-pointer border-0 bg-transparent p-0"
         >
-          <WireGlobe reduced={reduced} spit={spit} />
+          <WireGlobe reduced={reduced} spit={spit} burst={burst} />
         </button>
       ) : null}
       <section className="g-trades h-full min-h-0 overflow-hidden">
-        {view ? <OpenFuturesTrades account={view.account} prices={state?.tickerPrices ?? []} query={query} paper={paperOn} /> : <Loading label="Loading trades…" />}
+        {view ? <OpenFuturesTrades account={simOpens.length ? { ...view.account, positions: [...simOpens, ...view.account.positions] } : view.account} prices={state?.tickerPrices ?? []} query={query} paper={paperOn} /> : <Loading label="Loading trades…" />}
       </section>
       <section className="g-quant fui-panel flex min-h-0 flex-col px-2 py-1">
         <PanelHead title="Quant metrics" />
