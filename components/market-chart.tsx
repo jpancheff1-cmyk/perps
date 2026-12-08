@@ -55,7 +55,7 @@ export function MarketChart({
           <span className="sr-only">Pair</span>
           <select aria-label="Pair" value={coin} onChange={(event) => onCoin(event.target.value)} className="h-6 bg-transparent text-[13px] font-semibold text-[#EAECEF]">
             {UNIVERSE.map((item) => (
-              <option key={item} value={item}>{item}/USD</option>
+              <option key={item} value={item} style={{ color: "#000", backgroundColor: "#fff", colorScheme: "light" }}>{item}/USD</option>
             ))}
           </select>
         </label>

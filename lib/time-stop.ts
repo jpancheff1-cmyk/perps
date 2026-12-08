@@ -3,7 +3,7 @@ import type { BoxPosition } from "./strategy-board";
 
 const SOFIA = "Europe/Sofia";
 
-/** "8 Dec 16:00 Sofia". A missing deadline stays a dash; nothing is filled in. */
+/** "8 Dec 16:00" in Europe/Sofia. The column header carries the timezone. A missing deadline stays a dash. */
 export function formatTimeStop(ms: number | null): string {
   if (ms == null || !Number.isFinite(ms)) return "—";
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -16,7 +16,7 @@ export function formatTimeStop(ms: number | null): string {
   }).formatToParts(new Date(ms));
   const pick = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
   const hour = pick("hour") === "24" ? "00" : pick("hour");
-  return `${pick("day")} ${pick("month")} ${hour}:${pick("minute")} Sofia`;
+  return `${pick("day")} ${pick("month")} ${hour}:${pick("minute")}`;
 }
 
 /**

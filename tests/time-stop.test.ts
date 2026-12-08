@@ -20,7 +20,7 @@ test("a time stop maps from the order cid, then a unique coin and side, and stay
   assert.equal(timeStopForPosition({ coin: "BTC", side: "short", cids: ["te-o3-BTC-20261208120000"] }, records), null);
   assert.equal(timeStopForPosition({ coin: "SOL", side: "long", cids: [] }, records), null);
   assert.equal(timeStopForPosition({ coin: "DOGE", side: "long" }, [{ cid: "te-lh-DOGE-20261208000000", coin: "DOGE", side: "long", timeStop: FET }]), FET);
-  assert.equal(formatTimeStop(FET), "8 Dec 16:00 Sofia");
+  assert.equal(formatTimeStop(FET), "8 Dec 16:00");
   assert.equal(formatTimeStop(null), "—");
 });
 
