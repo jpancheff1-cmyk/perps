@@ -289,7 +289,9 @@
 .bn .g-shell { position: static; width: 22px; height: 22px; min-height: 0; background: transparent; border: 0; overflow: hidden; }
 .bn .fui-panel { background: #181a20; border-color: #2b3139; }
 .bn-top,
-.bn-signal-main { display: contents; }
+.bn-signal-main,
+.bn-id,
+.bn-tools { display: contents; }
 @media (max-width: 767px) {
   .bn .g-shell { display: none; }
 }
@@ -457,4 +459,56 @@
 }
 @media (min-width: 700px) and (max-width: 1179px) and (max-height: 520px) {
   .bn-wallet { grid-auto-columns: calc((100cqw - 24px) / 5); }
+}
+/* Narrow portrait: pin only the title row, ticker, and stat boxes. */
+@media (max-width: 480px) and (orientation: portrait) {
+  .bn-top, .bn-nav { display: contents; }
+  .bn-id {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-sizing: border-box;
+    height: calc(32px + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) 8px 0;
+    background: #181a20;
+    border-bottom: 1px solid #2b3139;
+    position: sticky;
+    top: 0;
+    z-index: 42;
+    overflow: hidden;
+  }
+  .bn-id .bn-logo { font-size: 13px; letter-spacing: 0.4px; white-space: nowrap; }
+  .bn-id .bn-chip { height: 18px; min-height: 0; padding: 0 6px; font-size: 12px; flex: 0 1 auto; min-width: 0; }
+  .bn-id .bn-kv { margin-left: auto; font-size: 12px; white-space: nowrap; }
+  .bn .g-feed {
+    position: sticky;
+    top: calc(32px + env(safe-area-inset-top));
+    z-index: 42;
+    height: 26px;
+    min-height: 26px;
+    background: #0b0e11;
+  }
+  .bn .g-feed .min-h-11 { height: 24px; min-height: 0; }
+  .bn-wallet {
+    position: sticky;
+    top: calc(58px + env(safe-area-inset-top));
+    z-index: 42;
+    height: 46px;
+    padding: 3px 4px;
+    gap: 4px;
+    grid-auto-columns: calc((100cqw - 8px) / 3);
+    background: #0b0e11;
+  }
+  .bn-cell { padding: 1px 4px; }
+  .bn-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    order: 3;
+    position: static;
+    padding: 6px 8px;
+    background: #181a20;
+  }
+  .bn-tools .bn-chip.mark { margin-left: 0; }
 }

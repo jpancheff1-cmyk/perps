@@ -308,9 +308,12 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
       <TradeBeam beams={beams} reduced={reduced} />
       <div className="bn-top">
       <header className="g-head bn-nav">
+        <div className="bn-id">
         <h1 className="bn-logo">Mission Control</h1>
         <span className="bn-chip live">{paperOn ? "PAPER" : "LIVE · Kraken Futures"}</span>
         <span className="bn-kv">Watcher <b>{view?.strategyBoard?.health?.watcher?.alive ? "OK" : "—"}</b></span>
+        </div>
+        <div className="bn-tools">
         <span className="bn-kv">{clock || "—"} Sofia</span>
         <span className="bn-chip mark">Updated {clock ? clock.slice(0, 5) : "—"}</span>
         <div className="flex items-center gap-1">
@@ -319,6 +322,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           <button type="button" onClick={() => void lock()} className="h-6 px-2 text-[11px] text-[#EAECEF]">Lock</button>
           <button type="button" onClick={() => { const url = new URL(window.location.href); if (paperOn) url.searchParams.delete("paper"); else url.searchParams.set("paper", "1"); window.location.assign(url.toString()); }} className="h-6 px-2 text-[11px] font-semibold text-[#FCD535]">{paperOn ? "Live" : "Paper"}</button>
           {paperOn && <button type="button" onClick={() => void fetch("/api/paper", { method: "POST" }).then(async (response) => { if (response.ok) setPaper((await response.json()) as PaperSession); })} className="h-6 px-2 text-[11px]">Reset</button>}
+        </div>
         </div>
       </header>
       <PriceBoard prices={livePrices} quotes={liveQuotes} open={new Set((view?.account.positions ?? []).filter((position) => position.size).map((position) => coinFromPerp(position.symbol)))} reduced={reduced} />
