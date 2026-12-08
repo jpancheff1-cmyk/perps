@@ -526,7 +526,7 @@ function OpenRiskBoard({
   return (
     <div className="bn-risk">
       <div className="head">
-        <span>Pair</span><span>Side</span><span>Stop</span><span>TP</span><span>$ at risk</span><span>Time stop</span>
+        <span>Pair</span><span>Side</span><span>Stop</span><span>TP</span><span>$ at risk</span><span>Time stop (Sofia)</span>
       </div>
       <div className="rows">
         {lines.length === 0 ? <div className="row"><span className="mut">No open positions</span></div> : lines.map((row) => (
