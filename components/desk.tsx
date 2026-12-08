@@ -306,10 +306,14 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
   return (
     <div className="fui-grid fui-screen bn relative z-10 pb-[env(safe-area-inset-bottom)]">
       <TradeBeam beams={beams} reduced={reduced} />
+      <div className="bn-top">
       <header className="g-head bn-nav">
+        <div className="bn-id">
         <h1 className="bn-logo">Mission Control</h1>
         <span className="bn-chip live">{paperOn ? "PAPER" : "LIVE · Kraken Futures"}</span>
         <span className="bn-kv">Watcher <b>{view?.strategyBoard?.health?.watcher?.alive ? "OK" : "—"}</b></span>
+        </div>
+        <div className="bn-tools">
         <span className="bn-kv">{clock || "—"} Sofia</span>
         <span className="bn-chip mark">Updated {clock ? clock.slice(0, 5) : "—"}</span>
         <div className="flex items-center gap-1">
@@ -319,7 +323,9 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           <button type="button" onClick={() => { const url = new URL(window.location.href); if (paperOn) url.searchParams.delete("paper"); else url.searchParams.set("paper", "1"); window.location.assign(url.toString()); }} className="h-6 px-2 text-[11px] font-semibold text-[#FCD535]">{paperOn ? "Live" : "Paper"}</button>
           {paperOn && <button type="button" onClick={() => void fetch("/api/paper", { method: "POST" }).then(async (response) => { if (response.ok) setPaper((await response.json()) as PaperSession); })} className="h-6 px-2 text-[11px]">Reset</button>}
         </div>
+        </div>
       </header>
+      <PriceBoard prices={livePrices} quotes={liveQuotes} open={new Set((view?.account.positions ?? []).filter((position) => position.size).map((position) => coinFromPerp(position.symbol)))} reduced={reduced} />
       <section className="g-wallet bn-wallet">
         <LiveStat k={`${chartCoin}/USD`} value={selected?.price ?? null} text={selected?.price == null ? "—" : formatPrice(selected.price)} tone={selected?.change24 == null ? undefined : selected.change24 < 0 ? "down" : selected.change24 > 0 ? "up" : undefined} />
         {selected?.change24 != null ? <ChangePill value={selected.change24} /> : null}
@@ -339,13 +345,16 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
         <TotalProfit profit={view?.futuresProfit} />
         {!paperOn && view?.account.message ? <span className="sr-only">{view.account.message}</span> : null}
       </section>
+      </div>
       <div className="bn-body">
         <div className="bn-col">
           <section className="bn-panel bn-signal min-h-0 flex-1">
+            <div className="bn-signal-main">
             <div className="bn-ph"><span><u>Signal watch</u></span><SignalClock watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} /></div>
             <div className="bn-book min-h-0 overflow-auto">
               <SignalBook watch={view?.signals ?? null} />
               <div hidden><SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} paper={paperOn} /></div>
+            </div>
             </div>
             <SinceDec
               closes={bookCloses}
@@ -390,8 +399,8 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
             <div className="bn-ph"><span><u>Open positions</u></span><span className="bn-chip live">{paperOn ? "PAPER" : `${risk.slots}/${risk.maxSlots}`}</span></div>
             {view ? <OpenFuturesTrades account={view.account} prices={livePrices} query={query} paper={paperOn} /> : <Loading label="Loading trades…" />}
           </section>
-          <div className="flex min-h-0 flex-1 gap-1">
-            <section className="bn-panel min-h-0 flex-1 overflow-hidden">
+          <div className="bn-split flex min-h-0 flex-1 gap-1">
+            <section className="bn-panel bn-closes-wrap min-h-0 flex-1 overflow-hidden">
               <DeskPanels
                 closes={bookCloses}
                 account={view?.account ?? null}
@@ -400,7 +409,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
                 now={state?.serverTime ?? Date.now()}
               />
             </section>
-            <section className="bn-panel min-h-0 overflow-hidden" style={{ width: 238, flex: "none" }}>
+            <section className="bn-panel bn-arrival min-h-0 overflow-hidden" style={{ width: 238, flex: "none" }}>
               <div className="bn-ph"><span><u>P/L arrival</u></span><span className="text-[11px] font-normal text-[#848E9C]">after close</span></div>
               <Arrival health={demoOn ? (view?.strategyBoard?.health ?? null) : (state?.strategyBoard?.health ?? null)} />
               <div hidden>{state ? <HealthStrip health={state.strategyBoard?.health ?? null} receivedAt={state.strategyBoard?.receivedAt ?? null} now={state.serverTime} /> : null}</div>
@@ -416,7 +425,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
               </div>
             </div>
           </section>
-          <section className="bn-panel" style={{ height: 150, flex: "none" }}>
+          <section className="bn-panel bn-equity" style={{ height: 150, flex: "none" }}>
             <div className="bn-ph"><span><u>Equity & P/L</u></span><span className="text-[11px] font-normal text-[#848E9C]">Kraken Futures</span></div>
             <div className="flex min-h-0 flex-1 flex-col px-2 py-1">
               <div className="flex items-end justify-between">
@@ -438,7 +447,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
               <EquitySpark points={equity.points} />
             </div>
           </section>
-          <section className="bn-panel min-h-0 flex-1 overflow-hidden">
+          <section className="bn-panel bn-open-risk min-h-0 flex-1 overflow-hidden">
             <div className="bn-ph"><span><u>Open risk</u></span><span className="text-[10.5px] font-normal text-[#848E9C]">{risk.slots}/{risk.maxSlots} slots</span></div>
             <OpenRiskBoard rows={pricedRows} risk={risk} equity={futuresBook ?? total} margin={view?.account.initialMargin ?? null} stops={view?.strategyBoard?.positions ?? []} />
           </section>
@@ -459,7 +468,6 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           ))}
         </div>
       </section>
-      <PriceBoard prices={livePrices} quotes={liveQuotes} open={new Set((view?.account.positions ?? []).filter((position) => position.size).map((position) => coinFromPerp(position.symbol)))} reduced={reduced} />
       <section id="chat" className="g-chat" hidden />
       {performanceOpen ? <PerformancePanel onClose={() => setPerformanceOpen(false)} /> : null}
       {chatOpen && chatBox

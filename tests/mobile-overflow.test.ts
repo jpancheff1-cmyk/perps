@@ -55,7 +55,7 @@ test("390x844 desk does not scroll sideways", async (t) => {
     const value = measured.result.value as { scrollWidth: number; clientWidth: number; shell: string; orders: number[] };
     assert.ok(value.scrollWidth <= value.clientWidth + 1, `scroll ${value.scrollWidth} client ${value.clientWidth}`);
     assert.equal(value.shell, "none");
-    assert.deepEqual(value.orders, [1, 2, 3, 4, 6, 7, 8, 9]);
+    assert.deepEqual(value.orders, [2, 4, 13, 8, 6, 7, 1, 14]);
     page.ws.close();
   } finally {
     chrome.kill();
