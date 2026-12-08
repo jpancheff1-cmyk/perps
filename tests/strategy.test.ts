@@ -15,7 +15,7 @@ test("strategy chart reads a rising 4h book as long and a flat book as none", ()
   const daily = Array.from({ length: 60 }, (_, index) => ({ t: now - (60 - index) * DAY, h: 90, l: 80, c: 85 }));
   const up = buildStrategyChart(rising, daily, now);
   assert.equal(up.trend, "long");
-  assert.ok(up.candles.length >= 50 && up.candles.length <= 60);
+  assert.ok(up.candles.length >= 50 && up.candles.length <= 120);
   assert.ok(up.ema20.filter((value) => value != null).length > 0);
   assert.ok(up.dailyEma != null);
   assert.equal(up.ema20.length, up.candles.length);

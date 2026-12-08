@@ -134,17 +134,35 @@ export function demoDesk(now = Date.now()): DeskPayload {
       }, 0),
       unrealizedPnl: positions.reduce((sum, position) => sum + (position.unrealizedPnl ?? 0), 0),
       positions,
-      orders: positions.slice(0, 4).map((position) => ({
-        id: `stop-${position.symbol}`,
-        symbol: position.symbol,
-        side: position.side === "short" ? "buy" : "sell",
-        orderType: "stop",
-        limitPrice: null,
-        stopPrice: position.markPrice == null ? null : position.side === "short" ? position.markPrice * 1.02 : position.markPrice * 0.98,
-        size: position.size,
-        reduceOnly: true,
-        receivedTime: now,
-      })),
+      orders: positions.flatMap((position) => {
+        const mark = position.markPrice;
+        const short = position.side === "short";
+        const close = short ? "buy" : "sell";
+        return [
+          {
+            id: `stop-${position.symbol}`,
+            symbol: position.symbol,
+            side: close,
+            orderType: "stop",
+            limitPrice: null,
+            stopPrice: mark == null ? null : short ? mark * 1.04 : mark * 0.96,
+            size: position.size,
+            reduceOnly: true,
+            receivedTime: now,
+          },
+          {
+            id: `tp-${position.symbol}`,
+            symbol: position.symbol,
+            side: close,
+            orderType: "take_profit",
+            limitPrice: mark == null ? null : short ? mark * 0.94 : mark * 1.06,
+            stopPrice: null,
+            size: position.size,
+            reduceOnly: true,
+            receivedTime: now,
+          },
+        ];
+      }),
       updatedAt: now,
     },
     spot: {

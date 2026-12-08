@@ -424,19 +424,8 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
             </div>
           </section>
           <section className="bn-panel min-h-0 flex-1 overflow-hidden">
-            <div className="bn-ph"><span><u>Live vs paper</u></span><span className="text-[10.5px] font-normal text-[#848E9C]">same book, two accounts</span></div>
-            <table className="bn-lvp">
-              <thead><tr><th> </th><th>Live</th><th>Paper</th></tr></thead>
-              <tbody>
-                <tr><td>Equity</td><td>{total == null ? "—" : formatUsd(total)}</td><td>{paper ? formatUsd(paper.equity) : "—"}</td></tr>
-                <tr><td>Available</td><td>{view?.account.connected ? formatUsd(view.account.availableMargin) : "—"}</td><td>—</td></tr>
-                <tr><td>Unrealized</td><td className={view?.account.unrealizedPnl != null && view.account.unrealizedPnl < 0 ? "neg" : "pos"}>{view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"}</td><td>—</td></tr>
-                <tr><td>Open now</td><td className="yel">{openCount}</td><td>{paper ? paper.positions.length : "—"}</td></tr>
-                <tr><td>Closed</td><td>{bookCloses.length}</td><td>{paper ? paper.closed.length : "—"}</td></tr>
-                <tr><td>Closed P/L</td><td>{formatUsd(bookCloses.reduce((sum, trade) => sum + trade.pnlUsd, 0))}</td><td>{paper ? formatUsd(paper.closed.reduce((sum, trade) => sum + trade.pnlUsd, 0)) : "—"}</td></tr>
-                <tr><td>Today</td><td>{equity.todayPnl == null ? "—" : formatUsd(equity.todayPnl)}</td><td>—</td></tr>
-              </tbody>
-            </table>
+            <div className="bn-ph"><span><u>Open risk</u></span><span className="text-[10.5px] font-normal text-[#848E9C]">{risk.slots}/{risk.maxSlots} slots</span></div>
+            <OpenRiskBoard rows={pricedRows} risk={risk} equity={futuresBook ?? total} margin={view?.account.initialMargin ?? null} />
           </section>
         </div>
       </div>
@@ -484,6 +473,61 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
             document.body,
           )
         : null}
+    </div>
+  );
+}
+
+/** Kraken Futures base taker rate. Added to the stop loss as the fee to close. */
+const EXIT_FEE = 0.0005;
+
+function OpenRiskBoard({
+  rows,
+  risk,
+  equity,
+  margin,
+}: {
+  rows: ReturnType<typeof withLivePrices>;
+  risk: ReturnType<typeof openRisk>;
+  equity: number | null;
+  margin: number | null;
+}) {
+  const lines = risk.rows.map((row) => {
+    const live = rows.find((item) => coinName(item.symbol) === row.coin && item.side.toLowerCase() === row.side.toLowerCase());
+    const price = row.price;
+    const target = live?.target ?? null;
+    const tp = price != null && price !== 0 && target != null ? ((row.side === "short" ? price - target : target - price) / price) * 100 : null;
+    const symbol = live?.symbol ?? "";
+    const inverse = symbol.startsWith("PI_") || symbol.startsWith("FI_");
+    const notion = row.size != null && price != null ? (inverse ? Math.abs(row.size) : Math.abs(row.size) * price) : null;
+    const atRisk = row.riskUsd == null ? null : row.riskUsd + (notion ?? 0) * EXIT_FEE;
+    return { ...row, tp, atRisk };
+  });
+  const known = lines.filter((row) => row.atRisk != null);
+  const totalRisk = known.reduce((sum, row) => sum + (row.atRisk ?? 0), 0);
+  const marginPct = margin != null && equity != null && equity > 0 ? (margin / equity) * 100 : null;
+  return (
+    <div className="bn-risk">
+      <div className="head">
+        <span>Pair</span><span>Side</span><span>Stop</span><span>TP</span><span>$ at risk</span><span>Time stop</span>
+      </div>
+      <div className="rows">
+        {lines.length === 0 ? <div className="row"><span className="mut">No open positions</span></div> : lines.map((row) => (
+          <div key={row.id} className="row">
+            <span>{row.coin}</span>
+            <span className={row.side === "short" ? "neg" : "pos"}>{row.side === "short" ? "Short" : "Long"}</span>
+            <span className="neg">{row.stopPct == null ? "—" : `${row.stopPct.toFixed(1)}%`}</span>
+            <span className="pos">{row.tp == null ? "—" : `${row.tp.toFixed(1)}%`}</span>
+            <span>{row.atRisk == null ? "—" : formatUsd(row.atRisk)}</span>
+            <span className="mut">—</span>
+          </div>
+        ))}
+      </div>
+      <div className="foot">
+        <span>{known.length ? formatUsd(totalRisk) : "—"} at risk</span>
+        <span>{risk.notional == null ? "—" : formatCompact(risk.notional)} notional</span>
+        <span>{marginPct == null ? "—" : `${marginPct.toFixed(1)}%`} margin</span>
+        <span>{risk.slots}/{risk.maxSlots}</span>
+      </div>
     </div>
   );
 }
