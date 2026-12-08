@@ -43,5 +43,8 @@ export async function GET(request: NextRequest) {
   }
   const symbol = perpSymbol(coin);
   const [fourHour, daily] = await Promise.all([candles(symbol, "4h"), candles(symbol, "1d")]);
-  return NextResponse.json(buildStrategyChart(fourHour, daily), { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(
+    { ...buildStrategyChart(fourHour, daily), daily: buildStrategyChart(daily, daily) },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

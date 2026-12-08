@@ -5,14 +5,27 @@ import { formatPrice } from "@/lib/format";
 import type { StrategyChart } from "@/lib/strategy-chart";
 import { UNIVERSE } from "@/lib/universe";
 
-export function MarketChart({ coin, onCoin }: { coin: string; onCoin: (coin: string) => void }) {
-  const [chart, setChart] = useState<StrategyChart | null>(null);
+type Book = StrategyChart & { daily?: StrategyChart };
+
+export function MarketChart({
+  coin,
+  onCoin,
+  price,
+  change24,
+}: {
+  coin: string;
+  onCoin: (coin: string) => void;
+  price: number | null;
+  change24: number | null;
+}) {
+  const [interval, setInterval] = useState<"4h" | "1d">("4h");
+  const [chart, setChart] = useState<Book | null>(null);
   useEffect(() => {
     let cancel = false;
     setChart(null);
     void fetch(`/api/strategy?coin=${encodeURIComponent(coin)}`, { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
-      .then((body: StrategyChart | null) => {
+      .then((body: Book | null) => {
         if (!cancel) setChart(body);
       })
       .catch(() => {
@@ -23,35 +36,49 @@ export function MarketChart({ coin, onCoin }: { coin: string; onCoin: (coin: str
     };
   }, [coin]);
 
-  const last = chart?.candles.at(-1);
-  const prev = chart?.candles.at(-2);
-  const change = last && prev && prev.c ? ((last.c - prev.c) / prev.c) * 100 : null;
+  const shown = interval === "1d" && chart?.daily ? chart.daily : chart;
+  const bars = chart?.candles.slice(-6) ?? [];
+  const high = bars.length ? Math.max(...bars.map((bar) => bar.h)) : null;
+  const low = bars.length ? Math.min(...bars.map((bar) => bar.l)) : null;
+  const volume = bars.reduce((sum, bar) => sum + (bar.v ?? 0) * bar.c, 0);
+  const last = price ?? shown?.candles.at(-1)?.c ?? null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#0B0E11] text-[#EAECEF]">
-      <div className="flex shrink-0 items-center gap-3 border-b border-[#2B3139] px-2 py-1">
-        <label className="flex items-center gap-1 text-[13px] font-semibold">
+    <div className="flex h-full min-h-0 flex-col bg-[#181A20] text-[#EAECEF]">
+      <div className="flex shrink-0 items-center gap-4 border-b border-[#2B3139] px-3 py-2">
+        <label className="flex flex-col">
           <span className="sr-only">Pair</span>
-          <select
-            aria-label="Pair"
-            value={coin}
-            onChange={(event) => onCoin(event.target.value)}
-            className="h-7 rounded-sm border border-[#2B3139] bg-[#1E2329] px-2 text-[14px] font-bold text-[#F0B90B]"
-          >
+          <select aria-label="Pair" value={coin} onChange={(event) => onCoin(event.target.value)} className="h-7 bg-transparent text-[18px] font-semibold text-[#EAECEF]">
             {UNIVERSE.map((item) => (
-              <option key={item} value={item}>
-                {item}/USD
-              </option>
+              <option key={item} value={item}>{item}/USD</option>
             ))}
           </select>
+          <span className="text-[11px] text-[#848E9C]">Kraken Futures · perpetual</span>
         </label>
-        <span className="text-[18px] font-semibold tabular-nums">{last ? formatPrice(last.c) : "—"}</span>
-        <span className={`text-[12px] tabular-nums ${change == null ? "text-[#848E9C]" : change >= 0 ? "text-[#0ECB81]" : "text-[#F6465D]"}`}>
-          {change == null ? "—" : `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`}
-        </span>
-        <span className="ml-auto text-[11px] text-[#848E9C]">4h · EMA 20 / 50 · Vol · RSI 14</span>
+        <div className={`text-[20px] font-semibold tabular-nums ${change24 == null ? "" : change24 >= 0 ? "text-[#0ECB81]" : "text-[#F6465D]"}`}>{last == null ? "—" : formatPrice(last)}</div>
+        <Stat k="24h change" v={change24 == null ? "—" : `${change24 >= 0 ? "+" : ""}${change24.toFixed(2)}%`} tone={change24} />
+        <Stat k="24h high" v={high == null ? "—" : formatPrice(high)} />
+        <Stat k="24h low" v={low == null ? "—" : formatPrice(low)} />
+        <Stat k="24h volume (USD)" v={volume > 0 ? volume.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "—"} />
       </div>
-      <div className="min-h-0 flex-1">{chart && chart.candles.length > 2 ? <CandlePane chart={chart} /> : <div className="grid h-full place-items-center text-[12px] text-[#848E9C]">Loading {coin}</div>}</div>
+      <div className="flex h-[30px] shrink-0 items-center gap-2 border-b border-[#232830] px-3 text-[12px] text-[#848E9C]">
+        <span>Time</span>
+        <button type="button" className="rounded-sm bg-[#1E2329] px-1.5 text-[#FCD535]" onClick={() => setInterval("4h")}>4H</button>
+        <button type="button" className="rounded-sm px-1.5 hover:text-[#EAECEF]" onClick={() => setInterval("1d")}>1D</button>
+        <span className="ml-3">MA(20) <b className="text-[#F0B90B]">{shown?.ema20.at(-1) == null ? "—" : formatPrice(shown.ema20.at(-1) as number)}</b></span>
+        <span>MA(50) <b className="text-[#E377E6]">{shown?.ema50.at(-1) == null ? "—" : formatPrice(shown.ema50.at(-1) as number)}</b></span>
+      </div>
+      <div className="min-h-0 flex-1">{shown && shown.candles.length > 2 ? <CandlePane chart={shown} /> : <div className="grid h-full place-items-center text-[12px] text-[#848E9C]">Loading {coin}</div>}</div>
+    </div>
+  );
+}
+
+function Stat({ k, v, tone }: { k: string; v: string; tone?: number | null }) {
+  const color = tone == null ? "text-[#EAECEF]" : tone >= 0 ? "text-[#0ECB81]" : "text-[#F6465D]";
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="text-[11px] text-[#848E9C]">{k}</span>
+      <span className={`text-[12px] font-medium tabular-nums ${color}`}>{v}</span>
     </div>
   );
 }

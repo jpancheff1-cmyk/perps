@@ -17,7 +17,9 @@ test("equity panel is gone and the merged panel keeps the page fixed", () => {
   const screen = desktop.match(/\.fui-screen \{[^}]*\}/);
   assert.equal(desk.includes("Equity & drawdown"), false);
   assert.match(desk, /Strategies & Signal watch/);
-  assert.match(desk, /<StrategyRows rows=\{state\?\.strategyBoard\?\.rows\} closes=\{state\?\.recentCloses\}/);
+  assert.match(desk, /<StrategyRows/);
+  assert.match(desk, /state\?\.strategyBoard\?\.rows/);
+  assert.match(desk, /state\?\.recentCloses/);
   assert.match(desk, /<SignalWatchPanel /);
   assert.match(desk, /<SignalClock /);
   assert.equal(desk.includes('className="trade-scroll min-h-0 flex-1 overflow-y-auto"'), false);

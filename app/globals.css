@@ -67,7 +67,8 @@ body {
 
 @media (min-width: 1180px) {
   .fui-screen {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     height: calc(100vh - 4px);
     margin-bottom: 4px;
     overflow: hidden;
