@@ -8,7 +8,7 @@ import { POST as postBoard } from "../app/api/strategy-board/route.ts";
 import { formatStrategySignal, formatWinRate, parseStrategyBoard, strategyBoard, STRATEGIES } from "../lib/strategy-board.ts";
 import { readStrategyBoard, resetStrategyBoardForTests } from "../lib/strategy-board-store.ts";
 
-const NAMES = ["trend (4h)", "bb_fade", "btc_catchup", "trend_8h", "trend_off1", "trend_off2", "trend_off3", "short_lh", "short_fund", "cap_long", "TSMOM short"];
+const NAMES = ["trend (4h)", "bb_fade", "btc_catchup", "trend_8h", "trend_off1", "trend_off2", "trend_off3", "short_lh", "short_fund", "cap_long", "TSMOM short", "TSMOM long"];
 
 test("equity panel is gone and the merged panel keeps the page fixed", () => {
   const desk = fs.readFileSync(new URL("../components/desk.tsx", import.meta.url), "utf8");
@@ -17,23 +17,23 @@ test("equity panel is gone and the merged panel keeps the page fixed", () => {
   const screen = desktop.match(/\.fui-screen \{[^}]*\}/);
   assert.equal(desk.includes("Equity & drawdown"), false);
   assert.match(desk, /Strategies & Signal watch/);
-  assert.match(desk, /<StrategyRows rows=\{state\?\.strategyBoard\?\.rows\} closes=\{state\?\.recentCloses\}/);
+  assert.match(desk, /<StrategyRows/);
+  assert.match(desk, /state\?\.strategyBoard\?\.rows/);
+  assert.match(desk, /state\?\.recentCloses/);
   assert.match(desk, /<SignalWatchPanel /);
   assert.match(desk, /<SignalClock /);
   assert.equal(desk.includes('className="trade-scroll min-h-0 flex-1 overflow-y-auto"'), false);
   assert.ok(screen);
   assert.match(screen[0], /overflow:\s*hidden/);
-  assert.match(desktop, /\.g-trace \{ grid-area: 4 \/ 2 \/ 5 \/ 5; min-height: 0; overflow-x: hidden; overflow-y: auto; \}/);
+  assert.match(desktop, /\.g-trace \{ grid-area: 4 \/ 2 \/ 5 \/ 3; min-height: 0; overflow-x: hidden; overflow-y: auto; \}/);
   assert.equal(desktop.includes(".g-state {"), false);
-  assert.match(desktop, /grid-template-rows: max-content auto minmax\(96px, 128px\) minmax\(0, 1\.2fr\) minmax\(96px, 0\.18fr\) minmax\(110px, 0\.5fr\)/);
+  assert.match(desktop, /grid-template-rows: max-content 32px minmax\(0, 1\.2fr\) minmax\(210px, 0\.5fr\) 72px/);
   assert.equal(css.includes(".g-trace .signal-list { overflow: visible; }"), false);
   const signals = fs.readFileSync(new URL("../components/signal-watch.tsx", import.meta.url), "utf8");
   assert.match(signals, /signal-list trade-scroll min-h-0 flex-1 overflow-y-auto/);
   assert.match(signals, /signal-watch contents/);
-  assert.match(desk, /grid min-h-0 flex-1 grid-cols-1 min-\[1180px\]:grid-cols-2 min-\[1180px\]:grid-rows-\[auto_auto_minmax\(148px,1fr\)\]/);
-  // header sits in the same 2-col grid so the vertical divider meets the panel top border
-  assert.match(desk, /min-\[1180px\]:contents/);
-  assert.match(desk, /min-\[1180px\]:border-l min-\[1180px\]:border-\[\#1c3b55\] min-\[1180px\]:pt-0\.5 min-\[1180px\]:pb-0\.5 min-\[1180px\]:pl-3/);
+  assert.match(desk, /grid min-h-0 flex-1 grid-cols-1 min-\[1180px\]:grid-cols-\[minmax\(0,1fr\)_320px\] min-\[1180px\]:grid-rows-\[auto_minmax\(0,1fr\)\]/);
+  assert.match(desk, /<HealthStrip /);
   assert.equal(desk.includes('overflow-y-auto px-2 py-0.5'), false);
   assert.match(desk, /overflow-y-auto px-2 pb-0\.5 min-\[1180px\]:pb-0/);
   // divider uses padding, not margin, so the 1px rule is continuous through the 2px header and bottom gaps
@@ -51,7 +51,7 @@ test("equity panel is gone and the merged panel keeps the page fixed", () => {
   assert.equal(desktop.includes("minmax(0, 1.2fr)"), true);
 
   const table = fs.readFileSync(new URL("../components/strategy-board.tsx", import.meta.url), "utf8");
-  for (const label of ["Strategy", "Open", "Today", "Trades", "Win", "P&L today", "P&L all", "Last signal", "Trend 4h", "BB fade", "BTC catch-up", "Trend 8h", "Trend off1", "Trend off2", "Trend off3", "Short LH", "Short fund", "cap_long", "TSMOM short"]) {
+  for (const label of ["Strategy", "Open", "Today", "Trades", "Win", "P&L today", "P&L all", "Last signal", "Trend 4h", "BB fade", "BTC catch-up", "Trend 8h", "Trend off1", "Trend off2", "Trend off3", "Short LH", "Short fund", "cap_long", "TSMOM short", "TSMOM long"]) {
     assert.equal(table.includes(label), true, label);
   }
 });

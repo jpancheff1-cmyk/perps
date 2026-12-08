@@ -1,7 +1,7 @@
 import { alignToBtc, fadeFromCandles, nextSofia4h, rankFades, rankSignals, signalFromCandles, type Ohlc } from "./signals";
 import type { AccountPosition, BotsView, DeskPayload, MarketCandle, PositionChart, Trade } from "./types";
 import { strategyBoard } from "./strategy-board";
-import { UNIVERSE } from "./universe";
+import { perpSymbol, UNIVERSE } from "./universe";
 
 const COINS = [
   ["PF_XBTUSD", "BTC", 64250],
@@ -30,6 +30,55 @@ function series(seed: number, start: number, count: number, step: number): Marke
 }
 
 /** Fixture for local previews only. Not used when the desk is served on Railway. */
+const DEMO_TICKS: [string, number, number][] = [
+  ["BTC", 42910.266, -15.84],
+  ["ETH", 1366.203, -12.66],
+  ["BNB", 429.3756, -13.88],
+  ["XRP", 0.72958824, -10.45],
+  ["SOL", 55.944341, -16.04],
+  ["HYPE", 57.161551, -9.08],
+  ["ZEC", 798.76316, -13.01],
+  ["DOGE", 0.044366031, -19.5],
+  ["LINK", 7.3313099, -13.25],
+  ["ADA", 0.11902897, -13.73],
+  ["XLM", 0.10593788, -5.88],
+  ["NEAR", 2.6964037, -17.33],
+  ["BCH", 160.15122, 0],
+  ["LTC", 33.144476, -15.21],
+  ["AVAX", 5.3230219, -12.06],
+  ["UNI", 3.7388589, -11.92],
+  ["SUI", 0.54872701, -13.04],
+  ["HBAR", 0.043802057, 0],
+  ["TAO", 143.14103, -14.84],
+  ["AAVE", 75.685899, -14.44],
+  ["PEPE", 2.7791e-06, 0],
+  ["CRV", 0.12816971, 0],
+  ["INJ", 4.7570865, 0],
+  ["ENA", 0.085479586, 0],
+  ["FET", 0.093401128, 0],
+  ["SEI", 0.028363652, 0],
+  ["DOT", 0.49287071, 0],
+  ["ARB", 0.097515877, 0],
+  ["POL", 0.058474131, 0],
+  ["STRK", 0.039764206, 0],
+  ["FIL", 0.3939061, 0],
+  ["TIA", 0.22982582, 0],
+  ["PUMP", 0.0021978754, 0],
+  ["DASH", 27.285613, 0],
+  ["ONDO", 0.21707551, -15.2],
+  ["RUNE", 0.40152198, 0],
+  ["TRUMP", 0.72268618, 0],
+  ["PORTAL", 0.0091090357, 0],
+  ["ICP", 1.4549702, 0],
+  ["ATOM", 0.95854366, 0],
+  ["ALGO", 0.10263482, -0.64],
+  ["MON", 0.0077086386, 0],
+  ["LDO", 0.18114566, 0],
+  ["APT", 0.30966032, 0],
+  ["RENDER", 1.0122417, 0],
+  ["ASTER", 0.36790276, -8.04]
+];
+
 export function demoDesk(now = Date.now()): DeskPayload {
   const positions: AccountPosition[] = COINS.slice(0, 6).map(([symbol, , price], index) => {
     const side = index % 3 === 0 ? "short" : "long";
@@ -85,17 +134,35 @@ export function demoDesk(now = Date.now()): DeskPayload {
       }, 0),
       unrealizedPnl: positions.reduce((sum, position) => sum + (position.unrealizedPnl ?? 0), 0),
       positions,
-      orders: positions.slice(0, 4).map((position) => ({
-        id: `stop-${position.symbol}`,
-        symbol: position.symbol,
-        side: position.side === "short" ? "buy" : "sell",
-        orderType: "stop",
-        limitPrice: null,
-        stopPrice: position.markPrice == null ? null : position.side === "short" ? position.markPrice * 1.02 : position.markPrice * 0.98,
-        size: position.size,
-        reduceOnly: true,
-        receivedTime: now,
-      })),
+      orders: positions.flatMap((position) => {
+        const mark = position.markPrice;
+        const short = position.side === "short";
+        const close = short ? "buy" : "sell";
+        return [
+          {
+            id: `stop-${position.symbol}`,
+            symbol: position.symbol,
+            side: close,
+            orderType: "stop",
+            limitPrice: null,
+            stopPrice: mark == null ? null : short ? mark * 1.04 : mark * 0.96,
+            size: position.size,
+            reduceOnly: true,
+            receivedTime: now,
+          },
+          {
+            id: `tp-${position.symbol}`,
+            symbol: position.symbol,
+            side: close,
+            orderType: "take_profit",
+            limitPrice: mark == null ? null : short ? mark * 0.94 : mark * 1.06,
+            stopPrice: null,
+            size: position.size,
+            reduceOnly: true,
+            receivedTime: now,
+          },
+        ];
+      }),
       updatedAt: now,
     },
     spot: {
@@ -172,17 +239,27 @@ export function demoDesk(now = Date.now()): DeskPayload {
         trade: null,
         ts: now - 220_000,
       },
+      { id: "d7", source: "trading.exe", type: "fill", title: "SOL short filled", body: "size 16.4 at 55.94", tradeId: null, trade: null, ts: now - 260_000 },
+      { id: "d8", source: "paperboy", type: "brief", title: "4h scan", body: "BTC still down", tradeId: null, trade: null, ts: now - 300_000 },
+      { id: "d9", source: "you", type: "chat", title: "You", body: "keep the stops", tradeId: null, trade: null, ts: now - 340_000 },
+      { id: "d10", source: "trading.exe", type: "status", title: "stops live", body: "2 open, both armed", tradeId: null, trade: null, ts: now - 380_000 },
+      { id: "d11", source: "paperboy", type: "reply", title: "Paperboy", body: "next close 16:00 Sofia", tradeId: null, trade: null, ts: now - 420_000 },
+      { id: "d12", source: "trading.exe", type: "close", title: "XRP short settled", body: "+18.99", tradeId: null, trade: null, ts: now - 460_000 },
     ],
     trades,
     bots: demoBots(now),
-    recentCloses: [],
+    recentCloses: [
+      { coin: "FET", side: "short", entry: 0.09386, exit: 0.0912, pnlUsd: 2.89, closedAt: now - 3_600_000, size: 1086, openedAt: now - 86_400_000, estimate: false, strategy: "tsmom" },
+      { coin: "APT", side: "short", entry: 0.3146, exit: 0.3052, pnlUsd: 5.13, closedAt: now - 7_200_000, size: 545, openedAt: now - 90_000_000, estimate: false, strategy: "short_lh" },
+      { coin: "XRP", side: "short", entry: 0.7254, exit: 0.673, pnlUsd: 18.99, closedAt: now - 14_000_000, size: 363, openedAt: now - 100_000_000, estimate: false, strategy: "trend_off3" },
+    ],
     lastFillAt: null,
     marketLiqs: [
       { symbol: "PF_XBTUSD", side: "sell", size: 0.42, price: 61240, time: now - 75_000 },
     ],
-    quotes: [],
-    quotesAt: null,
-    tickerPrices: [],
+    quotes: DEMO_TICKS.map(([coin, price, change24]) => ({ coin, price, change24 })),
+    quotesAt: now,
+    tickerPrices: DEMO_TICKS.map(([coin, price, change24]) => ({ symbol: perpSymbol(coin), price, change24 })),
     equity: Array.from({ length: 36 }, (_, index) => {
       const dip = index > 20 && index < 28 ? (index - 20) * 800 : 0;
       return { ts: now - (36 - index) * 3_600_000, equity: 270000 + index * 420 - dip };
@@ -190,8 +267,33 @@ export function demoDesk(now = Date.now()): DeskPayload {
     serverTime: now,
     chatRelay: false,
     forceStopArmed: false,
-    futuresProfit: { profit: null, method: null, depositPct: null, updatedAt: null },
-    strategyBoard: { generated_at: null, rows: strategyBoard(null), health: null, today: null, receivedAt: null },
+    futuresProfit: { profit: 61.68, method: "realized", depositPct: null, updatedAt: now },
+    strategyBoard: {
+      generated_at: new Date(now).toISOString(),
+      rows: strategyBoard(null).map((row) => {
+        if (row.id === "tsmom") return { ...row, open: 6, closedToday: 1, trades: 1, winRate: 1, pnlToday: 2.89, pnlAll: 2.89 };
+        if (row.id === "short_lh") return { ...row, open: 0, closedToday: 5, trades: 5, winRate: 1, pnlToday: 25.64, pnlAll: 25.64 };
+        if (row.id === "trend_off3") return { ...row, open: 0, closedToday: 2, trades: 2, winRate: 1, pnlToday: 55.94, pnlAll: 55.94 };
+        if (row.id === "bb_fade") return { ...row, open: 0, closedToday: 0, trades: 5, winRate: 0.2, pnlToday: 0, pnlAll: -28.56 };
+        return { ...row, open: 0, closedToday: 0, trades: 0, pnlToday: 0, pnlAll: 0 };
+      }),
+      health: {
+        generatedAt: now,
+        watcher: { alive: true, mode: "live", killSwitch: false, heartbeatAgeS: 4, lastTick: now - 4_000, lastTickLateS: 1.2, fastTickOff: false, execAlive: true, execHeartbeatAgeS: 3 },
+        clock: { offsetS: 0.04, checkedAt: now },
+        feeds: strategyBoard(null).map((row, index) => ({
+          key: row.id,
+          close: now - 3_600_000,
+          printed: now - 3_600_000 + (index + 2) * 1_000,
+          lateS: Number((1.4 + index * 0.35).toFixed(1)),
+          outcome: "ok",
+          status: "ok" as const,
+        })),
+      },
+      today: null,
+      positions: [],
+      receivedAt: now,
+    },
     signals: demoSignals(now),
   };
 }

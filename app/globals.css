@@ -67,37 +67,35 @@ body {
 
 @media (min-width: 1180px) {
   .fui-screen {
-    display: grid;
+    display: flex;
+    flex-direction: column;
     height: calc(100vh - 4px);
     margin-bottom: 4px;
     overflow: hidden;
-    grid-template-columns: 0.96fr 1.2fr 1.15fr 1.1fr;
-    /* Row 4 (Wallet / Strategies) may shrink below 268px so Live trades always fits inside calc(100vh - 4px). A 268px floor overflowed shorter viewports (~730px) and overflow:hidden clipped the trades panel bottom border and last row. */
-    /* Row 5 is Trading.exe (.g-shell min-height: 96px). The previous 84px floor left the
-       shell 12px too tall, so it covered the 4px gap and 8px of Open risk (top border + header) at every desktop size. */
-    grid-template-rows: max-content auto minmax(96px, 128px) minmax(0, 1.2fr) minmax(96px, 0.18fr) minmax(110px, 0.5fr);
+    background: #0B0E11;
+    grid-template-columns: 260px minmax(0, 1fr) 300px;
+    /* One screen at 1440x900: header, live prices, chart row, strategies row. minmax(0, 1.2fr) lets the chart shrink before the page scrolls. */
+    grid-template-rows: max-content 32px minmax(0, 1.2fr) minmax(210px, 0.5fr) 72px;
     gap: 4px;
   }
-  .g-head { grid-area: 1 / 1 / 2 / 5; min-height: max-content; overflow: visible; }
-  .g-feed { grid-area: 2 / 1 / 3 / 5; min-height: 36px; }
-  .g-closes { grid-area: 3 / 1 / 4 / 3; min-height: 0; overflow: hidden; }
-  .g-pipeline { grid-area: 3 / 3 / 4 / 5; min-height: 0; overflow: auto; }
-  .g-wallet { grid-area: 4 / 1 / 5 / 2; min-height: 0; overflow: auto; }
-  /* overflow-y auto: PR #58 lets this row shrink so Live trades stay on-screen;
-     without a vertical scroll the shrink-0 strategy table ate the height and
-     clipped the Trend/Fade lists (watch panel height fell to ~0–65px). */
-  .g-trace { grid-area: 4 / 2 / 5 / 5; min-height: 0; overflow-x: hidden; overflow-y: auto; }
-  .g-shell { grid-area: 5 / 1 / 6 / 2; min-height: 96px; }
-  .g-trades { grid-area: 5 / 2 / 7 / 5; }
-  .g-phase { grid-area: 6 / 1 / 7 / 2; }
-  .g-chat { grid-area: 7 / 1 / 8 / 5; display: none; }
+  .g-head { grid-area: 1 / 1 / 2 / 4; min-height: max-content; overflow: visible; }
+  .g-feed { grid-area: 2 / 1 / 3 / 4; min-height: 28px; }
+  .g-closes { grid-area: 3 / 1 / 4 / 2; min-height: 0; overflow: hidden; }
+  .g-osc { grid-area: 3 / 2 / 4 / 3; min-height: 0; overflow: hidden; }
+  .g-trades { grid-area: 3 / 3 / 4 / 4; min-height: 0; }
+  .g-pipeline { grid-area: 4 / 1 / 5 / 2; min-height: 0; overflow: auto; }
+  .g-trace { grid-area: 4 / 2 / 5 / 3; min-height: 0; overflow-x: hidden; overflow-y: auto; }
+  .g-wallet { grid-area: 4 / 3 / 5 / 4; min-height: 0; overflow: auto; }
+  .g-shell { grid-area: 5 / 3 / 6 / 4; min-height: 72px; }
+  .g-phase { grid-area: 5 / 1 / 6 / 3; min-height: 0; }
+  .g-chat { grid-area: 5 / 2 / 6 / 3; display: none; }
   .g-ask, .g-pay { display: none; }
   .g-trades article { padding: 10px 12px; font-size: 14px; }
   .g-trades article.trade-row { padding-top: 7px; padding-bottom: 7px; }
   .g-trades article.trade-row h3,
   .g-trades article.trade-row p { line-height: 1.05; }
   .g-trades h2, .g-trades h3 { font-size: 15px; }
-  .g-osc, .g-heat, .g-quant { display: none; }
+  .g-heat, .g-quant { display: none; }
   .signal-row, .fade-row { line-height: 1.1; padding-top: 1px; padding-bottom: 1px; }
 }
 

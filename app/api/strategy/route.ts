@@ -24,7 +24,11 @@ async function candles(symbol: string, resolution: "4h" | "1d"): Promise<Ohlc[]>
   for (const row of rows) {
     const record = asRecord(row);
     if (!record) continue;
-    const candle = { t: Number(record.time), h: Number(record.high), l: Number(record.low), c: Number(record.close) };
+    const candle: Ohlc = { t: Number(record.time), h: Number(record.high), l: Number(record.low), c: Number(record.close) };
+    const open = Number(record.open);
+    const volume = Number(record.volume);
+    if (Number.isFinite(open)) candle.o = open;
+    if (Number.isFinite(volume)) candle.v = volume;
     if ([candle.t, candle.h, candle.l, candle.c].every(Number.isFinite)) parsed.push(candle);
   }
   return parsed.sort((a, b) => a.t - b.t);
@@ -39,5 +43,8 @@ export async function GET(request: NextRequest) {
   }
   const symbol = perpSymbol(coin);
   const [fourHour, daily] = await Promise.all([candles(symbol, "4h"), candles(symbol, "1d")]);
-  return NextResponse.json(buildStrategyChart(fourHour, daily), { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json(
+    { ...buildStrategyChart(fourHour, daily), daily: buildStrategyChart(daily, daily) },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

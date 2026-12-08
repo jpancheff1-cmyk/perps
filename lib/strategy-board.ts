@@ -14,6 +14,7 @@ export const STRATEGIES = [
   { id: "short_fund", name: "short_fund" },
   { id: "cap_long", name: "cap_long" },
   { id: "tsmom", name: "TSMOM short" },
+  { id: "tsmom_long", name: "TSMOM long" },
 ] as const;
 
 export type StrategyStat = {
@@ -50,6 +51,8 @@ export type StoredStrategyBoard = {
   health?: StrategyHealth | null;
   /** Entries used today (box rule) and the daily cap. Optional. */
   today?: { entries: number | null; entries_cap: number | null } | null;
+  /** Open box positions with their time stops. Optional. */
+  positions?: BoxPosition[];
   /** When the desk received this post (ms, desk clock). Drives "box offline". */
   received_at?: number | null;
 };
@@ -60,6 +63,16 @@ export type StrategyBoardView = {
   health: StrategyHealth | null;
   today: { entries: number | null; entriesCap: number | null } | null;
   receivedAt: number | null;
+  /** Open box positions. Optional: older posts do not carry them. */
+  positions: BoxPosition[];
+};
+
+/** One open position from the box, keyed by its te- cid. timeStop is null when the box omitted it. */
+export type BoxPosition = {
+  cid: string;
+  coin: string | null;
+  side: string | null;
+  timeStop: number | null;
 };
 
 const IDS = new Set(STRATEGIES.map((strategy) => strategy.id));
@@ -171,8 +184,28 @@ export function parseStrategyBoard(body: unknown): { ok: true; board: StoredStra
       strategies: [...byKey.values()],
       health: parseHealth(root.health),
       today: parseToday(root.today),
+      positions: parsePositions(root.positions ?? root.records),
     },
   };
+}
+
+function parsePositions(value: unknown): BoxPosition[] {
+  if (!Array.isArray(value)) return [];
+  const out: BoxPosition[] = [];
+  for (const item of value) {
+    const row = asRecord(item);
+    if (!row) continue;
+    const cidRaw = row.cid ?? row.cliOrdId ?? row.cli_ord_id;
+    const cid = typeof cidRaw === "string" ? cidRaw.trim() : "";
+    if (!cid) continue;
+    const time = optionalTime(row, ["time_stop", "timeStop", "expiry"]);
+    if (!time.ok) continue;
+    const coinRaw = typeof row.coin === "string" ? row.coin.trim().toUpperCase() : "";
+    const sideRaw = typeof row.side === "string" ? row.side.trim().toLowerCase() : "";
+    const side = sideRaw === "short" || sideRaw === "sell" ? "short" : sideRaw === "long" || sideRaw === "buy" ? "long" : null;
+    out.push({ cid, coin: coinRaw || null, side, timeStop: time.value });
+  }
+  return out;
 }
 
 /** Overlay stored numbers on the seven names. Anything the store does not have stays null. */

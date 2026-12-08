@@ -35,7 +35,7 @@ function readStored(): StoredStrategyBoard {
 
 export function readStrategyBoard(): StrategyBoardView {
   const stored = readStored();
-  return { generated_at: stored.generated_at, rows: strategyBoard(stored), health: stored.health ?? null, today: stored.today ? { entries: stored.today.entries, entriesCap: stored.today.entries_cap } : null, receivedAt: stored.received_at ?? null };
+  return { generated_at: stored.generated_at, rows: strategyBoard(stored), health: stored.health ?? null, today: stored.today ? { entries: stored.today.entries, entriesCap: stored.today.entries_cap } : null, receivedAt: stored.received_at ?? null, positions: stored.positions ?? [] };
 }
 
 export function writeStrategyBoard(board: StoredStrategyBoard) {

@@ -10,7 +10,7 @@ import { LIVE_START_MS, type PerformanceReport } from "@/lib/performance";
 const REFRESH_MS = 30_000;
 const SINCE_LABEL = `${new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Sofia", day: "numeric", month: "short", year: "numeric" }).format(new Date(LIVE_START_MS))} 00:00 Sofia`;
 
-export function PerformancePanel({ onClose }: { onClose: () => void }) {
+export function PerformancePanel({ onClose, embedded = false }: { onClose: () => void; embedded?: boolean }) {
   const router = useRouter();
   const titleId = useId();
   const closeRef = useRef(onClose);
@@ -19,6 +19,7 @@ export function PerformancePanel({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (embedded) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") closeRef.current();
     };
@@ -29,7 +30,7 @@ export function PerformancePanel({ onClose }: { onClose: () => void }) {
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = previous;
     };
-  }, []);
+  }, [embedded]);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,7 +65,7 @@ export function PerformancePanel({ onClose }: { onClose: () => void }) {
   const stats = report?.stats;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/75 px-3 py-4 sm:px-5 sm:py-6" onClick={onClose}>
+    <div className={embedded ? "h-full overflow-auto bg-transparent p-2" : "fixed inset-0 z-50 overflow-y-auto bg-black/75 px-3 py-4 sm:px-5 sm:py-6"} onClick={embedded ? undefined : onClose}>
       <div
         role="dialog"
         aria-modal="true"

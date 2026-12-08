@@ -61,11 +61,11 @@ test("the live feed is a scrolling price board for the strategy universe", () =>
   assert.equal(desk.includes("Live feed"), false);
   assert.equal(desk.includes("liquidationFeedLines"), false);
   assert.match(desk, /<PriceBoard/);
-  assert.match(desk, /prices=\{state\?\.tickerPrices/);
-  assert.match(desk, /quotes=\{state\?\.quotes/);
+  assert.match(desk, /tickerPrices/);
+  assert.match(desk, /quotes/);
   const view = fs.readFileSync(new URL("../components/price-board.tsx", import.meta.url), "utf8");
-  // Same red strip and marquee as the old liquidation feed.
-  assert.match(view, /g-feed flex min-h-11 items-center gap-3 overflow-hidden border border-\[#ff5a7a\] bg-\[#3a0a14\]/);
+  // Dark ticker in the Binance shell. The marquee and price flash stay.
+  assert.match(view, /g-feed flex min-h-11 items-center gap-3 overflow-hidden border border-\[#2B3139\] bg-\[#0B0E11\]/);
   assert.match(view, /● Live feed/);
   assert.match(view, /ticker-track/);
   assert.match(view, /duration-500/); // green and red flash when a price changes

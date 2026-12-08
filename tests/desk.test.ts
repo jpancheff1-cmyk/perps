@@ -244,7 +244,7 @@ test("chat opens from the Trading.exe avatar and the chat panel stays hidden", (
   assert.match(desk, /cursor-pointer/);
   assert.match(desk, /event\.key === "Escape"/);
   assert.match(desk, /<section id="chat" className="g-chat" hidden \/>/);
-  assert.match(css, /\.g-chat \{ grid-area: 7 \/ 1 \/ 8 \/ 5; display: none; \}/);
+  assert.match(css, /\.g-chat \{ grid-area: 5 \/ 2 \/ 6 \/ 3; display: none; \}/);
   assert.match(css, /\.g-chat \{[\s\S]*?display:\s*none/);
 });
 
@@ -924,7 +924,7 @@ test("fade closeness uses the closed 4h Bollinger reclaim, prior RSI, and ADX un
   assert.equal(rankedLine?.includes("alignToBtc"), false);
   assert.match(poller, /fadeFromCandles/);
   const css = fs.readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(css, /\.g-trace \{ grid-area: 4 \/ 2 \/ 5 \/ 5; min-height: 0; overflow-x: hidden; overflow-y: auto; \}/);
+  assert.match(css, /\.g-trace \{ grid-area: 4 \/ 2 \/ 5 \/ 3; min-height: 0; overflow-x: hidden; overflow-y: auto; \}/);
   assert.equal(css.includes(".g-state { grid-area:"), false);
   const view = fs.readFileSync(new URL("../components/signal-watch.tsx", import.meta.url), "utf8");
   const fadeUi = view.slice(view.indexOf("function FadeTable"));

@@ -1,33 +1,35 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { ActivityStream } from "@/components/activity-stream";
-import { DeskPanels } from "@/components/desk-panels";
+import { DeskPanels, SinceDec } from "@/components/desk-panels";
 import { PriceBoard } from "@/components/price-board";
 import { SignalClock, SignalWatchPanel } from "@/components/signal-watch";
 import { HealthStrip } from "@/components/health-strip";
-import { boxOffline } from "@/lib/strategy-health";
-import { StrategyRows } from "@/components/strategy-board";
+import { boxOffline, type StrategyHealth } from "@/lib/strategy-health";
+import { LABEL, StrategyRows } from "@/components/strategy-board";
 import { ForceStop } from "@/components/force-stop";
-import { Digits, ExposureBars, Heatmap, Oscillator } from "@/components/fui/widgets";
 import { TradeBeam } from "@/components/trade-beam";
 import { OneUp } from "@/components/one-up";
 import { PerformancePanel } from "@/components/performance-panel";
+import { MarketChart } from "@/components/market-chart";
 import { OpenFuturesTrades } from "@/components/trades-panel";
 import { demoDesk } from "@/lib/demo-desk";
 import { nextBeams, type BeamTarget } from "@/lib/trade-beam";
 import type { PaperSession } from "@/lib/paper";
 import { paperView } from "@/lib/paper-view";
 import { equityStats } from "@/lib/equity-math";
+import { priceBoard } from "@/lib/price-board";
 import { coinFromPerp, perpSymbol, UNIVERSE } from "@/lib/universe";
 import { formatCompact, formatPrice, formatQty, formatUsd } from "@/lib/format";
 import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
 import { openRisk, openRiskRowItems, openRiskSummaryItems, type RecordedStop } from "@/lib/open-risk";
 import { CLIENT_POLL_MS } from "@/lib/poll";
 import { formatSofiaTime } from "@/lib/time";
+import { formatTimeStop, timeStopForPosition } from "@/lib/time-stop";
 import type { DeskPayload, MarketCandle, PositionChart } from "@/lib/types";
 
 const WireGlobe = dynamic(() => import("@/components/fui/globe").then((mod) => mod.WireGlobe), {
@@ -55,6 +57,10 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
   const beamSeen = useRef(new Set<string>());
   const beamPrimed = useRef(false);
   const [demoOn, setDemoOn] = useState(false);
+  const [chartCoin, setChartCoin] = useState("BTC");
+  const [day, setDay] = useState<{ high: number | null; low: number | null; volume: number } | null>(null);
+  const [chatDraft, setChatDraft] = useState("");
+  const [chatSending, setChatSending] = useState(false);
 
   async function refresh() {
     try {
@@ -99,7 +105,6 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
   }, [state, paper, paperOn]);
 
   useEffect(() => {
-    if (!paperOn) return;
     let cancelled = false;
     async function pull() {
       try {
@@ -115,7 +120,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [paperOn]);
+  }, []);
 
   useEffect(() => {
     if (!allowDemo) return;
@@ -245,6 +250,30 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
     };
   }, [router]);
 
+  async function sendChat(event: FormEvent) {
+    event.preventDefault();
+    const message = chatDraft.trim();
+    if (!message || chatSending) return;
+    setChatSending(true);
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message }),
+      });
+      if (response.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      if (response.ok) {
+        setChatDraft("");
+        void refresh();
+      }
+    } finally {
+      setChatSending(false);
+    }
+  }
+
   async function lock() {
     await fetch("/api/auth/logout", { method: "POST" });
     router.replace("/login");
@@ -256,207 +285,175 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
   const futuresBook = view?.account.portfolioValue != null && (view.account.connected || view.account.staleAt) ? view.account.portfolioValue : null;
   const total = view ? connectedTotal(view) : null;
   const charts = view?.charts ?? [];
-  const nodes = globeNodes(charts, view);
-  const focus = nodes[0]?.symbol ?? null;
-  const focusChart = charts.find((chart) => chart.symbol === focus) ?? charts[0];
-  const closes = focusChart?.candles.map((candle) => candle.c) ?? [];
-  const returns = closes.slice(1).map((close, index) => close - closes[index]);
   const openCount = view?.account.positions.filter((position) => position.size).length ?? 0;
-  const heat = fillCells(charts);
-  const bars = exposureRows(view);
   const equity = equityStats(view?.equity ?? [], view?.serverTime ?? Date.now());
   const pricedRows = view ? withLivePrices(buildOpenFutures(view.account.positions, view.account.orders).rows, state?.tickerPrices ?? []) : [];
   const risk = openRisk(pricedRows, charts, equity.current, engineStops(view));
-
+  const livePrices = demoOn ? (view?.tickerPrices ?? []) : (state?.tickerPrices ?? []);
+  const liveQuotes = demoOn ? (view?.quotes ?? []) : (state?.quotes ?? []);
+  const bookCloses = demoOn ? (view?.recentCloses ?? []) : (state?.recentCloses ?? []);
+  const boardRows = demoOn ? view?.strategyBoard?.rows : state?.strategyBoard?.rows;
+  const cells = priceBoard(
+    livePrices,
+    liveQuotes,
+    new Set((view?.account.positions ?? []).filter((position) => position.size).map((position) => coinFromPerp(position.symbol))),
+  );
+  const selected = cells.find((cell) => cell.coin === chartCoin) ?? null;
   return (
-    <div className="fui-grid fui-screen relative z-10 bg-[#070710] text-[#e7f6ff] pb-[env(safe-area-inset-bottom)]">
+    <div className="fui-grid fui-screen bn relative z-10 pb-[env(safe-area-inset-bottom)]">
       <TradeBeam beams={beams} reduced={reduced} />
-      <header className="g-head fui-panel flex flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1">
-        <div className="min-w-0">
-          <h1 className="text-[13px] font-bold tracking-[0.14em] text-[#00f0ff] uppercase">Mission Control</h1>
-          {paperOn && <span className="border border-[#ffcc00] px-1 text-[10px] font-bold text-[#ffcc00]">PAPER</span>}
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <span className="text-lg font-bold text-[#00f0ff] tabular-nums">{clock || "—"}</span>
+      <header className="g-head bn-nav">
+        <h1 className="bn-logo">Mission Control</h1>
+        <span className="bn-chip live">{paperOn ? "PAPER" : "LIVE · Kraken Futures"}</span>
+        <span className="bn-kv">Watcher <b>{view?.strategyBoard?.health?.watcher?.alive ? "OK" : "—"}</b></span>
+        <span className="bn-kv">{clock || "—"} Sofia</span>
+        <span className="bn-chip mark">Updated {clock ? clock.slice(0, 5) : "—"}</span>
+        <div className="flex items-center gap-1">
           {view && <OneUp items={view.items} trades={view.trades} />}
-          <ForceStop
-            compact
-            armed={state?.forceStopArmed ?? false}
-            onDone={() => void refresh()}
-            companion={
-              <button type="button" onClick={() => setPerformanceOpen(true)} className="h-7 bg-[#00f0ff] px-2 text-[11px] font-bold tracking-wide text-[#041018] uppercase">
-                Performance
-              </button>
-            }
-          />
-          <button type="button" onClick={() => void lock()} className="h-7 border border-[#16324a] px-2 text-[11px] uppercase">Lock</button>
-          <button
-            type="button"
-            onClick={() => {
-              const url = new URL(window.location.href);
-              if (paperOn) url.searchParams.delete("paper");
-              else url.searchParams.set("paper", "1");
-              window.location.assign(url.toString());
-            }}
-            className="h-7 border border-[#ffcc00] px-2 text-[11px] font-bold text-[#ffcc00] uppercase"
-          >
-            {paperOn ? "Live" : "Paper"}
-          </button>
-          {paperOn && (
-            <button
-              type="button"
-              onClick={() =>
-                void fetch("/api/paper", { method: "POST" }).then(async (response) => {
-                  if (response.ok) setPaper((await response.json()) as PaperSession);
-                })
-              }
-              className="h-7 border border-[#16324a] px-2 text-[11px] uppercase"
-            >
-              Reset
-            </button>
-          )}
+          <button type="button" onClick={() => setPerformanceOpen(true)} className="h-6 rounded-sm bg-[#FCD535] px-2 text-[11px] font-semibold text-[#181A20]">Performance</button>
+          <button type="button" onClick={() => void lock()} className="h-6 px-2 text-[11px] text-[#EAECEF]">Lock</button>
+          <button type="button" onClick={() => { const url = new URL(window.location.href); if (paperOn) url.searchParams.delete("paper"); else url.searchParams.set("paper", "1"); window.location.assign(url.toString()); }} className="h-6 px-2 text-[11px] font-semibold text-[#FCD535]">{paperOn ? "Live" : "Paper"}</button>
+          {paperOn && <button type="button" onClick={() => void fetch("/api/paper", { method: "POST" }).then(async (response) => { if (response.ok) setPaper((await response.json()) as PaperSession); })} className="h-6 px-2 text-[11px]">Reset</button>}
         </div>
       </header>
-      <PriceBoard
-        prices={state?.tickerPrices ?? []}
-        quotes={state?.quotes ?? []}
-        open={new Set((view?.account.positions ?? []).filter((position) => position.size).map((position) => coinFromPerp(position.symbol)))}
-        reduced={reduced}
-      />
-      <DeskPanels
-        closes={state?.recentCloses ?? []}
-        account={view?.account ?? null}
-        entries={state && !boxOffline(state.strategyBoard?.receivedAt ?? null, state.serverTime) ? (state.strategyBoard?.today?.entries ?? null) : null}
-        entriesCap={state && !boxOffline(state.strategyBoard?.receivedAt ?? null, state.serverTime) ? (state.strategyBoard?.today?.entriesCap ?? null) : null}
-        now={state?.serverTime ?? Date.now()}
-      />
-      <section className="g-wallet fui-panel flex flex-col px-2 py-1">
-        <PanelHead title="Wallet" tag={paperOn ? "PAPER" : view?.account.connected ? "LIVE" : "OFF"} tone={paperOn ? "yellow" : view?.account.connected ? "green" : "red"} />
-        <div className="text-[clamp(1.15rem,2vw,1.7rem)] leading-none font-bold text-[#39ff14]">
-          <Digits value={total == null ? "—" : formatUsd(total)} />
-        </div>
-        <div className="mt-1 space-y-0.5 text-[12px]">
-          <BalanceLine label="Futures" value={futuresBook == null ? "—" : formatUsd(futuresBook)} note={view?.account.staleAt ? `stale ${formatSofiaTime(view.account.staleAt).slice(0, 5)}` : undefined} />
-          <BalanceLine label="Spot" value={view?.spot.connected ? formatUsd(view.spot.totalUsd) : "—"} />
-          <BalanceLine label="Kraken Earn" value={view?.earn.connected ? formatUsd(view.earn.totalUsd) : earnTile(view?.earn)} />
-        </div>
-        {!paperOn && view?.account.message ? <p className="mt-1 break-words text-[11px] leading-tight text-[#ffcc00]">{view.account.message}</p> : null}
-        <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 text-[12px] uppercase">
-          <Fact label="Unrealized" value={view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"} tone={toneOf(view?.account.unrealizedPnl)} />
-          <Fact label="Available" value={view?.account.connected ? formatUsd(view.account.availableMargin) : "—"} />
-          <Fact label="Open" value={view ? String(openCount) : "—"} />
-          <TotalProfit profit={view?.futuresProfit} />
-        </dl>
+      <section className="g-wallet bn-wallet">
+        <div className="bn-stat"><span className="k">{chartCoin}/USD</span><span className="v">{selected?.price == null ? "—" : formatPrice(selected.price)}</span></div>
+        <div className="bn-stat"><span className="k">24h change</span><span className={`v ${selected?.change24 != null && selected.change24 < 0 ? "text-[#F6465D]" : "text-[#0ECB81]"}`}>{selected?.change24 == null ? "—" : `${selected.change24.toFixed(2)}%`}</span></div>
+        <div className="bn-stat"><span className="k">24h high</span><span className="v">{day?.high == null ? "—" : formatPrice(day.high)}</span></div>
+        <div className="bn-stat"><span className="k">24h low</span><span className="v">{day?.low == null ? "—" : formatPrice(day.low)}</span></div>
+        <div className="bn-stat"><span className="k">24h volume</span><span className="v">{day && day.volume > 0 ? day.volume.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "—"}</span></div>
+        <div className="bn-stat"><span className="k">Portfolio</span><span className="v text-[#0ECB81]">{total == null ? "—" : formatUsd(total)}</span></div>
+        <BalanceLine label="Futures" value={futuresBook == null ? "—" : formatUsd(futuresBook)} note={view?.account.staleAt ? `stale ${formatSofiaTime(view.account.staleAt).slice(0, 5)}` : undefined} />
+        <BalanceLine label="Spot" value={view?.spot.connected ? formatUsd(view.spot.totalUsd) : "—"} />
+        <BalanceLine label="Kraken Earn" value={view?.earn.connected ? formatUsd(view.earn.totalUsd) : earnTile(view?.earn)} />
+        <div className="bn-stat"><span className="k">Unrealized</span><span className="v">{view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"}</span></div>
+        <div className="bn-stat"><span className="k">Available</span><span className="v">{view?.account.connected ? formatUsd(view.account.availableMargin) : "—"}</span></div>
+        <div className="bn-stat"><span className="k">Open</span><span className="v">{view ? String(openCount) : "—"}</span></div>
+        <TotalProfit profit={view?.futuresProfit} />
+        {!paperOn && view?.account.message ? <span className="text-[11px] text-[#F0B90B]">{view.account.message}</span> : null}
       </section>
-      <section className="g-osc fui-panel flex flex-col px-2 py-1">
-        <PanelHead title="Model-book edge oscillator" tag={focus ? coinName(focus) : "—"} />
-        <div className="min-h-16 flex-1">
-          <Oscillator values={returns} />
-        </div>
-      </section>
-      <section className="g-heat fui-panel flex flex-col px-2 py-1">
-        <PanelHead title="Fill arrival" />
-        <Heatmap cells={heat} />
-        <ul className="mt-1 space-y-0.5 text-[11px] uppercase text-[#8fb4c9]">
-          {charts.slice(0, 5).map((chart) => {
-            const first = chart.candles[0]?.c;
-            const change = first && chart.last ? ((chart.last - first) / first) * 100 : null;
-            return (
-              <li key={chart.symbol} className="flex justify-between gap-2">
-                <span>{coinName(chart.symbol)}</span>
-                <span className={change == null ? "" : change >= 0 ? "text-[#ffcc00]" : "text-[#6aa7ff]"}>{change == null ? "—" : `${change.toFixed(2)}%`}</span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-      <section className="g-shell fui-panel relative h-full min-h-0">
-        <div className="pointer-events-none absolute top-1 right-2 left-2 z-10">
-          <PanelHead title="Trading.exe" literal />
-        </div>
-        <button
-          ref={shell ? avatarRef : undefined}
-          type="button"
-          aria-label="Open chat"
-          aria-expanded={chatOpen}
-          aria-controls="avatar-chat"
-          onClick={() => setChatOpen((open) => !open)}
-          className="absolute inset-0 z-[1] cursor-pointer border-0 bg-transparent p-0"
-        >
-          {shell && <WireGlobe reduced={reduced} spit={spit} />}
-        </button>
-      </section>
-      {shellReady && !shell ? (
-        <button
-          ref={avatarRef}
-          type="button"
-          aria-label="Open chat"
-          aria-expanded={chatOpen}
-          aria-controls="avatar-chat"
-          onClick={() => setChatOpen((open) => !open)}
-          className="fixed right-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom)+var(--keyboard-inset,0px))] z-40 h-24 w-24 cursor-pointer border-0 bg-transparent p-0"
-        >
-          <WireGlobe reduced={reduced} spit={spit} />
-        </button>
-      ) : null}
-      <section className="g-trades h-full min-h-0 overflow-hidden">
-        {view ? <OpenFuturesTrades account={view.account} prices={state?.tickerPrices ?? []} query={query} paper={paperOn} /> : <Loading label="Loading trades…" />}
-      </section>
-      <section className="g-quant fui-panel flex min-h-0 flex-col px-2 py-1">
-        <PanelHead title="Quant metrics" />
-        <div className="grid min-h-0 flex-1 grid-cols-[1.2fr_1fr] gap-1">
-          <CandleStrip candles={focusChart?.candles.slice(-28) ?? []} />
-          <ExposureBars rows={bars} />
-        </div>
-      </section>
-      <section id="activity" className="g-trace fui-panel flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto px-2 pb-0.5 min-[1180px]:pb-0">
-        <div className="grid min-h-0 flex-1 grid-cols-1 min-[1180px]:grid-cols-2 min-[1180px]:grid-rows-[auto_auto_minmax(148px,1fr)]">
-          <div className="mb-0.5 flex shrink-0 items-center justify-between gap-2 pt-0.5 min-[1180px]:contents">
-            <h2 className="panel-literal truncate text-[11px] leading-none tracking-[0.12em] text-[#9fd8ff] uppercase min-[1180px]:pb-0.5 min-[1180px]:pt-0.5">Strategies & Signal watch</h2>
-            <div className="min-[1180px]:flex min-[1180px]:items-center min-[1180px]:justify-end min-[1180px]:border-l min-[1180px]:border-[#1c3b55] min-[1180px]:pt-0.5 min-[1180px]:pb-0.5 min-[1180px]:pl-3">
-              <SignalClock watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} />
+      <div className="bn-body">
+        <div className="bn-col">
+          <section className="bn-panel bn-signal min-h-0 flex-1">
+            <div className="bn-ph"><span><u>Signal watch</u></span><SignalClock watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} /></div>
+            <div className="bn-book min-h-0 overflow-auto">
+              <SignalBook watch={view?.signals ?? null} />
+              <div hidden><SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} paper={paperOn} /></div>
             </div>
-          </div>
-          <div className="min-w-0">
-            <StrategyRows rows={state?.strategyBoard?.rows} closes={state?.recentCloses} now={state?.serverTime} />
-          </div>
-          {state ? (
-            <HealthStrip health={state.strategyBoard?.health ?? null} receivedAt={state.strategyBoard?.receivedAt ?? null} now={state.serverTime} />
-          ) : (
-            <div className="min-[1180px]:border-l min-[1180px]:border-[#1c3b55]" />
-          )}
-          <SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} paper={paperOn} />
+            <SinceDec
+              closes={bookCloses}
+              account={view?.account ?? null}
+              entries={state && !boxOffline(state.strategyBoard?.receivedAt ?? null, state.serverTime) ? (state.strategyBoard?.today?.entries ?? null) : null}
+              entriesCap={state && !boxOffline(state.strategyBoard?.receivedAt ?? null, state.serverTime) ? (state.strategyBoard?.today?.entriesCap ?? null) : null}
+              now={state?.serverTime ?? view?.serverTime ?? Date.now()}
+            />
+          </section>
+          <section className="bn-panel bn-chat" style={{ height: 244, flex: "none" }}>
+            <div className="bn-ph">
+              <span className="flex items-center gap-2">
+                <section className="g-shell relative h-[22px] w-[22px] shrink-0">
+                  <h2 title="Trading.exe" className="sr-only">Trading.exe</h2>
+                  <button ref={shell ? avatarRef : undefined} type="button" aria-label="Open chat" aria-expanded={chatOpen} aria-controls="avatar-chat" onClick={() => setChatOpen((open) => !open)} className="h-[22px] w-[22px] cursor-pointer overflow-hidden rounded-full">
+                    {shell && <WireGlobe reduced={reduced} spit={spit} compact />}
+                  </button>
+                </section>
+                <u>Trading.exe</u>
+              </span>
+              <span className="text-[10.5px] font-normal text-[#848E9C]">notes and fills</span>
+            </div>
+            <div className="bn-log">
+              {[...(view?.items ?? [])].sort((a, b) => a.ts - b.ts).map((item) => (
+                <p key={item.id}><span className="tm">{formatSofiaTime(item.ts).slice(0, 5)}</span><b>{item.source === "you" ? "You" : item.source === "paperboy" ? "Paperboy" : "Trading.exe"}</b> {item.body || item.title}</p>
+              ))}
+            </div>
+            <form className="bn-inp" onSubmit={(event) => void sendChat(event)}>
+              <input value={chatDraft} onChange={(event) => setChatDraft(event.target.value)} maxLength={2000} placeholder="Message Trading.exe" aria-label="Message Trading.exe" />
+              <button type="submit" disabled={chatSending || !chatDraft.trim()}>Send</button>
+            </form>
+            <div className="bn-stop">
+              <ForceStop armed={state?.forceStopArmed ?? false} onDone={() => void refresh()} />
+            </div>
+          </section>
         </div>
-      </section>
-      <section id="chat" className="g-chat" hidden />
-      <section id="balances" className="g-phase fui-panel flex h-full min-h-0 flex-col px-2 py-1">
+        <div className="bn-col">
+          <section className="g-osc bn-panel min-h-0 overflow-hidden" style={{ flex: "1 1 0" }}>
+            <MarketChart coin={chartCoin} onCoin={setChartCoin} price={selected?.price ?? null} change24={selected?.change24 ?? null} onDay={setDay} />
+          </section>
+          <section className="g-trades h-full min-h-0 overflow-hidden" style={{ height: 168, flex: "none" }}>
+            <div className="bn-ph"><span><u>Open positions</u></span><span className="bn-chip live">{paperOn ? "PAPER" : `${risk.slots}/${risk.maxSlots}`}</span></div>
+            {view ? <OpenFuturesTrades account={view.account} prices={livePrices} query={query} paper={paperOn} /> : <Loading label="Loading trades…" />}
+          </section>
+          <div className="flex min-h-0 flex-1 gap-1">
+            <section className="bn-panel min-h-0 flex-1 overflow-hidden">
+              <DeskPanels
+                closes={bookCloses}
+                account={view?.account ?? null}
+                entries={state && !boxOffline(state.strategyBoard?.receivedAt ?? null, state.serverTime) ? (state.strategyBoard?.today?.entries ?? null) : null}
+                entriesCap={state && !boxOffline(state.strategyBoard?.receivedAt ?? null, state.serverTime) ? (state.strategyBoard?.today?.entriesCap ?? null) : null}
+                now={state?.serverTime ?? Date.now()}
+              />
+            </section>
+            <section className="bn-panel min-h-0 overflow-hidden" style={{ width: 238, flex: "none" }}>
+              <div className="bn-ph"><span><u>P/L arrival</u></span><span className="text-[11px] font-normal text-[#848E9C]">after close</span></div>
+              <Arrival health={demoOn ? (view?.strategyBoard?.health ?? null) : (state?.strategyBoard?.health ?? null)} />
+              <div hidden>{state ? <HealthStrip health={state.strategyBoard?.health ?? null} receivedAt={state.strategyBoard?.receivedAt ?? null} now={state.serverTime} /> : null}</div>
+            </section>
+          </div>
+        </div>
+        <div className="bn-col">
+          <section className="g-trace bn-panel min-h-0 overflow-hidden" style={{ flex: "1.15 1 0" }}>
+            <div className="bn-ph"><span><u>Strategies</u></span><span className="sr-only">Strategies & Signal watch</span></div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-0.5 min-[1180px]:pb-0">
+              <div className="grid min-h-0 flex-1 grid-cols-1 min-[1180px]:grid-cols-[minmax(0,1fr)_320px] min-[1180px]:grid-rows-[auto_minmax(0,1fr)]">
+                <StrategyRows rows={boardRows} closes={bookCloses} now={state?.serverTime ?? view?.serverTime} />
+              </div>
+            </div>
+          </section>
+          <section className="bn-panel" style={{ height: 150, flex: "none" }}>
+            <div className="bn-ph"><span><u>Equity & P/L</u></span><span className="text-[11px] font-normal text-[#848E9C]">Kraken Futures</span></div>
+            <div className="flex min-h-0 flex-1 flex-col px-2 py-1">
+              <div className="flex items-end justify-between">
+                <div>
+                  <div className="text-[10px] text-[#848E9C]">Portfolio value</div>
+                  <div className="text-[20px] font-semibold leading-5 text-[#EAECEF]">{total == null ? "—" : formatUsd(total)}</div>
+                </div>
+                <div className="text-right">
+                  <div className="text-[10px] text-[#848E9C]">Unrealized</div>
+                  <div className={`text-[16px] font-semibold leading-5 ${view?.account.unrealizedPnl != null && view.account.unrealizedPnl < 0 ? "text-[#F6465D]" : "text-[#0ECB81]"}`}>{view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"}</div>
+                </div>
+              </div>
+              <div className="mt-1 grid grid-cols-4 gap-x-2">
+                <Mini k="Margin" v={view?.account.connected && view.account.initialMargin != null ? formatUsd(view.account.initialMargin) : "—"} />
+                <Mini k="Available" v={view?.account.connected ? formatUsd(view.account.availableMargin) : "—"} />
+                <Mini k="Today" v={equity.todayPnl == null ? "—" : formatUsd(equity.todayPnl)} tone={equity.todayPnl} />
+                <Mini k="Open" v={String(openCount)} />
+              </div>
+              <EquitySpark points={equity.points} />
+            </div>
+          </section>
+          <section className="bn-panel min-h-0 flex-1 overflow-hidden">
+            <div className="bn-ph"><span><u>Open risk</u></span><span className="text-[10.5px] font-normal text-[#848E9C]">{risk.slots}/{risk.maxSlots} slots</span></div>
+            <OpenRiskBoard rows={pricedRows} risk={risk} equity={futuresBook ?? total} margin={view?.account.initialMargin ?? null} stops={view?.strategyBoard?.positions ?? []} />
+          </section>
+        </div>
+      </div>
+      <section id="balances" className="g-phase sr-only">
         <div className="shrink-0">
           <PanelHead title="Open risk" tag={paperOn ? "PAPER" : `${risk.slots}/${risk.maxSlots}`} tone="yellow" />
-          <RiskStatLine
-            className="text-[10px] leading-[1.2] uppercase text-[#9fd8ff]"
-            items={openRiskSummaryItems(risk, plainUsd, formatCompact).map((text) => ({ text }))}
-          />
+          <RiskStatLine className="text-[10px] leading-[1.2] uppercase text-[#9fd8ff]" items={openRiskSummaryItems(risk, plainUsd, formatCompact).map((text) => ({ text }))} />
         </div>
         <div className="trade-scroll min-h-0 flex-1 space-y-1 overflow-y-auto text-[10px] uppercase">
           {risk.rows.map((row) => (
-            <div key={row.id} className="min-w-0">
-              <div className="flex items-baseline justify-between gap-1">
-                <span className={row.side === "short" ? "text-[#ff2a6a]" : "text-[#39ff14]"}>
-                  {paperOn ? "PAPER " : ""}{row.coin} {row.side === "short" ? "S" : "L"}
-                </span>
-                <span className={`shrink-0 tabular-nums ${row.pnlUsd != null && row.pnlUsd < 0 ? "text-[#ff2a6a]" : "text-[#39ff14]"}`}>{formatUsd(row.pnlUsd)}</span>
-              </div>
-              <RiskStatLine
-                className="leading-[1.15] text-[#d7f6ff]"
-                items={openRiskRowItems(row, { qty: formatQty, price: formatPrice, usd: plainUsd })}
-              />
-              <span className="mt-0.5 block h-1 bg-[#102033]">
-                <span className="block h-1 bg-[#ffcc00]" style={{ width: `${Math.max(0, Math.min(100, row.sharePct))}%` }} />
-              </span>
+            <div key={row.id}>
+              <span className={`whitespace-nowrap ${row.side === "short" ? "text-[#F6465D]" : "text-[#0ECB81]"}`}>{row.coin}</span>
+              <span className="shrink-0">{formatUsd(row.pnlUsd)}</span>
+              <RiskStatLine className="leading-[1.15]" items={openRiskRowItems(row, { qty: formatQty, price: formatPrice, usd: plainUsd })} />
             </div>
           ))}
         </div>
       </section>
+      <PriceBoard prices={livePrices} quotes={liveQuotes} open={new Set((view?.account.positions ?? []).filter((position) => position.size).map((position) => coinFromPerp(position.symbol)))} reduced={reduced} />
+      <section id="chat" className="g-chat" hidden />
       {performanceOpen ? <PerformancePanel onClose={() => setPerformanceOpen(false)} /> : null}
       {chatOpen && chatBox
         ? createPortal(
@@ -484,6 +481,145 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
             document.body,
           )
         : null}
+    </div>
+  );
+}
+
+/** Kraken Futures base taker rate. Added to the stop loss as the fee to close. */
+const EXIT_FEE = 0.0005;
+
+function OpenRiskBoard({
+  rows,
+  risk,
+  equity,
+  margin,
+  stops,
+}: {
+  rows: ReturnType<typeof withLivePrices>;
+  risk: ReturnType<typeof openRisk>;
+  equity: number | null;
+  margin: number | null;
+  stops: DeskPayload["strategyBoard"]["positions"];
+}) {
+  const lines = risk.rows.map((row) => {
+    const live = rows.find((item) => coinName(item.symbol) === row.coin && item.side.toLowerCase() === row.side.toLowerCase());
+    const price = row.price;
+    const target = live?.target ?? null;
+    const tp = price != null && price !== 0 && target != null ? ((row.side === "short" ? price - target : target - price) / price) * 100 : null;
+    const symbol = live?.symbol ?? "";
+    const inverse = symbol.startsWith("PI_") || symbol.startsWith("FI_");
+    const notion = row.size != null && price != null ? (inverse ? Math.abs(row.size) : Math.abs(row.size) * price) : null;
+    const atRisk = row.riskUsd == null ? null : row.riskUsd + (notion ?? 0) * EXIT_FEE;
+    const timeStop = timeStopForPosition({ coin: row.coin, side: row.side, cids: live?.cids ?? [] }, stops);
+    return { ...row, tp, atRisk, timeStop };
+  });
+  const known = lines.filter((row) => row.atRisk != null);
+  const totalRisk = known.reduce((sum, row) => sum + (row.atRisk ?? 0), 0);
+  const marginPct = margin != null && equity != null && equity > 0 ? (margin / equity) * 100 : null;
+  return (
+    <div className="bn-risk">
+      <div className="head">
+        <span>Pair</span><span>Side</span><span>Stop</span><span>TP</span><span>$ at risk</span><span>Time stop</span>
+      </div>
+      <div className="rows">
+        {lines.length === 0 ? <div className="row"><span className="mut">No open positions</span></div> : lines.map((row) => (
+          <div key={row.id} className="row">
+            <span>{row.coin}</span>
+            <span className={row.side === "short" ? "neg" : "pos"}>{row.side === "short" ? "Short" : "Long"}</span>
+            <span className="neg">{row.stopPct == null ? "—" : `${row.stopPct.toFixed(1)}%`}</span>
+            <span className="pos">{row.tp == null ? "—" : `${row.tp.toFixed(1)}%`}</span>
+            <span>{row.atRisk == null ? "—" : formatUsd(row.atRisk)}</span>
+            <span className="mut">{formatTimeStop(row.timeStop)}</span>
+          </div>
+        ))}
+      </div>
+      <div className="foot">
+        <span>{known.length ? formatUsd(totalRisk) : "—"} at risk</span>
+        <span>{risk.notional == null ? "—" : formatCompact(risk.notional)} notional</span>
+        <span>{marginPct == null ? "—" : `${marginPct.toFixed(1)}%`} margin</span>
+        <span>{risk.slots}/{risk.maxSlots}</span>
+      </div>
+    </div>
+  );
+}
+
+function Mini({ k, v, tone }: { k: string; v: string; tone?: number | null }) {
+  const color = tone == null ? "text-[#EAECEF]" : tone < 0 ? "text-[#F6465D]" : "text-[#0ECB81]";
+  return (
+    <div className="min-w-0">
+      <div className="truncate text-[10px] text-[#848E9C]">{k}</div>
+      <div className={`truncate text-[12px] font-medium tabular-nums ${color}`}>{v}</div>
+    </div>
+  );
+}
+
+function EquitySpark({ points }: { points: { ts: number; equity: number }[] }) {
+  if (points.length < 2) return null;
+  const values = points.map((point) => point.equity);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const w = 380;
+  const h = 36;
+  const d = values.map((value, index) => `${index === 0 ? "M" : "L"}${((index / (values.length - 1)) * w).toFixed(1)},${(h - ((value - min) / span) * (h - 2) - 1).toFixed(1)}`).join(" ");
+  const up = values[values.length - 1] >= values[0];
+  return <svg viewBox={`0 0 ${w} ${h}`} className="mt-1 min-h-0 w-full flex-1" preserveAspectRatio="none" aria-hidden><path d={d} fill="none" stroke={up ? "#0ECB81" : "#F6465D"} strokeWidth="1.5" /></svg>;
+}
+
+function Arrival({ health }: { health: StrategyHealth | null }) {
+  const feeds = health?.feeds ?? [];
+  return (
+    <div className="min-h-0 flex-1 overflow-auto px-2 py-1 text-[11px]">
+      <div className="mb-1 text-[10px] text-[#848E9C]">Feed line after close</div>
+      {feeds.map((feed) => {
+        const late = feed.lateS ?? 0;
+        const ok = feed.status === "ok" && late <= 10;
+        return (
+          <div key={feed.key} className="flex h-[16px] items-center gap-1">
+            <span className="w-[78px] shrink-0 truncate text-[#B7BDC6]">{LABEL[feed.key] ?? feed.key}</span>
+            <span className="relative h-[6px] min-w-0 flex-1 bg-[#2B3139]">
+              <i className="absolute inset-y-0 left-0" style={{ width: `${Math.min(100, (late / 12) * 100)}%`, background: ok ? "#0ECB81" : "#F0B90B" }} />
+            </span>
+            <span className={`w-10 shrink-0 text-right ${ok ? "text-[#0ECB81]" : "text-[#F0B90B]"}`}>{feed.status === "ok" && feed.lateS != null ? `+${feed.lateS.toFixed(1)}s` : "—"}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function SignalBook({ watch }: { watch: DeskPayload["signals"] | null }) {
+  const rows = (watch?.rows ?? []).slice().sort((a, b) => (b.score ?? -1) - (a.score ?? -1)).slice(0, 8);
+  const fades = (watch?.fades ?? []).slice().sort((a, b) => (b.score ?? -1) - (a.score ?? -1)).slice(0, 6);
+  const btc = watch?.rows.find((row) => row.coin === "BTC");
+  const down = btc?.trend === "down";
+  const up = btc?.trend === "up";
+  return (
+    <div className="h-full overflow-hidden text-[11.5px]">
+      <div className="flex h-5 items-center justify-between px-2 text-[10.5px] text-[#B7BDC6]"><span>TREND · EMA20/50 cross + ADX &gt; 30</span></div>
+      {rows.map((row) => (
+        <div key={row.coin} className="grid h-[18px] grid-cols-[52px_64px_36px_minmax(0,1fr)_28px] items-center px-2">
+          <span>{row.coin}</span>
+          <span className={row.trend === "down" ? "text-[#F6465D]" : "text-[#0ECB81]"}>{row.trend === "down" ? "short" : row.trend === "up" ? "long" : "—"}</span>
+          <span className="text-right">{row.adx == null ? "—" : row.adx.toFixed(0)}</span>
+          <span className="truncate pl-2 text-[#848E9C]">{row.status === "in" ? "in position" : row.status === "ready" ? "READY" : row.missing.join(", ") || "—"}</span>
+          <span className="text-right">{row.score ?? "—"}</span>
+        </div>
+      ))}
+      <div className={`flex h-8 items-center gap-2 border-y border-[#2B3139] px-2 ${down ? "text-[#F6465D]" : up ? "text-[#0ECB81]" : "text-[#848E9C]"}`}>
+        <b>{down ? "BTC DOWN" : up ? "BTC UP" : "BTC —"}</b>
+        <span className="text-[10.5px] text-[#848E9C]">{down || up ? `4h EMA20 ${down ? "below" : "above"} EMA50` : "regime from the BTC row"}</span>
+      </div>
+      <div className="flex h-5 items-center px-2 text-[10.5px] text-[#B7BDC6]">FADE · BB reclaim + RSI + ADX &lt; 20</div>
+      {fades.map((row) => (
+        <div key={`fade-${row.coin}`} className="grid h-[18px] grid-cols-[52px_64px_36px_minmax(0,1fr)_28px] items-center px-2">
+          <span>{row.coin}</span>
+          <span className={row.side === "short" ? "text-[#F6465D]" : "text-[#0ECB81]"}>{row.side ?? "—"}</span>
+          <span className="text-right">{row.rsi == null ? "—" : row.rsi.toFixed(0)}</span>
+          <span className="truncate pl-2 text-[#848E9C]">{row.status === "in" ? "in position" : row.missing.join(", ") || "—"}</span>
+          <span className="text-right">{row.score ?? "—"}</span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -603,7 +739,7 @@ function TotalProfit({ profit }: { profit: DeskPayload["futuresProfit"] | undefi
   const tone = value == null || value === 0 ? "text-[#f4fbff]" : value > 0 ? "text-[#39ff14]" : "text-[#ff5a7a]";
   return (
     <div className="relative min-w-0 self-start">
-      <div className="absolute top-0 right-0 flex w-max min-w-full items-baseline justify-between gap-1 whitespace-nowrap rounded border-2 border-solid border-[#39ff14] bg-[#39ff14]/15 px-1 py-px text-[11px] leading-none">
+      <div className="flex flex-col gap-0.5 whitespace-nowrap text-[11px] leading-none">
         <span className="shrink-0 font-medium text-[#d8fff0]">Total profit</span>
         <span className={`shrink-0 font-semibold tabular-nums ${tone}`}>{value == null ? (profit?.error ?? "—") : formatUsd(value)}</span>
       </div>

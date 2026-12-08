@@ -17,6 +17,7 @@ export const LABEL: Record<string, string> = {
   short_fund: "Short fund",
   cap_long: "cap_long",
   tsmom: "TSMOM short",
+  tsmom_long: "TSMOM long",
 };
 
 function count(value: number | null) {
@@ -31,9 +32,19 @@ export function StrategyRows({ rows, closes, now = Date.now() }: { rows?: Strate
   const base = rows ?? strategyBoard(null);
   const list = closes != null ? applyLiveCloseStats(base, closes) : base;
   return (
-    <table className="w-max max-w-full shrink-0 border-collapse text-[10px] leading-none">
+    <table className="w-full table-fixed border-collapse text-[11px] leading-none">
+      <colgroup>
+        <col style={{ width: "78px" }} />
+        <col style={{ width: "30px" }} />
+        <col style={{ width: "34px" }} />
+        <col style={{ width: "38px" }} />
+        <col style={{ width: "30px" }} />
+        <col style={{ width: "56px" }} />
+        <col style={{ width: "52px" }} />
+        <col style={{ width: "68px" }} />
+      </colgroup>
       <thead>
-        <tr className="text-left text-[10px] uppercase tracking-[0.06em] text-[#5f7d90]">
+        <tr className="text-left text-[9px] uppercase tracking-normal text-[#848E9C]">
           <th className="pr-2 pb-px font-medium">Strategy</th>
           <th className="px-1 pb-px text-right font-medium">Open</th>
           <th className="px-1 pb-px text-right font-medium">Today</th>

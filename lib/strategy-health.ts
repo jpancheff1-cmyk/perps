@@ -21,6 +21,12 @@ export const FEED_GRID: Record<string, { mod: number; off: number }> = {
   cap_long: { mod: 4, off: 0 },
   // Daily 16:00 UTC, which is 18:00 Sofia.
   tsmom: { mod: 24, off: 16 },
+  tsmom_long: { mod: 24, off: 16 },
+};
+
+/** TSMOM long went live at 18:50 Sofia on 5 Dec 2026. Earlier grid closes are not misses. */
+const LIVE_FROM: Record<string, number> = {
+  tsmom_long: Date.parse("2026-12-05T16:50:00Z"),
 };
 
 export type FeedStatus = "ok" | "late" | "missed" | "failed" | "pending" | "none";
@@ -192,7 +198,8 @@ export function feedLevel(feed: FeedHealth): HealthLevel {
  * walk the UTC hour grid backwards so the table never shows a close that has not happened yet.
  */
 export function lastPastClose(key: string, now: number, posted: number | null): number | null {
-  if (posted != null && Number.isFinite(posted) && posted <= now) return posted;
+  const from = LIVE_FROM[key];
+  if (posted != null && Number.isFinite(posted) && posted <= now && (from == null || posted >= from)) return posted;
   const grid = FEED_GRID[key];
   if (!grid || !Number.isFinite(now)) return null;
   const hour = 3_600_000;
@@ -200,6 +207,7 @@ export function lastPastClose(key: string, now: number, posted: number | null): 
   const utcHour = (ms: number) => Math.floor(ms / hour) % 24;
   let guard = 0;
   while ((utcHour(t) % grid.mod !== grid.off || t > now) && guard++ < 48) t -= hour;
+  if (from != null && t < from) return null;
   return t;
 }
 

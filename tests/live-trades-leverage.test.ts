@@ -23,13 +23,13 @@ function position(overrides: Partial<AccountPosition> = {}): AccountPosition {
 
 test("Live trades shows the contract leverage in a pill beside the ticker, live only", () => {
   const panel = fs.readFileSync(new URL("../components/trades-panel.tsx", import.meta.url), "utf8");
-  const ticker = panel.indexOf('<h3 className="truncate font-semibold leading-none">{row.symbol}</h3>');
+  const ticker = panel.indexOf('<h3 className="font-semibold leading-none whitespace-nowrap">{pairLabel(row.symbol)}</h3>');
   const leverage = panel.indexOf("formatLeverage(row.leverage)");
   const paperTag = panel.indexOf('{paper && <span className="text-[10px] font-bold text-[#ffcc00]">PAPER</span>}');
   assert.ok(ticker > 0);
   assert.ok(leverage > ticker, "leverage must sit right after the ticker");
   assert.ok(paperTag > leverage, "PAPER tag stays after the leverage pill");
-  assert.match(panel, /import \{ formatLeverage, formatPct, formatPrice, formatUsd, toneClass \}/);
+  assert.match(panel, /import \{ formatLeverage, formatPct, formatPrice, formatQty, formatUsd, toneClass \}/);
   assert.match(panel, /\{!paper && row\.leverage != null && Number\.isFinite\(row\.leverage\) && row\.leverage > 0 && \(/);
   assert.match(panel, /data-trade-leverage=\{row\.symbol\}/);
   assert.equal(panel.includes("formatLeverage(5)"), false);

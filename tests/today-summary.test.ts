@@ -112,5 +112,5 @@ test("the old Last scan / Last trade line is gone and the TODAY strip keeps the 
   assert.equal(panel.includes("Last scan"), false);
   assert.equal(panel.includes("lastPaperboyScan"), false);
   const css = fs.readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(css, /\.g-pipeline \{ grid-area: 3 \/ 3 \/ 4 \/ 5; min-height: 0; overflow: auto; \}/);
+  assert.match(css, /\.g-pipeline \{ grid-area: 4 \/ 1 \/ 5 \/ 2; min-height: 0; overflow: auto; \}/);
 });

@@ -42,6 +42,8 @@ export type FuturesOrder = {
   size: number | null;
   reduceOnly: boolean;
   receivedTime: number | null;
+  /** Box client order id, when Kraken echoes it (te-tm-…, te-tl-…, te-man-…). */
+  cliOrdId?: string | null;
 };
 
 export type AccountPayload = {

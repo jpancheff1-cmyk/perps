@@ -11,7 +11,7 @@ const EYES = [
   { cx: 316, cy: 188 },
 ] as const;
 
-export function WireGlobe({ reduced, spit = 0 }: { reduced: boolean; spit?: number }) {
+export function WireGlobe({ reduced, spit = 0, compact = false }: { reduced: boolean; spit?: number; compact?: boolean }) {
   const orb = useRef<SVGSVGElement>(null);
   const eyes = useRef<SVGGElement>(null);
   const look = useRef({ x: 0, y: 0 });
@@ -71,11 +71,26 @@ export function WireGlobe({ reduced, spit = 0 }: { reduced: boolean; spit?: numb
     };
   }, [reduced]);
 
+  if (compact) {
+    return (
+      <svg ref={orb} data-avatar-orb viewBox="20 20 472 472" className="block h-[22px] w-[22px]" role="img" aria-label="Avatar">
+        <circle cx="256" cy="256" r="236" fill="#fff" />
+        <g ref={eyes}>
+          {EYES.map((eye) => (
+            <g key={eye.cx} transform={`translate(${eye.cx} ${eye.cy})`}>
+              <rect x={-EYE.length / 2} y={-EYE.thick / 2} width={EYE.length} height={EYE.thick} rx={EYE.thick / 2} fill="#000" transform={`scale(1 ${blink})`} />
+            </g>
+          ))}
+        </g>
+      </svg>
+    );
+  }
+
   return (
     <div className="relative h-full w-full">
       <div className={`absolute left-1/2 top-1/2 ${reduced ? "-translate-x-1/2 -translate-y-1/2" : "avatar-bob"}`}>
         <div className={reduced ? "" : reacting ? "avatar-spit" : "avatar-breathe"}>
-          <svg ref={orb} data-avatar-orb viewBox="20 20 472 472" className="h-[84px] w-[84px]" role="img" aria-label="Avatar">
+          <svg ref={orb} data-avatar-orb viewBox="20 20 472 472" className={compact ? "h-7 w-7" : "h-[84px] w-[84px]"} role="img" aria-label="Avatar">
             <circle cx="256" cy="256" r="236" fill="#fff" />
             <g ref={eyes}>
               {EYES.map((eye) => (
