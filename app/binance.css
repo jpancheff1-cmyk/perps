@@ -123,6 +123,8 @@
   font-weight: 600;
 }
 .bn-ph u { text-decoration: none; color: #fcd535; }
+.bn .g-closes h2,
+.bn .g-pipeline h2 { color: #fcd535; }
 .bn-tabs {
   height: 228px;
   flex: none;
