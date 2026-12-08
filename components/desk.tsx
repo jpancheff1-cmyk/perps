@@ -321,21 +321,21 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
         </div>
       </header>
       <section className="g-wallet bn-wallet">
-        <LiveStat k={`${chartCoin}/USD`} value={selected?.price ?? null} text={selected?.price == null ? "—" : formatPrice(selected.price)} />
+        <LiveStat k={`${chartCoin}/USD`} value={selected?.price ?? null} text={selected?.price == null ? "—" : formatPrice(selected.price)} accent="gold" />
         {selected?.change24 != null ? <ChangePill value={selected.change24} /> : null}
         <LiveStat k="24h high" value={selectedTicker?.high24 ?? day?.high ?? null} text={selectedTicker?.high24 != null ? formatPrice(selectedTicker.high24) : day?.high == null ? "—" : formatPrice(day.high)} />
         <LiveStat k="24h low" value={selectedTicker?.low24 ?? day?.low ?? null} text={selectedTicker?.low24 != null ? formatPrice(selectedTicker.low24) : day?.low == null ? "—" : formatPrice(day.low)} />
-        {btcCell?.price != null ? <LiveStat k="BTC" value={btcCell.price} text={`${formatPrice(btcCell.price)} ${btcCell.change24 == null ? "" : `${btcCell.change24 >= 0 ? "+" : ""}${btcCell.change24.toFixed(2)}%`}`} tone={btcCell.change24 == null ? undefined : btcCell.change24 < 0 ? "down" : "up"} /> : null}
-        {selectedTicker?.fundingRate != null ? <LiveStat k="Funding" value={selectedTicker.fundingRate} text={`${selectedTicker.fundingRate >= 0 ? "+" : ""}${(selectedTicker.fundingRate * 100).toFixed(4)}%`} tone={selectedTicker.fundingRate < 0 ? "down" : "up"} /> : null}
-        <div className="bn-stat"><span className="k">Next hour</span><span className="v">{nextHourLeft()}</span></div>
-        <LiveStat k="Portfolio" value={total} text={total == null ? "—" : formatUsd(total)} />
+        {btcCell?.price != null ? <LiveStat k="BTC" value={btcCell.change24 ?? btcCell.price} text={`${formatPrice(btcCell.price)}${btcCell.change24 == null ? "" : ` ${btcCell.change24.toFixed(2)}%`}`} tone={btcCell.change24 == null ? undefined : btcCell.change24 < 0 ? "down" : "up"} accent="gold" /> : null}
+        {selectedTicker?.fundingRate != null ? <LiveStat k="Funding" value={selectedTicker.fundingRate} text={`${(selectedTicker.fundingRate * 100).toFixed(4)}%`} tone={selectedTicker.fundingRate < 0 ? "down" : "up"} /> : null}
+        <div className="bn-stat cyan"><span className="k">Next hour</span><span className="v">{nextHourLeft()}</span></div>
+        <LiveStat k="Portfolio" value={total} text={total == null ? "—" : formatUsd(total)} accent="gold" />
         {todayPnl != null ? <LiveStat k="Today P&L" value={todayPnl} text={formatUsd(todayPnl)} tone={todayPnl < 0 ? "down" : todayPnl > 0 ? "up" : undefined} /> : null}
-        {risk.totalUsd != null ? <LiveStat k="Open risk" value={risk.totalUsd} text={formatUsd(risk.totalUsd)} /> : null}
-        <BalanceLine label="Futures" value={futuresBook == null ? "—" : formatUsd(futuresBook)} note={view?.account.staleAt ? `stale ${formatSofiaTime(view.account.staleAt).slice(0, 5)}` : undefined} />
-        <BalanceLine label="Kraken Earn" value={view?.earn.connected ? formatUsd(view.earn.totalUsd) : earnTile(view?.earn)} />
-        <LiveStat k="Unrealized" value={view?.account.connected ? view.account.unrealizedPnl : null} text={view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"} tone={view?.account.unrealizedPnl == null ? undefined : view.account.unrealizedPnl < 0 ? "down" : view.account.unrealizedPnl > 0 ? "up" : undefined} />
-        <LiveStat k="Available" value={view?.account.connected ? view.account.availableMargin : null} text={view?.account.connected ? formatUsd(view.account.availableMargin) : "—"} />
-        <LiveStat k="Open" value={view ? openCount : null} text={view ? String(openCount) : "—"} />
+        {risk.totalUsd != null ? <LiveStat k="Open risk" value={risk.totalUsd} text={formatUsd(risk.totalUsd).replace(/^\+/, "")} accent="orange" /> : null}
+        <BalanceLine label="Futures" value={futuresBook == null ? "—" : formatUsd(futuresBook)} note={view?.account.staleAt ? `stale ${formatSofiaTime(view.account.staleAt).slice(0, 5)}` : undefined} accent="gold" />
+        <BalanceLine label="Kraken Earn" value={view?.earn.connected ? formatUsd(view.earn.totalUsd) : earnTile(view?.earn)} accent="gold" />
+        <LiveStat k="Unrealized" value={view?.account.connected ? view.account.unrealizedPnl : null} text={view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"} tone={view?.account.unrealizedPnl == null ? undefined : view.account.unrealizedPnl < 0 ? "down" : "up"} />
+        <LiveStat k="Available" value={view?.account.connected ? view.account.availableMargin : null} text={view?.account.connected ? formatUsd(view.account.availableMargin) : "—"} accent="gold" />
+        <LiveStat k="Open" value={view ? openCount : null} text={view ? String(openCount) : "—"} accent="gold" />
         <TotalProfit profit={view?.futuresProfit} />
         {!paperOn && view?.account.message ? <span className="text-[11px] text-[#F0B90B]">{view.account.message}</span> : null}
       </section>
@@ -573,13 +573,14 @@ function usePulse(name: string, value: number | null) {
   return dir;
 }
 
-function LiveStat({ k, value, text, tone }: { k: string; value: number | null; text: string; tone?: "up" | "down" }) {
+function LiveStat({ k, value, text, tone, accent }: { k: string; value: number | null; text: string; tone?: "up" | "down"; accent?: "gold" | "orange" | "cyan" }) {
   const flash = usePulse(k, value);
-  const color = tone === "up" ? "text-[#0ECB81]" : tone === "down" ? "text-[#F6465D]" : "";
+  const arrow = tone === "up" ? "▲ " : tone === "down" ? "▼ " : "";
+  const shown = tone ? text.replace(/^[+-]/, "") : text;
   return (
-    <div className={`bn-stat${flash ? ` bn-flash ${flash}` : ""}`}>
+    <div className={`bn-stat${accent ? ` ${accent}` : ""}${tone ? ` ${tone}` : ""}${flash ? ` bn-flash ${flash}` : ""}`}>
       <span className="k">{k}</span>
-      <span className={`v ${color}`}>{text}</span>
+      <span className="v">{arrow}{shown}</span>
     </div>
   );
 }
@@ -587,7 +588,7 @@ function LiveStat({ k, value, text, tone }: { k: string; value: number | null; t
 function ChangePill({ value }: { value: number }) {
   const flash = usePulse("24h", value);
   const tone = value < 0 ? "down" : "up";
-  return <span className={`bn-pill ${tone}${flash ? ` bn-flash ${flash}` : ""}`}>{value >= 0 ? "+" : ""}{value.toFixed(2)}%</span>;
+  return <span className={`bn-pill ${tone}${flash ? ` bn-flash ${flash}` : ""}`}>{tone === "up" ? "▲" : "▼"} {Math.abs(value).toFixed(2)}%</span>;
 }
 
 function Mini({ k, v, tone }: { k: string; v: string; tone?: number | null }) {
@@ -784,11 +785,12 @@ function exposureRatio(state: DeskPayload | null) {
 function TotalProfit({ profit }: { profit: DeskPayload["futuresProfit"] | undefined }) {
   const value = profit?.profit ?? null;
   const flash = usePulse("total-profit", value);
-  const tone = value == null || value === 0 ? "" : value > 0 ? "text-[#0ECB81]" : "text-[#F6465D]";
+  const tone = value == null || value === 0 ? "" : value > 0 ? "up" : "down";
+  const arrow = tone === "up" ? "▲ " : tone === "down" ? "▼ " : "";
   return (
-    <div className={`bn-stat${flash ? ` bn-flash ${flash}` : ""}`}>
+    <div className={`bn-stat${tone ? ` ${tone}` : ""}${flash ? ` bn-flash ${flash}` : ""}`}>
       <span className="k">Total profit</span>
-      <span className={`v ${tone}`}>{value == null ? (profit?.error ?? "—") : formatUsd(value)}</span>
+      <span className="v">{value == null ? (profit?.error ?? "—") : `${arrow}${formatUsd(value).replace(/^[+-]/, "")}`}</span>
     </div>
   );
 }
@@ -840,9 +842,9 @@ function CandleStrip({ candles }: { candles: MarketCandle[] }) {
   );
 }
 
-function BalanceLine({ label, value, note }: { label: string; value: string; note?: string }) {
+function BalanceLine({ label, value, note, accent }: { label: string; value: string; note?: string; accent?: "gold" }) {
   return (
-    <div className="flex items-baseline justify-between gap-2">
+    <div className={`bn-stat flex items-baseline justify-between gap-2${accent ? ` ${accent}` : ""}`}>
       <span className="text-[11px] uppercase text-[#9fd8ff]">{label}</span>
       <span className="text-right text-[14px] font-semibold tabular-nums text-[#f4fbff]">
         {value}

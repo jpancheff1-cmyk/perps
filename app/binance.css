@@ -196,6 +196,16 @@
 .bn-wallet > div { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 .bn-stat .k, .bn-wallet span:first-child { font-size: 10.5px; color: #848e9c; font-weight: 400; white-space: nowrap; }
 .bn-stat .v, .bn-wallet span:last-child { font-size: 12px; font-weight: 600; color: #eaecef; white-space: nowrap; }
+.bn-wallet .bn-stat.gold > .k,
+.bn-wallet .bn-stat.gold > span:first-child { color: #f0b90b; }
+.bn-wallet .bn-stat.orange > .k,
+.bn-wallet .bn-stat.orange > .v { color: #f6a623; }
+.bn-wallet .bn-stat.cyan > .k,
+.bn-wallet .bn-stat.cyan > .v { color: #3ec7e0; }
+.bn-wallet .bn-stat.up > .k,
+.bn-wallet .bn-stat.up > .v { color: #0ecb81; }
+.bn-wallet .bn-stat.down > .k,
+.bn-wallet .bn-stat.down > .v { color: #f6465d; }
 @media (min-width: 1180px) {
   .bn .g-head { order: 0; }
   .bn .g-feed { order: 1; }
