@@ -44,17 +44,17 @@ export function PriceBoard({ prices, quotes, open, reduced = false }: { prices: 
       <span
         key={`${copy}-${cell.coin}`}
         {...(copy === "a" ? { "data-price-coin": cell.coin } : { "aria-hidden": true })}
-        className={`mr-6 inline-block rounded-sm px-1 ${cell.open ? "bg-[#6b1a2c] text-white ring-1 ring-[#ff8aa0]" : ""}`}
+        className={`mr-4 inline-block rounded-sm px-1 text-[11px] ${cell.open ? "bg-[#1E2329] text-white ring-1 ring-[#F0B90B]" : ""}`}
       >
-        <span className={cell.open ? "font-bold text-white" : "text-[#ffc2cf]"}>{cell.coin}</span>{" "}
+        <span className={cell.open ? "font-bold text-[#FCD535]" : "text-[#B7BDC6]"}>{cell.coin}</span>{" "}
         <span
           className={`rounded-sm px-0.5 tabular-nums transition-colors duration-500 ${
-            flash[cell.coin] === "up" ? "bg-[#39ff14]/30 text-[#b6ffa6]" : flash[cell.coin] === "down" ? "bg-[#ff2a6a]/45 text-white" : "text-[#ffe8ee]"
+            flash[cell.coin] === "up" ? "bg-[#0ECB81]/30 text-[#0ECB81]" : flash[cell.coin] === "down" ? "bg-[#F6465D]/45 text-white" : "text-[#EAECEF]"
           }`}
         >
           {formatPrice(cell.price)}
         </span>{" "}
-        <span className={`tabular-nums ${cell.change24 == null ? "text-[#ffc2cf]" : cell.change24 > 0 ? "text-[#39ff14]" : cell.change24 < 0 ? "text-[#ff8aa0]" : "text-[#ffe8ee]"}`}>{formatPct(cell.change24)}</span>
+        <span className={`tabular-nums ${cell.change24 == null ? "text-[#848E9C]" : cell.change24 > 0 ? "text-[#0ECB81]" : cell.change24 < 0 ? "text-[#F6465D]" : "text-[#EAECEF]"}`}>{formatPct(cell.change24)}</span>
       </span>
     ));
 

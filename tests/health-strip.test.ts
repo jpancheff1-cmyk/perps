@@ -181,7 +181,7 @@ test("the strip sits beside the strategy table and the page stays fixed", () => 
   assert.match(view, /min-\[1180px\]:border-l min-\[1180px\]:border-\[#1c3b55\]/);
   assert.equal(view.includes("border-b border-solid"), false);
   assert.equal(view.includes("min-[1180px]:ml-3"), false);
-  assert.match(desk, /min-\[1180px\]:grid-cols-2 min-\[1180px\]:grid-rows-\[auto_auto_minmax\(0,1fr\)\]/);
+  assert.match(desk, /min-\[1180px\]:grid-cols-\[minmax\(0,1fr\)_320px\] min-\[1180px\]:grid-rows-\[auto_minmax\(0,1fr\)\]/);
   const signals = fs.readFileSync(new URL("../components/signal-watch.tsx", import.meta.url), "utf8");
   assert.match(signals, /min-\[1180px\]:border-l min-\[1180px\]:border-\[#1c3b55\] min-\[1180px\]:pb-0\.5 min-\[1180px\]:pl-3/);
   assert.equal(view.includes("overflow-hidden"), false);

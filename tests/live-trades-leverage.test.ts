@@ -23,7 +23,7 @@ function position(overrides: Partial<AccountPosition> = {}): AccountPosition {
 
 test("Live trades shows the contract leverage in a pill beside the ticker, live only", () => {
   const panel = fs.readFileSync(new URL("../components/trades-panel.tsx", import.meta.url), "utf8");
-  const ticker = panel.indexOf('<h3 className="truncate font-semibold leading-none">{row.symbol}</h3>');
+  const ticker = panel.indexOf('<h3 className="font-semibold leading-none whitespace-nowrap">{pairLabel(row.symbol)}</h3>');
   const leverage = panel.indexOf("formatLeverage(row.leverage)");
   const paperTag = panel.indexOf('{paper && <span className="text-[10px] font-bold text-[#ffcc00]">PAPER</span>}');
   assert.ok(ticker > 0);

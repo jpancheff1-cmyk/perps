@@ -243,7 +243,7 @@ export function demoDesk(now = Date.now()): DeskPayload {
     serverTime: now,
     chatRelay: false,
     forceStopArmed: false,
-    futuresProfit: { profit: null, method: null, depositPct: null, updatedAt: null },
+    futuresProfit: { profit: 61.68, method: "realized", depositPct: null, updatedAt: now },
     strategyBoard: {
       generated_at: new Date(now).toISOString(),
       rows: strategyBoard(null).map((row) => {
@@ -253,7 +253,19 @@ export function demoDesk(now = Date.now()): DeskPayload {
         if (row.id === "bb_fade") return { ...row, open: 0, closedToday: 0, trades: 5, winRate: 0.2, pnlToday: 0, pnlAll: -28.56 };
         return { ...row, open: 0, closedToday: 0, trades: 0, pnlToday: 0, pnlAll: 0 };
       }),
-      health: null,
+      health: {
+        generatedAt: now,
+        watcher: { alive: true, mode: "live", killSwitch: false, heartbeatAgeS: 4, lastTick: now - 4_000, lastTickLateS: 1.2, fastTickOff: false, execAlive: true, execHeartbeatAgeS: 3 },
+        clock: { offsetS: 0.04, checkedAt: now },
+        feeds: strategyBoard(null).map((row, index) => ({
+          key: row.id,
+          close: now - 3_600_000,
+          printed: now - 3_600_000 + (index + 2) * 1_000,
+          lateS: Number((1.4 + index * 0.35).toFixed(1)),
+          outcome: "ok",
+          status: "ok" as const,
+        })),
+      },
       today: null,
       receivedAt: now,
     },

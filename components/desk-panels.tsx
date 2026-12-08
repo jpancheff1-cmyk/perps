@@ -107,7 +107,7 @@ function Head({ title, tag, tone = "cyan" }: { title: string; tag: string; tone?
   const color = tone === "green" ? "text-[#39ff14]" : tone === "yellow" ? "text-[#ffcc00]" : "text-[#00f0ff]";
   return (
     <div className="flex items-center justify-between gap-2">
-      <h2 className="truncate text-[11px] tracking-[0.12em] text-[#9fd8ff] uppercase">{title}</h2>
+      <h2 className="truncate text-[11px] tracking-[0.12em] text-[#FCD535] uppercase">{title}</h2>
       <span className={`shrink-0 text-[10px] uppercase ${color}`}>{tag}</span>
     </div>
   );

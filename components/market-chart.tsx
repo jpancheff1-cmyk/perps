@@ -12,11 +12,13 @@ export function MarketChart({
   onCoin,
   price,
   change24,
+  onDay,
 }: {
   coin: string;
   onCoin: (coin: string) => void;
   price: number | null;
   change24: number | null;
+  onDay?: (stats: { high: number | null; low: number | null; volume: number }) => void;
 }) {
   const [interval, setInterval] = useState<"4h" | "1d">("4h");
   const [chart, setChart] = useState<Book | null>(null);
@@ -42,6 +44,9 @@ export function MarketChart({
   const low = bars.length ? Math.min(...bars.map((bar) => bar.l)) : null;
   const volume = bars.reduce((sum, bar) => sum + (bar.v ?? 0) * bar.c, 0);
   const last = price ?? shown?.candles.at(-1)?.c ?? null;
+  useEffect(() => {
+    onDay?.({ high, low, volume });
+  }, [high, low, volume, onDay]);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#181A20] text-[#EAECEF]">
@@ -56,29 +61,15 @@ export function MarketChart({
           <span className="text-[11px] text-[#848E9C]">Kraken Futures · perpetual</span>
         </label>
         <div className={`text-[20px] font-semibold tabular-nums ${change24 == null ? "" : change24 >= 0 ? "text-[#0ECB81]" : "text-[#F6465D]"}`}>{last == null ? "—" : formatPrice(last)}</div>
-        <Stat k="24h change" v={change24 == null ? "—" : `${change24 >= 0 ? "+" : ""}${change24.toFixed(2)}%`} tone={change24} />
-        <Stat k="24h high" v={high == null ? "—" : formatPrice(high)} />
-        <Stat k="24h low" v={low == null ? "—" : formatPrice(low)} />
-        <Stat k="24h volume (USD)" v={volume > 0 ? volume.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "—"} />
       </div>
       <div className="flex h-[30px] shrink-0 items-center gap-2 border-b border-[#232830] px-3 text-[12px] text-[#848E9C]">
         <span>Time</span>
-        <button type="button" className="rounded-sm bg-[#1E2329] px-1.5 text-[#FCD535]" onClick={() => setInterval("4h")}>4H</button>
-        <button type="button" className="rounded-sm px-1.5 hover:text-[#EAECEF]" onClick={() => setInterval("1d")}>1D</button>
+        <button type="button" className={`rounded-sm px-1.5 ${interval === "4h" ? "bg-[#1E2329] text-[#FCD535]" : "hover:text-[#EAECEF]"}`} onClick={() => setInterval("4h")}>4H</button>
+        <button type="button" className={`rounded-sm px-1.5 ${interval === "1d" ? "bg-[#1E2329] text-[#FCD535]" : "hover:text-[#EAECEF]"}`} onClick={() => setInterval("1d")}>1D</button>
         <span className="ml-3">MA(20) <b className="text-[#F0B90B]">{shown?.ema20.at(-1) == null ? "—" : formatPrice(shown.ema20.at(-1) as number)}</b></span>
         <span>MA(50) <b className="text-[#E377E6]">{shown?.ema50.at(-1) == null ? "—" : formatPrice(shown.ema50.at(-1) as number)}</b></span>
       </div>
       <div className="min-h-0 flex-1">{shown && shown.candles.length > 2 ? <CandlePane chart={shown} /> : <div className="grid h-full place-items-center text-[12px] text-[#848E9C]">Loading {coin}</div>}</div>
-    </div>
-  );
-}
-
-function Stat({ k, v, tone }: { k: string; v: string; tone?: number | null }) {
-  const color = tone == null ? "text-[#EAECEF]" : tone >= 0 ? "text-[#0ECB81]" : "text-[#F6465D]";
-  return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-[11px] text-[#848E9C]">{k}</span>
-      <span className={`text-[12px] font-medium tabular-nums ${color}`}>{v}</span>
     </div>
   );
 }
@@ -115,7 +106,7 @@ function CandlePane({ chart }: { chart: StrategyChart }) {
     return drawing;
   };
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="h-full w-full" role="img" aria-label={`${chart.trend} 4h candles`}>
+    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="h-full w-full" role="img" aria-label={`${chart.trend} 4h candles`}>
       {candles.map((candle, index) => {
         const open = candle.o ?? candles[index - 1]?.c ?? candle.c;
         const up = candle.c >= open;

@@ -35,7 +35,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr) 360px;
+  grid-template-columns: 332px minmax(0, 1fr) 410px;
   gap: 4px;
   padding: 4px;
   background: #0b0e11;
@@ -107,13 +107,24 @@
 .bn-pairrow.on { background: #1e2329; }
 .bn-wallet {
   display: flex;
-  gap: 16px;
+  flex-wrap: nowrap;
+  gap: 10px;
   align-items: center;
-  height: 28px;
-  padding: 0 12px;
+  height: 56px;
+  padding: 0 14px;
   background: #181a20;
   border-bottom: 1px solid #2b3139;
   overflow: hidden;
+}
+.bn-wallet > div { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.bn-stat .k, .bn-wallet span:first-child { font-size: 11px; color: #848e9c; font-weight: 400; white-space: nowrap; }
+.bn-stat .v, .bn-wallet span:last-child { font-size: 13px; font-weight: 600; color: #eaecef; white-space: nowrap; }
+@media (min-width: 1180px) {
+  .bn .g-head { order: 0; }
+  .bn .g-feed { order: 1; }
+  .bn .g-wallet { order: 2; }
+  .bn .bn-body { order: 3; }
+  .bn .g-phase { order: 4; }
 }
 .bn .g-feed {
   height: 26px;
@@ -122,12 +133,21 @@
   border-color: #2b3139;
   background: #0b0e11;
 }
-.bn .g-closes { max-height: none; height: auto; flex: 1; }
+.bn .g-closes { max-height: 188px; height: auto; flex: 0 0 auto; }
+.bn .g-pipeline { flex: 0 0 auto; }
 .bn .g-head, .bn .g-feed, .bn .g-wallet, .bn .g-trades, .bn .g-osc, .bn .g-closes, .bn .g-pipeline, .bn .g-trace, .bn .g-phase, .bn .g-shell, .bn .g-heat, .bn .g-quant {
   grid-area: auto;
 }
 .bn .g-trades, .bn .g-osc { min-height: 0; background: #181a20; }
-.bn .g-shell { position: absolute; right: 8px; bottom: 34px; width: 72px; height: 72px; z-index: 5; background: transparent; border: 0; }
+.bn .ticker-track { animation: none; transform: none; }
+.bn .g-feed .min-w-0 { mask-image: linear-gradient(90deg, #000 94%, transparent); }
+.bn .g-trades { display: flex; flex-direction: column; border: 1px solid #2b3139; }
+.bn-stop .grid { grid-template-columns: 1fr; }
+.bn-stop button { width: 100%; height: 34px; }
+.bn .g-trades > .fui-panel { border: 0; background: transparent; padding: 2px 6px; }
+.bn .g-trades h2 { display: none; }
+.bn .g-trace td, .bn .g-trace th { height: 22px; }
+.bn .g-shell { position: static; width: 28px; height: 28px; background: transparent; border: 0; }
 .bn .fui-panel { background: #181a20; border-color: #2b3139; }
 @media (max-width: 767px) {
   .bn .g-shell { display: none; }
