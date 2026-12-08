@@ -35,4 +35,9 @@ test("an executed fill triggers one beam and a repeat does not", () => {
   assert.equal(opened.length, 1);
   assert.equal(opened[0]?.symbol, "PF_SOLUSD");
   assert.equal(opened[0]?.paper, false);
+  const closed = fill("close-1", "ETH");
+  closed.trade = closed.trade ? { ...closed.trade, status: "closed", side: "long" } : null;
+  const stop = { id: "stop-1", source: "trading.exe", type: "move", title: "stop", body: null, tradeId: "ETH", trade: closed.trade, ts: 4 } as ActivityItem;
+  seen.add("pos:PF_ETHUSD:long");
+  assert.equal(nextBeams([closed, stop], [{ symbol: "PF_ETHUSD", side: "long", size: 1 }], seen).length, 0);
 });

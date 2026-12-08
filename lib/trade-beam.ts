@@ -18,6 +18,8 @@ export function nextBeams(items: ActivityItem[], positions: OpenLike[], seen: Se
   const filled = new Set<string>();
   for (const item of items) {
     if (item.type !== "fill" || !item.trade?.coin) continue;
+    // Closes, stops and take-profits are not a new open. Only an opening fill spits.
+    if (item.trade.status === "closed") continue;
     filled.add(perpSymbol(item.trade.coin));
     if (seen.has(item.id)) continue;
     const symbol = perpSymbol(item.trade.coin);
