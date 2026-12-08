@@ -34,6 +34,8 @@ test("position prices use the public mark for every contract, including ones out
     { symbol: "PF_XBTUSD", price: 100 },
     { symbol: "PI_XRPUSD", price: 0.51 },
   ]);
+  const funded = parseTickerPrices({ tickers: [{ symbol: "PF_APTUSD", markPrice: 0.36, change24h: -1.5, high24h: 0.37, low24h: 0.34, relativeFundingRate: 0.00002 }] });
+  assert.deepEqual(funded[0], { symbol: "PF_APTUSD", price: 0.36, change24: -1.5, high24: 0.37, low24: 0.34, fundingRate: 0.00002 });
   assert.ok(TICKER_PRICE_TTL_MS >= 5_000 && TICKER_PRICE_TTL_MS <= 10_000);
   const panel = fs.readFileSync(new URL("../components/trades-panel.tsx", import.meta.url), "utf8");
   assert.match(panel, /price \{formatPrice\(row\.mark\)\}/);

@@ -28,7 +28,7 @@ import { formatCompact, formatPrice, formatQty, formatUsd } from "@/lib/format";
 import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
 import { openRisk, openRiskRowItems, openRiskSummaryItems, type RecordedStop } from "@/lib/open-risk";
 import { CLIENT_POLL_MS } from "@/lib/poll";
-import { formatSofiaTime } from "@/lib/time";
+import { formatSofiaTime, startOfSofiaDay } from "@/lib/time";
 import { formatTimeStop, timeStopForPosition } from "@/lib/time-stop";
 import type { DeskPayload, MarketCandle, PositionChart } from "@/lib/types";
 
@@ -299,6 +299,10 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
     new Set((view?.account.positions ?? []).filter((position) => position.size).map((position) => coinFromPerp(position.symbol))),
   );
   const selected = cells.find((cell) => cell.coin === chartCoin) ?? null;
+  const selectedTicker = livePrices.find((row) => coinFromPerp(row.symbol) === chartCoin) ?? null;
+  const btcCell = cells.find((cell) => cell.coin === "BTC") ?? null;
+  const sofiaMidnight = view ? startOfSofiaDay(new Date(view.serverTime)) : null;
+  const todayPnl = sofiaMidnight == null ? null : bookCloses.filter((trade) => trade.closedAt >= sofiaMidnight).reduce((sum, trade) => sum + trade.pnlUsd, 0);
   return (
     <div className="fui-grid fui-screen bn relative z-10 pb-[env(safe-area-inset-bottom)]">
       <TradeBeam beams={beams} reduced={reduced} />
@@ -317,18 +321,21 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
         </div>
       </header>
       <section className="g-wallet bn-wallet">
-        <div className="bn-stat"><span className="k">{chartCoin}/USD</span><span className="v">{selected?.price == null ? "—" : formatPrice(selected.price)}</span></div>
-        <div className="bn-stat"><span className="k">24h change</span><span className={`v ${selected?.change24 != null && selected.change24 < 0 ? "text-[#F6465D]" : "text-[#0ECB81]"}`}>{selected?.change24 == null ? "—" : `${selected.change24.toFixed(2)}%`}</span></div>
-        <div className="bn-stat"><span className="k">24h high</span><span className="v">{day?.high == null ? "—" : formatPrice(day.high)}</span></div>
-        <div className="bn-stat"><span className="k">24h low</span><span className="v">{day?.low == null ? "—" : formatPrice(day.low)}</span></div>
-        <div className="bn-stat"><span className="k">24h volume</span><span className="v">{day && day.volume > 0 ? day.volume.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "—"}</span></div>
-        <div className="bn-stat"><span className="k">Portfolio</span><span className="v text-[#0ECB81]">{total == null ? "—" : formatUsd(total)}</span></div>
+        <LiveStat k={`${chartCoin}/USD`} value={selected?.price ?? null} text={selected?.price == null ? "—" : formatPrice(selected.price)} />
+        {selected?.change24 != null ? <ChangePill value={selected.change24} /> : null}
+        <LiveStat k="24h high" value={selectedTicker?.high24 ?? day?.high ?? null} text={selectedTicker?.high24 != null ? formatPrice(selectedTicker.high24) : day?.high == null ? "—" : formatPrice(day.high)} />
+        <LiveStat k="24h low" value={selectedTicker?.low24 ?? day?.low ?? null} text={selectedTicker?.low24 != null ? formatPrice(selectedTicker.low24) : day?.low == null ? "—" : formatPrice(day.low)} />
+        {btcCell?.price != null ? <LiveStat k="BTC" value={btcCell.price} text={`${formatPrice(btcCell.price)} ${btcCell.change24 == null ? "" : `${btcCell.change24 >= 0 ? "+" : ""}${btcCell.change24.toFixed(2)}%`}`} tone={btcCell.change24 == null ? undefined : btcCell.change24 < 0 ? "down" : "up"} /> : null}
+        {selectedTicker?.fundingRate != null ? <LiveStat k="Funding" value={selectedTicker.fundingRate} text={`${selectedTicker.fundingRate >= 0 ? "+" : ""}${(selectedTicker.fundingRate * 100).toFixed(4)}%`} tone={selectedTicker.fundingRate < 0 ? "down" : "up"} /> : null}
+        <div className="bn-stat"><span className="k">Next hour</span><span className="v">{nextHourLeft()}</span></div>
+        <LiveStat k="Portfolio" value={total} text={total == null ? "—" : formatUsd(total)} />
+        {todayPnl != null ? <LiveStat k="Today P&L" value={todayPnl} text={formatUsd(todayPnl)} tone={todayPnl < 0 ? "down" : todayPnl > 0 ? "up" : undefined} /> : null}
+        {risk.totalUsd != null ? <LiveStat k="Open risk" value={risk.totalUsd} text={formatUsd(risk.totalUsd)} /> : null}
         <BalanceLine label="Futures" value={futuresBook == null ? "—" : formatUsd(futuresBook)} note={view?.account.staleAt ? `stale ${formatSofiaTime(view.account.staleAt).slice(0, 5)}` : undefined} />
-        <BalanceLine label="Spot" value={view?.spot.connected ? formatUsd(view.spot.totalUsd) : "—"} />
         <BalanceLine label="Kraken Earn" value={view?.earn.connected ? formatUsd(view.earn.totalUsd) : earnTile(view?.earn)} />
-        <div className="bn-stat"><span className="k">Unrealized</span><span className="v">{view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"}</span></div>
-        <div className="bn-stat"><span className="k">Available</span><span className="v">{view?.account.connected ? formatUsd(view.account.availableMargin) : "—"}</span></div>
-        <div className="bn-stat"><span className="k">Open</span><span className="v">{view ? String(openCount) : "—"}</span></div>
+        <LiveStat k="Unrealized" value={view?.account.connected ? view.account.unrealizedPnl : null} text={view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"} tone={view?.account.unrealizedPnl == null ? undefined : view.account.unrealizedPnl < 0 ? "down" : view.account.unrealizedPnl > 0 ? "up" : undefined} />
+        <LiveStat k="Available" value={view?.account.connected ? view.account.availableMargin : null} text={view?.account.connected ? formatUsd(view.account.availableMargin) : "—"} />
+        <LiveStat k="Open" value={view ? openCount : null} text={view ? String(openCount) : "—"} />
         <TotalProfit profit={view?.futuresProfit} />
         {!paperOn && view?.account.message ? <span className="text-[11px] text-[#F0B90B]">{view.account.message}</span> : null}
       </section>
@@ -543,6 +550,46 @@ function OpenRiskBoard({
   );
 }
 
+function nextHourLeft(now = Date.now()) {
+  const start = startOfSofiaDay(new Date(now));
+  const next = start + (Math.floor((now - start) / 3_600_000) + 1) * 3_600_000;
+  const left = Math.max(0, next - now);
+  const minutes = Math.floor(left / 60_000);
+  const seconds = Math.floor((left % 60_000) / 1000);
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function usePulse(name: string, value: number | null) {
+  const prev = useRef<{ name: string; value: number | null }>({ name, value });
+  const [dir, setDir] = useState<"up" | "down" | null>(null);
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = { name, value };
+    if (before.name !== name || before.value == null || value == null || before.value === value) return;
+    setDir(value > before.value ? "up" : "down");
+    const id = window.setTimeout(() => setDir(null), 1400);
+    return () => window.clearTimeout(id);
+  }, [name, value]);
+  return dir;
+}
+
+function LiveStat({ k, value, text, tone }: { k: string; value: number | null; text: string; tone?: "up" | "down" }) {
+  const flash = usePulse(k, value);
+  const color = tone === "up" ? "text-[#0ECB81]" : tone === "down" ? "text-[#F6465D]" : "";
+  return (
+    <div className={`bn-stat${flash ? ` bn-flash ${flash}` : ""}`}>
+      <span className="k">{k}</span>
+      <span className={`v ${color}`}>{text}</span>
+    </div>
+  );
+}
+
+function ChangePill({ value }: { value: number }) {
+  const flash = usePulse("24h", value);
+  const tone = value < 0 ? "down" : "up";
+  return <span className={`bn-pill ${tone}${flash ? ` bn-flash ${flash}` : ""}`}>{value >= 0 ? "+" : ""}{value.toFixed(2)}%</span>;
+}
+
 function Mini({ k, v, tone }: { k: string; v: string; tone?: number | null }) {
   const color = tone == null ? "text-[#EAECEF]" : tone < 0 ? "text-[#F6465D]" : "text-[#0ECB81]";
   return (
@@ -736,13 +783,12 @@ function exposureRatio(state: DeskPayload | null) {
 
 function TotalProfit({ profit }: { profit: DeskPayload["futuresProfit"] | undefined }) {
   const value = profit?.profit ?? null;
-  const tone = value == null || value === 0 ? "text-[#f4fbff]" : value > 0 ? "text-[#39ff14]" : "text-[#ff5a7a]";
+  const flash = usePulse("total-profit", value);
+  const tone = value == null || value === 0 ? "" : value > 0 ? "text-[#0ECB81]" : "text-[#F6465D]";
   return (
-    <div className="relative min-w-0 self-start">
-      <div className="flex flex-col gap-0.5 whitespace-nowrap text-[11px] leading-none">
-        <span className="shrink-0 font-medium text-[#d8fff0]">Total profit</span>
-        <span className={`shrink-0 font-semibold tabular-nums ${tone}`}>{value == null ? (profit?.error ?? "—") : formatUsd(value)}</span>
-      </div>
+    <div className={`bn-stat${flash ? ` bn-flash ${flash}` : ""}`}>
+      <span className="k">Total profit</span>
+      <span className={`v ${tone}`}>{value == null ? (profit?.error ?? "—") : formatUsd(value)}</span>
     </div>
   );
 }

@@ -166,10 +166,26 @@
   text-align: left;
 }
 .bn-pairrow.on { background: #1e2329; }
+.bn-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.bn-pill.up { background: rgba(14, 203, 129, 0.16); color: #0ecb81; }
+.bn-pill.down { background: rgba(246, 70, 93, 0.16); color: #f6465d; }
+@keyframes bn-flash-up { from { background: rgba(14, 203, 129, 0.45); } to { background: transparent; } }
+@keyframes bn-flash-down { from { background: rgba(246, 70, 93, 0.45); } to { background: transparent; } }
+.bn-flash.up { animation: bn-flash-up 1.4s ease; }
+.bn-flash.down { animation: bn-flash-down 1.4s ease; }
 .bn-wallet {
   display: flex;
   flex-wrap: nowrap;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
   height: 56px;
   padding: 0 14px;

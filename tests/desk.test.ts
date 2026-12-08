@@ -253,7 +253,6 @@ test("wallet shows Kraken Earn and the shell is Trading.exe", () => {
   assert.equal(/neural shell/i.test(desk), false);
   assert.match(desk, /title="Trading\.exe"/);
   assert.match(desk, /label="Futures"/);
-  assert.match(desk, /label="Spot"/);
   assert.match(desk, /label="Kraken Earn"/);
   assert.match(desk, /return "key needed"/);
   const wallet = desk.slice(desk.indexOf('className="g-wallet'), desk.indexOf('className="g-osc'));

@@ -49,8 +49,16 @@ export function parseTickerPrices(json: unknown): TickerPrice[] {
     if (!symbol) continue;
     const price = finite(record.markPrice) ?? finite(record.last);
     if (price == null) continue;
+    const priceRow: TickerPrice = { symbol, price };
     const change24 = finite(record.change24h);
-    prices.push(change24 == null ? { symbol, price } : { symbol, price, change24 });
+    const high24 = finite(record.high24h);
+    const low24 = finite(record.low24h);
+    const fundingRate = finite(record.relativeFundingRate);
+    if (change24 != null) priceRow.change24 = change24;
+    if (high24 != null) priceRow.high24 = high24;
+    if (low24 != null) priceRow.low24 = low24;
+    if (fundingRate != null) priceRow.fundingRate = fundingRate;
+    prices.push(priceRow);
   }
   return prices;
 }
