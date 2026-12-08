@@ -96,7 +96,7 @@ export function PerformancePanel({ onClose, embedded = false }: { onClose: () =>
           <>
             <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-3 lg:grid-cols-5">
               <Stat label="Return" value={pct(stats.returnPct, 2)} tone={signed(stats.returnPct)} />
-              <Stat label="Net P&L" value={money(stats.netPnl)} tone={signed(stats.netPnl)} />
+              <Stat label="Net P&L (strategies)" value={money(stats.netPnl)} tone={signed(stats.netPnl)} />
               <Stat label="Total Trades" value={count(stats.totalTrades)} tone="text-[#f8f5ff]" />
               <Stat label="Win Rate" value={plainPct(stats.winRate)} tone={winRateTone(stats.winRate)} />
               <Stat label="Sharpe" value={ratio(stats.sharpe)} tone="text-[#f8f5ff]" />
