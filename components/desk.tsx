@@ -16,6 +16,7 @@ import { Digits, ExposureBars, Heatmap, Oscillator } from "@/components/fui/widg
 import { TradeBeam } from "@/components/trade-beam";
 import { OneUp } from "@/components/one-up";
 import { PerformancePanel } from "@/components/performance-panel";
+import { MarketChart } from "@/components/market-chart";
 import { OpenFuturesTrades } from "@/components/trades-panel";
 import { demoDesk } from "@/lib/demo-desk";
 import { nextBeams, type BeamTarget } from "@/lib/trade-beam";
@@ -55,6 +56,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
   const beamSeen = useRef(new Set<string>());
   const beamPrimed = useRef(false);
   const [demoOn, setDemoOn] = useState(false);
+  const [chartCoin, setChartCoin] = useState("BTC");
 
   async function refresh() {
     try {
@@ -348,9 +350,11 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           <TotalProfit profit={view?.futuresProfit} />
         </dl>
       </section>
-      <section className="g-osc fui-panel flex flex-col px-2 py-1">
-        <PanelHead title="Model-book edge oscillator" tag={focus ? coinName(focus) : "—"} />
-        <div className="min-h-16 flex-1">
+      <section className="g-osc fui-panel flex min-h-0 flex-col overflow-hidden p-0">
+        <div className="min-h-0 flex-1">
+          <MarketChart coin={chartCoin} onCoin={setChartCoin} />
+        </div>
+        <div className="h-6 shrink-0 border-t border-[#2B3139] px-2">
           <Oscillator values={returns} />
         </div>
       </section>
@@ -410,7 +414,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
         </div>
       </section>
       <section id="activity" className="g-trace fui-panel flex h-full min-h-0 flex-col overflow-x-hidden overflow-y-auto px-2 pb-0.5 min-[1180px]:pb-0">
-        <div className="grid min-h-0 flex-1 grid-cols-1 min-[1180px]:grid-cols-2 min-[1180px]:grid-rows-[auto_auto_minmax(148px,1fr)]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 min-[1180px]:grid-cols-2 min-[1180px]:grid-rows-[auto_auto_minmax(0,1fr)]">
           <div className="mb-0.5 flex shrink-0 items-center justify-between gap-2 pt-0.5 min-[1180px]:contents">
             <h2 className="panel-literal truncate text-[11px] leading-none tracking-[0.12em] text-[#9fd8ff] uppercase min-[1180px]:pb-0.5 min-[1180px]:pt-0.5">Strategies & Signal watch</h2>
             <div className="min-[1180px]:flex min-[1180px]:items-center min-[1180px]:justify-end min-[1180px]:border-l min-[1180px]:border-[#1c3b55] min-[1180px]:pt-0.5 min-[1180px]:pb-0.5 min-[1180px]:pl-3">

@@ -1,7 +1,7 @@
 import { lastSofia4h } from "./live-feed";
 import type { FadeMiss, FadeRow, FadeSide, SignalMiss, SignalRow, SignalStatus, SignalWatch } from "./types";
 
-export type Ohlc = { t: number; h: number; l: number; c: number };
+export type Ohlc = { t: number; h: number; l: number; c: number; o?: number; v?: number };
 
 const BLOCK_MS = 4 * 3_600_000;
 const DAY_MS = 86_400_000;

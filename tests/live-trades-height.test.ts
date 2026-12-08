@@ -5,7 +5,7 @@ import { closesSincePanelStart, closesSinceSofiaMidnight, PANEL_CLOSES_SINCE_MS,
 import { CLOSES_SINCE_MS, recentCloses } from "../lib/recent-closes.ts";
 import type { FillInput } from "../lib/performance.ts";
 
-const ROWS = "max-content auto minmax(96px, 128px) minmax(0, 1.2fr) minmax(96px, 0.18fr) minmax(110px, 0.5fr)";
+const ROWS = "max-content 32px minmax(0, 1.2fr) minmax(210px, 0.5fr) 72px";
 
 test("live trades scroll inside the list and the screen stays fixed", () => {
   const panel = fs.readFileSync(new URL("../components/trades-panel.tsx", import.meta.url), "utf8");
@@ -37,13 +37,13 @@ test("live trades scroll inside the list and the screen stays fixed", () => {
   assert.match(css, /\.fui-screen::after \{[^}]*left:\s*4px;[^}]*right:\s*4px;[^}]*bottom:\s*0;[^}]*height:\s*1px;[^}]*background:\s*#1c3b55/);
   assert.match(css, /\.fui-panel \{[^}]*border:\s*1px solid #1c3b55/);
   assert.equal(desk.includes("border-b border-solid border-[#1c3b55]"), false);
-  assert.match(desktop, /\.g-trades \{ grid-area: 5 \/ 2 \/ 7 \/ 5; \}/);
+  assert.match(desktop, /\.g-trades \{ grid-area: 3 \/ 3 \/ 4 \/ 4; min-height: 0; \}/);
   assert.match(css, /\.trade-scroll \{[^}]*scrollbar-width:\s*thin/);
   assert.match(css, /scrollbar-color:\s*#2b6f99\s+#071018/);
   assert.match(css, /\.trade-scroll::-webkit-scrollbar-thumb \{[^}]*background:\s*#2b6f99/);
   assert.equal(css.includes(`grid-template-rows: ${ROWS}`), true);
   // row 5 must be at least as tall as .g-shell (96px) or Trading.exe overlaps Open risk
-  assert.match(desktop, /\.g-shell \{ grid-area: 5 \/ 1 \/ 6 \/ 2; min-height:\s*96px/);
+  assert.match(desktop, /\.g-shell \{ grid-area: 5 \/ 3 \/ 6 \/ 4; min-height:\s*72px/);
   assert.equal(ROWS.includes("minmax(84px"), false);
   // row 4 has no 268px floor: shorter viewports (~730px) must not overflow
   // .fui-screen and clip the Live trades bottom border

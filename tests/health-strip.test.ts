@@ -160,6 +160,10 @@ test("the last-close column is the most recent past close, never the next one", 
   assert.equal(lastPastClose("trend", now, null), Date.parse("2026-12-03T12:00:00Z"));
   // cap_long closes at 02/06/10/14/18/22 Sofia, same UTC grid as trend (off 0). 16:16 Sofia is after 14:00 Sofia / 12:00Z.
   assert.equal(lastPastClose("cap_long", now, null), Date.parse("2026-12-03T12:00:00Z"));
+  // TSMOM long's first close is after 18:50 Sofia on 5 Dec 2026 (16:50 UTC).
+  assert.equal(lastPastClose("tsmom_long", Date.parse("2026-12-05T17:00:00Z"), null), null);
+  assert.equal(lastPastClose("tsmom_long", Date.parse("2026-12-07T17:00:00Z"), null), Date.parse("2026-12-07T16:00:00Z"));
+  assert.equal(lastPastClose("tsmom", Date.parse("2026-12-05T17:07:00Z"), null), Date.parse("2026-12-05T16:00:00Z"));
   // exactly on an 8h close, that close is the last one
   assert.equal(lastPastClose("trend_8h", Date.parse("2026-12-03T16:00:00Z"), Date.parse("2026-12-03T16:00:00Z")), Date.parse("2026-12-03T16:00:00Z"));
 });
@@ -175,7 +179,7 @@ test("the strip sits beside the strategy table and the page stays fixed", () => 
   assert.match(view, /min-\[1180px\]:border-l min-\[1180px\]:border-\[#1c3b55\]/);
   assert.equal(view.includes("border-b border-solid"), false);
   assert.equal(view.includes("min-[1180px]:ml-3"), false);
-  assert.match(desk, /min-\[1180px\]:grid-cols-2 min-\[1180px\]:grid-rows-\[auto_auto_minmax\(148px,1fr\)\]/);
+  assert.match(desk, /min-\[1180px\]:grid-cols-2 min-\[1180px\]:grid-rows-\[auto_auto_minmax\(0,1fr\)\]/);
   const signals = fs.readFileSync(new URL("../components/signal-watch.tsx", import.meta.url), "utf8");
   assert.match(signals, /min-\[1180px\]:border-l min-\[1180px\]:border-\[#1c3b55\] min-\[1180px\]:pb-0\.5 min-\[1180px\]:pl-3/);
   assert.equal(view.includes("overflow-hidden"), false);
@@ -190,5 +194,5 @@ test("the strip sits beside the strategy table and the page stays fixed", () => 
   // no wrapping legend
   assert.equal(view.includes("green ≤"), false);
   const css = fs.readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(css, /\.g-trace \{ grid-area: 4 \/ 2 \/ 5 \/ 5; min-height: 0; overflow-x: hidden; overflow-y: auto; \}/);
+  assert.match(css, /\.g-trace \{ grid-area: 4 \/ 2 \/ 5 \/ 3; min-height: 0; overflow-x: hidden; overflow-y: auto; \}/);
 });

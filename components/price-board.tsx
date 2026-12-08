@@ -59,8 +59,8 @@ export function PriceBoard({ prices, quotes, open, reduced = false }: { prices: 
     ));
 
   return (
-    <div className="g-feed flex min-h-11 items-center gap-3 overflow-hidden border border-[#ff5a7a] bg-[#3a0a14] px-3 text-[#ffe8ee]">
-      <span className="shrink-0 text-[15px] font-bold text-[#ff8aa0]">● Live feed</span>
+    <div className="g-feed flex min-h-11 items-center gap-3 overflow-hidden border border-[#2B3139] bg-[#0B0E11] px-3 text-[#EAECEF]">
+      <span className="shrink-0 text-[12px] font-bold text-[#F0B90B]">● Live feed</span>
       <div className="min-w-0 flex-1">
         <div className={`flex min-h-11 items-center text-[15px] font-semibold leading-normal tracking-wide uppercase ${reduced ? "overflow-x-auto" : "overflow-hidden"}`}>
           <div className={reduced ? "whitespace-nowrap py-2" : "ticker-track"} style={reduced ? undefined : { animationDuration: `${Math.round(cells.length * SECONDS_PER_COIN)}s` }}>
