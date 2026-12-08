@@ -17,37 +17,53 @@ export function DeskPanels({
   entriesCap: number | null;
   now: number;
 }) {
+  return (
+    <section id="closes" className="g-closes fui-panel flex h-full max-h-[160px] min-h-0 flex-col px-2.5 py-1">
+      <Head title="Closed trades" tag={closes.length ? "LIVE KRAKEN" : "NO DATA"} tone={closes.length ? "green" : "yellow"} />
+      <p className="flex shrink-0 items-baseline justify-between gap-2 text-[10px] leading-tight uppercase text-[#8fb4c9]">
+        <span className="min-w-0 truncate">Coin · side · entry → exit</span>
+        <span className="shrink-0">P&L · close</span>
+      </p>
+      <div className="trade-scroll min-h-0 flex-1 overflow-y-auto">
+        {closes.length === 0 ? (
+          <p className="text-[13px] leading-tight text-[#d7eef8]">no data</p>
+        ) : (
+          <div className="grid gap-0.5">
+            {closes.map((trade) => (
+              <p key={`${trade.closedAt}-${trade.coin}-${trade.side}`} className="flex items-baseline justify-between gap-2 text-[12px] leading-tight uppercase">
+                <span className="min-w-0 truncate text-[#e7f6ff]">
+                  {trade.coin} {trade.side} {formatPrice(trade.entry)} → {formatPrice(trade.exit)}
+                </span>
+                <span className={`shrink-0 tabular-nums ${toneClass(trade.pnlUsd)}`}>
+                  {formatUsd(trade.pnlUsd)}{trade.estimate ? " est" : ""} · {formatSofiaStamp(trade.closedAt)}
+                </span>
+              </p>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function SinceDec({
+  closes,
+  account,
+  entries,
+  entriesCap,
+  now,
+}: {
+  closes: RecentClose[];
+  account: AccountPayload | null;
+  entries: number | null;
+  entriesCap: number | null;
+  now: number;
+}) {
   const today = todaySummary({ closes, account, entries, entriesCap, now });
   return (
-    <>
-      <section id="closes" className="g-closes fui-panel flex h-full max-h-[160px] min-h-0 flex-col px-2.5 py-1">
-        <Head title="Closed trades" tag={closes.length ? "LIVE KRAKEN" : "NO DATA"} tone={closes.length ? "green" : "yellow"} />
-        <p className="flex shrink-0 items-baseline justify-between gap-2 text-[10px] leading-tight uppercase text-[#8fb4c9]">
-          <span className="min-w-0 truncate">Coin · side · entry → exit</span>
-          <span className="shrink-0">P&L · close</span>
-        </p>
-        <div className="trade-scroll min-h-0 flex-1 overflow-y-auto">
-          {closes.length === 0 ? (
-            <p className="text-[13px] leading-tight text-[#d7eef8]">no data</p>
-          ) : (
-            <div className="grid gap-0.5">
-              {closes.map((trade) => (
-                <p key={`${trade.closedAt}-${trade.coin}-${trade.side}`} className="flex items-baseline justify-between gap-2 text-[12px] leading-tight uppercase">
-                  <span className="min-w-0 truncate text-[#e7f6ff]">
-                    {trade.coin} {trade.side} {formatPrice(trade.entry)} → {formatPrice(trade.exit)}
-                  </span>
-                  <span className={`shrink-0 tabular-nums ${toneClass(trade.pnlUsd)}`}>
-                    {formatUsd(trade.pnlUsd)}{trade.estimate ? " est" : ""} · {formatSofiaStamp(trade.closedAt)}
-                  </span>
-                </p>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
-      <section id="pipeline" className="g-pipeline fui-panel flex flex-col px-2.5 py-1">
-        <Head title="Since 3 Dec 00:00 Sofia" tag="LIVE KRAKEN" tone="green" />
-        <div data-today className="grid min-h-0 flex-1 grid-cols-4 content-center gap-x-3 gap-y-1">
+    <section id="pipeline" className="g-pipeline fui-panel flex min-h-0 flex-col px-2.5 py-1">
+      <Head title="Since 3 Dec 00:00 Sofia" tag="LIVE KRAKEN" tone="green" />
+      <div data-today className="grid min-h-0 flex-1 grid-cols-2 content-center gap-x-3 gap-y-1">
           <Stat label="Net P&L" tone={toneClass(today.net)} big>
             {formatUsd(today.net)}
           </Stat>
@@ -79,9 +95,8 @@ export function DeskPanels({
             )}
           </Stat>
           <Stat label="Entries today">{today.entries == null ? "—" : `${today.entries} / ${today.entriesCap ?? "—"}`}</Stat>
-        </div>
-      </section>
-    </>
+      </div>
+    </section>
   );
 }
 

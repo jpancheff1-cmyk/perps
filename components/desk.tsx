@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { ActivityStream } from "@/components/activity-stream";
-import { DeskPanels } from "@/components/desk-panels";
+import { DeskPanels, SinceDec } from "@/components/desk-panels";
 import { PriceBoard } from "@/components/price-board";
 import { SignalClock, SignalWatchPanel } from "@/components/signal-watch";
 import { HealthStrip } from "@/components/health-strip";
@@ -333,14 +333,21 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
       </section>
       <div className="bn-body">
         <div className="bn-col">
-          <section className="bn-panel min-h-0 flex-1">
+          <section className="bn-panel bn-signal min-h-0 flex-1">
             <div className="bn-ph"><span><u>Signal watch</u></span><SignalClock watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} /></div>
-            <div className="min-h-0 flex-1 overflow-hidden">
+            <div className="bn-book min-h-0 overflow-auto">
               <SignalBook watch={view?.signals ?? null} />
               <div hidden><SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} paper={paperOn} /></div>
             </div>
+            <SinceDec
+              closes={bookCloses}
+              account={view?.account ?? null}
+              entries={state && !boxOffline(state.strategyBoard?.receivedAt ?? null, state.serverTime) ? (state.strategyBoard?.today?.entries ?? null) : null}
+              entriesCap={state && !boxOffline(state.strategyBoard?.receivedAt ?? null, state.serverTime) ? (state.strategyBoard?.today?.entriesCap ?? null) : null}
+              now={state?.serverTime ?? view?.serverTime ?? Date.now()}
+            />
           </section>
-          <section className="bn-panel bn-chat" style={{ height: 268, flex: "none" }}>
+          <section className="bn-panel bn-chat" style={{ height: 244, flex: "none" }}>
             <div className="bn-ph">
               <span className="flex items-center gap-2">
                 <section className="g-shell relative h-[22px] w-[22px] shrink-0">
