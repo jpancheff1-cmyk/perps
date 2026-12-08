@@ -70,4 +70,10 @@ test("the live feed is a scrolling price board for the strategy universe", () =>
   assert.match(view, /ticker-track/);
   assert.match(view, /duration-500/); // green and red flash when a price changes
   assert.match(view, /data-price-coin/);
+  assert.match(view, /SECONDS_PER_COIN = 3/);
+  assert.match(view, /animationDuration: `\$\{Math\.round\(cells\.length \* SECONDS_PER_COIN\)\}s`/);
+  const css = fs.readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.match(css, /@keyframes ticker \{[^}]*translateX\(0\)[^}]*\}[^}]*to \{[^}]*translateX\(-50%\)/);
+  const binance = fs.readFileSync(new URL("../app/binance.css", import.meta.url), "utf8");
+  assert.equal(binance.includes("ticker-track { animation: none"), false);
 });

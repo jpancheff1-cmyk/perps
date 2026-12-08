@@ -215,7 +215,6 @@
   grid-area: auto;
 }
 .bn .g-trades, .bn .g-osc { min-height: 0; background: #181a20; }
-.bn .ticker-track { animation: none; transform: none; }
 .bn .g-feed .min-w-0 { mask-image: linear-gradient(90deg, #000 94%, transparent); }
 .bn .g-trades { display: flex; flex-direction: column; border: 1px solid #2b3139; }
 .bn .g-trades article,
