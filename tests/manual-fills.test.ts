@@ -421,3 +421,95 @@ test("three take-profit exits of one entry are one closed trade, win or loss on 
   assert.equal(perf.trades.filter((trade) => trade.symbol === "PF_PUMPUSD").length, 1);
   assert.ok(perf.trades[0].pnlUsd > 0);
 });
+
+test("later te-man- FET cash does not leak into the same-day tsmom short", () => {
+  const manual = "te-man-FET-20261207082705";
+  const tsmom = "te-tm-FET-20261207180006";
+  const manOpen = Date.parse("2026-12-07T06:27:07Z");
+  const manClose = Date.parse("2026-12-07T13:33:56Z");
+  const tmOpen = Date.parse("2026-12-07T16:00:07Z");
+  const tp1At = Date.parse("2026-12-07T17:34:28Z");
+  const stopAt = Date.parse("2026-12-07T22:00:19Z");
+  const fills: FillInput[] = [
+    fill({ id: "man-open", symbol: "PF_FETUSD", side: "buy", size: 1884, price: 0.09437, time: manOpen, cliOrdId: manual }),
+    fill({
+      id: "man-close",
+      symbol: "PF_FETUSD",
+      side: "sell",
+      size: 1884,
+      price: 0.09206,
+      time: manClose,
+      realizedPnl: -4.352,
+      cliOrdId: `${manual}-close`,
+    }),
+    fill({ id: "tm-open", symbol: "PF_FETUSD", side: "sell", size: 1086, price: 0.09386, time: tmOpen, cliOrdId: tsmom }),
+    fill({
+      id: "tp1",
+      symbol: "PF_FETUSD",
+      side: "buy",
+      size: 362,
+      price: 0.09097,
+      time: tp1At,
+      realizedPnl: 1.0462,
+      cliOrdId: `${tsmom}-tp1`,
+    }),
+    fill({
+      id: "sl-a",
+      symbol: "PF_FETUSD",
+      side: "buy",
+      size: 438,
+      price: 0.09415,
+      time: stopAt,
+      realizedPnl: -0.127,
+      cliOrdId: `${tsmom}-slb1`,
+    }),
+    fill({
+      id: "sl-b",
+      symbol: "PF_FETUSD",
+      side: "buy",
+      size: 286,
+      price: 0.09414,
+      time: stopAt,
+      realizedPnl: -0.0801,
+      cliOrdId: `${tsmom}-slb1`,
+    }),
+  ];
+  const cash = (
+    id: string,
+    time: number,
+    fee: number | null,
+    realizedPnl: number | null,
+    realizedFunding: number | null,
+    execution: string | null,
+    kind: LedgerInput["kind"] = "trade",
+  ): LedgerInput => ({
+    id,
+    kind,
+    execution,
+    contract: "pf_fetusd",
+    asset: "USD",
+    time,
+    fee,
+    realizedPnl,
+    realizedFunding,
+    liquidationFee: null,
+    tradePrice: null,
+  });
+  const ledger: LedgerInput[] = [
+    cash("man-open", manOpen, 0.0889, 0, 0, "man-open"),
+    cash("man-close", manClose, 0.0867, -4.352, 0.0025, "man-close"),
+    cash("tm-open", tmOpen, 0.051, 0, 0, "tm-open"),
+    cash("tp1", tp1At, 0.0066, 1.0462, -0.0045, "tp1"),
+    cash("sl-a", stopAt, 0.0206, -0.127, 0, "sl-a"),
+    cash("sl-b", stopAt, 0.0135, -0.0801, 0, "sl-b"),
+    cash("fund-17", Date.parse("2026-12-07T17:00:00Z"), null, null, -0.0131, null, "funding"),
+    cash("fund-22", Date.parse("2026-12-07T22:00:00Z"), null, null, -0.0019, null, "funding"),
+  ];
+
+  const book = closedTradeBook(fills, ledger);
+  const fet = book.trips.filter((trip) => trip.coin === "FET");
+  assert.equal(fet.length, 1);
+  assert.equal(fet[0].side, "short");
+  assert.equal(fet[0].strategy, "tsmom");
+  assert.ok(Math.abs(fet[0].pnlUsd - 0.7279) < 1e-6);
+});
