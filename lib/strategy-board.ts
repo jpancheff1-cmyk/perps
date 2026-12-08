@@ -15,6 +15,9 @@ export const STRATEGIES = [
   { id: "cap_long", name: "cap_long" },
   { id: "tsmom", name: "TSMOM short" },
   { id: "tsmom_long", name: "TSMOM long" },
+  { id: "vwap_rej", name: "VWAP rejection" },
+  { id: "donchian55", name: "Donchian 55" },
+  { id: "cap_bounce", name: "Cap bounce" },
 ] as const;
 
 export type StrategyStat = {
@@ -208,7 +211,7 @@ function parsePositions(value: unknown): BoxPosition[] {
   return out;
 }
 
-/** Overlay stored numbers on the seven names. Anything the store does not have stays null. */
+/** Overlay stored numbers on the fixed names. Anything the store does not have stays null. */
 export function strategyBoard(stored: StoredStrategyBoard | null | undefined): StrategyStat[] {
   const byKey = new Map((stored?.strategies ?? []).map((row) => [row.key, row]));
   return STRATEGIES.map((strategy) => {

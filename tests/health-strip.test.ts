@@ -164,6 +164,18 @@ test("the last-close column is the most recent past close, never the next one", 
   assert.equal(lastPastClose("tsmom_long", Date.parse("2026-12-05T17:00:00Z"), null), null);
   assert.equal(lastPastClose("tsmom_long", Date.parse("2026-12-07T17:00:00Z"), null), Date.parse("2026-12-07T16:00:00Z"));
   assert.equal(lastPastClose("tsmom", Date.parse("2026-12-05T17:07:00Z"), null), Date.parse("2026-12-05T16:00:00Z"));
+  // VWAP rejection went live at 18:03 Sofia (16:03Z), after the 16:00Z 4h close.
+  assert.equal(lastPastClose("vwap_rej", Date.parse("2026-12-08T16:30:00Z"), null), null);
+  assert.equal(lastPastClose("vwap_rej", Date.parse("2026-12-08T16:30:00Z"), Date.parse("2026-12-08T16:00:00Z")), null);
+  assert.equal(lastPastClose("vwap_rej", Date.parse("2026-12-08T20:30:00Z"), null), Date.parse("2026-12-08T20:00:00Z"));
+  // Donchian 55 went live at 19:07 Sofia (17:07Z). The 00:00Z daily close that day is before go-live.
+  assert.equal(lastPastClose("donchian55", Date.parse("2026-12-08T18:00:00Z"), null), null);
+  assert.equal(lastPastClose("donchian55", Date.parse("2026-12-08T18:00:00Z"), Date.parse("2026-12-08T00:00:00Z")), null);
+  assert.equal(lastPastClose("donchian55", Date.parse("2026-12-09T01:00:00Z"), null), Date.parse("2026-12-09T00:00:00Z"));
+  // Cap bounce went live at 20:02 Sofia (18:02Z), after the 16:00Z 4h close.
+  assert.equal(lastPastClose("cap_bounce", Date.parse("2026-12-08T18:30:00Z"), null), null);
+  assert.equal(lastPastClose("cap_bounce", Date.parse("2026-12-08T18:30:00Z"), Date.parse("2026-12-08T16:00:00Z")), null);
+  assert.equal(lastPastClose("cap_bounce", Date.parse("2026-12-08T20:30:00Z"), null), Date.parse("2026-12-08T20:00:00Z"));
   // exactly on an 8h close, that close is the last one
   assert.equal(lastPastClose("trend_8h", Date.parse("2026-12-03T16:00:00Z"), Date.parse("2026-12-03T16:00:00Z")), Date.parse("2026-12-03T16:00:00Z"));
 });

@@ -22,11 +22,24 @@ export const FEED_GRID: Record<string, { mod: number; off: number }> = {
   // Daily 16:00 UTC, which is 18:00 Sofia.
   tsmom: { mod: 24, off: 16 },
   tsmom_long: { mod: 24, off: 16 },
+  // 4h closes 00/04/08/12/16/20 UTC. Live 18:03 Sofia on 8 Dec 2026.
+  vwap_rej: { mod: 4, off: 0 },
+  // Daily 00:00 UTC (02:00 Sofia). Live 19:07 Sofia on 8 Dec 2026.
+  donchian55: { mod: 24, off: 0 },
+  // 4h closes, same UTC grid as vwap_rej. Live 20:02 Sofia on 8 Dec 2026.
+  cap_bounce: { mod: 4, off: 0 },
 };
 
-/** TSMOM long went live at 18:50 Sofia on 5 Dec 2026. Earlier grid closes are not misses. */
+/** Go-live instants. Grid closes before these are not misses. */
 const LIVE_FROM: Record<string, number> = {
+  // 18:50 Sofia, 5 Dec 2026.
   tsmom_long: Date.parse("2026-12-05T16:50:00Z"),
+  // 18:03 Sofia, 8 Dec 2026.
+  vwap_rej: Date.parse("2026-12-08T16:03:00Z"),
+  // 19:07 Sofia, 8 Dec 2026.
+  donchian55: Date.parse("2026-12-08T17:07:00Z"),
+  // 20:02 Sofia, 8 Dec 2026.
+  cap_bounce: Date.parse("2026-12-08T18:02:00Z"),
 };
 
 export type FeedStatus = "ok" | "late" | "missed" | "failed" | "pending" | "none";

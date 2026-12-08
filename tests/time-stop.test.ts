@@ -24,6 +24,17 @@ test("a time stop maps from the order cid, then a unique coin and side, and stay
   assert.equal(formatTimeStop(null), "—");
 });
 
+test("a time stop more than a year away is a placeholder and shows as a dash", () => {
+  const now = Date.parse("2026-12-08T18:00:00Z");
+  const oneYear = Date.parse("2027-12-08T18:00:00Z");
+  const justOver = Date.parse("2027-12-08T18:00:00.001Z");
+  const placeholder = Date.parse("2036-12-08T18:00:00Z");
+  assert.equal(formatTimeStop(oneYear, now), "8 Dec 20:00");
+  assert.equal(formatTimeStop(justOver, now), "—");
+  assert.equal(formatTimeStop(placeholder, now), "—");
+  assert.equal(formatTimeStop(Date.parse("2026-12-07T18:00:00Z"), now), "7 Dec 20:00");
+});
+
 test("the strategy board keeps an optional positions list and still accepts a post without one", () => {
   const bare = parseStrategyBoard({ strategies: [] });
   assert.equal(bare.ok, true);
