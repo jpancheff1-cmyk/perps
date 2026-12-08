@@ -99,6 +99,9 @@ function executionIsManual(execution: string): boolean {
 /** Drop ledger rows that belong to excluded fills (by execution id, or funding in that trip's window). */
 export function excludeManualLedger<T extends ManualLedgerRef, F extends ManualFillRef>(ledger: readonly T[], manualFills: readonly F[]): T[] {
   const windows = new Map<string, { start: number; end: number }>();
+  // 8 Dec FET leak: later te-man- fill ids are not in MANUAL_FILL_IDS, so their
+  // account-log cash (keyed by execution) landed on the nearest pipeline trip.
+  const droppedIds = new Set(manualFills.map((fill) => fill.id?.trim().toLowerCase()).filter((id): id is string => Boolean(id)));
   for (const fill of manualFills) {
     const symbol = fill.symbol?.trim().toUpperCase();
     const time = fill.time;
@@ -112,6 +115,7 @@ export function excludeManualLedger<T extends ManualLedgerRef, F extends ManualF
   }
   return ledger.filter((row) => {
     if (row.execution && executionIsManual(row.execution)) return false;
+    if (row.execution && droppedIds.has(row.execution.trim().toLowerCase())) return false;
     if (row.execution) return true;
     const contract = (row.contract ?? "").toUpperCase();
     const window = contract ? windows.get(contract) : undefined;
