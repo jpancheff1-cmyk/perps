@@ -35,7 +35,7 @@ const LIVE_11: RecentClose[] = [
   close({ coin: "SUI", side: "long", pnlUsd: -12.2701, closedAt: Date.parse("2026-12-03T20:05:25+02:00"), strategy: "bb_fade" }),
 ];
 
-test("cliOrdId prefixes map to the seven live strategies; manuals and unknown tags do not", () => {
+test("cliOrdId prefixes map to the live strategies; manuals and unknown tags do not", () => {
   assert.equal(strategyFromCliOrdId("te-fade-SUI-20261203180004"), "bb_fade");
   assert.equal(strategyFromCliOrdId("te-fade-DOGE-20261201101220-tp"), "bb_fade");
   assert.equal(strategyFromCliOrdId("te-fade-AAVE-20261203180004-mclose"), "bb_fade");
@@ -66,6 +66,15 @@ test("cliOrdId prefixes map to the seven live strategies; manuals and unknown ta
   assert.equal(strategyFromCliOrdId("te-tl-ETH-20261205185000-slb2"), "tsmom_long");
   assert.equal(strategyFromCliOrdId("te-tl-ETH-20261205185000-tstop"), "tsmom_long");
   assert.equal(strategyFromCliOrdId("te-tl-ETH-20261205185000-close"), "tsmom_long");
+  assert.equal(strategyFromCliOrdId("te-vr-SOL-20261208160300"), "vwap_rej");
+  assert.equal(strategyFromCliOrdId("te-vr-SOL-20261208160300-tstop"), "vwap_rej");
+  assert.equal(strategyFromCliOrdId("te-vr-SOL-20261208160300-trail"), "vwap_rej");
+  assert.equal(strategyFromCliOrdId("te-dc-BTC-20261208170700"), "donchian55");
+  assert.equal(strategyFromCliOrdId("te-dc-BTC-20261208170700-tstop"), "donchian55");
+  assert.equal(strategyFromCliOrdId("te-dc-BTC-20261208170700-trail"), "donchian55");
+  assert.equal(strategyFromCliOrdId("te-cb-ETH-20261208180200"), "cap_bounce");
+  assert.equal(strategyFromCliOrdId("te-cb-ETH-20261208180200-tstop"), "cap_bounce");
+  assert.equal(strategyFromCliOrdId("te-cb-ETH-20261208180200-trail"), "cap_bounce");
   assert.equal(strategyFromCliOrdId("te-NEAR-20261129093431"), "trend");
   assert.equal(strategyFromCliOrdId("te-ETH-20261203120000-sl"), "trend");
   assert.equal(strategyFromCliOrdId("te-man-AAVE-20261203161058"), null);

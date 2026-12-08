@@ -4,8 +4,12 @@ import type { BoxPosition } from "./strategy-board";
 const SOFIA = "Europe/Sofia";
 
 /** "8 Dec 16:00" in Europe/Sofia. The column header carries the timezone. A missing deadline stays a dash. */
-export function formatTimeStop(ms: number | null): string {
+export function formatTimeStop(ms: number | null, now = Date.now()): string {
   if (ms == null || !Number.isFinite(ms)) return "—";
+  // Donchian 55 has no time stop. The box sends a placeholder about ten years out.
+  const cutoff = new Date(now);
+  cutoff.setUTCFullYear(cutoff.getUTCFullYear() + 1);
+  if (ms > cutoff.getTime()) return "—";
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: SOFIA,
     day: "numeric",

@@ -18,6 +18,9 @@ export const LABEL: Record<string, string> = {
   cap_long: "cap_long",
   tsmom: "TSMOM short",
   tsmom_long: "TSMOM long",
+  vwap_rej: "VWAP rejection",
+  donchian55: "Donchian 55",
+  cap_bounce: "Cap bounce",
 };
 
 function count(value: number | null) {
