@@ -122,6 +122,10 @@ function readPosition(position: Record<string, unknown>): AccountPosition {
   };
 }
 
+function textId(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
 function eventMillis(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value < 1e12 ? value * 1000 : value;
   if (typeof value === "string" && value.trim()) {
@@ -142,6 +146,7 @@ function readOrder(row: Record<string, unknown>): FuturesOrder {
     size: finite(row.unfilledSize) ?? finite(row.size) ?? finite(row.quantity),
     reduceOnly: row.reduceOnly === true || row.reduce_only === true,
     receivedTime: eventMillis(row.receivedTime ?? row.lastUpdateTime),
+    cliOrdId: textId(row.cliOrdId ?? row.cli_ord_id),
   };
 }
 

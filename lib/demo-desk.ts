@@ -291,6 +291,7 @@ export function demoDesk(now = Date.now()): DeskPayload {
         })),
       },
       today: null,
+      positions: [],
       receivedAt: now,
     },
     signals: demoSignals(now),

@@ -29,6 +29,7 @@ import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
 import { openRisk, openRiskRowItems, openRiskSummaryItems, type RecordedStop } from "@/lib/open-risk";
 import { CLIENT_POLL_MS } from "@/lib/poll";
 import { formatSofiaTime } from "@/lib/time";
+import { formatTimeStop, timeStopForPosition } from "@/lib/time-stop";
 import type { DeskPayload, MarketCandle, PositionChart } from "@/lib/types";
 
 const WireGlobe = dynamic(() => import("@/components/fui/globe").then((mod) => mod.WireGlobe), {
@@ -432,7 +433,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           </section>
           <section className="bn-panel min-h-0 flex-1 overflow-hidden">
             <div className="bn-ph"><span><u>Open risk</u></span><span className="text-[10.5px] font-normal text-[#848E9C]">{risk.slots}/{risk.maxSlots} slots</span></div>
-            <OpenRiskBoard rows={pricedRows} risk={risk} equity={futuresBook ?? total} margin={view?.account.initialMargin ?? null} />
+            <OpenRiskBoard rows={pricedRows} risk={risk} equity={futuresBook ?? total} margin={view?.account.initialMargin ?? null} stops={view?.strategyBoard?.positions ?? []} />
           </section>
         </div>
       </div>
@@ -492,11 +493,13 @@ function OpenRiskBoard({
   risk,
   equity,
   margin,
+  stops,
 }: {
   rows: ReturnType<typeof withLivePrices>;
   risk: ReturnType<typeof openRisk>;
   equity: number | null;
   margin: number | null;
+  stops: DeskPayload["strategyBoard"]["positions"];
 }) {
   const lines = risk.rows.map((row) => {
     const live = rows.find((item) => coinName(item.symbol) === row.coin && item.side.toLowerCase() === row.side.toLowerCase());
@@ -507,7 +510,8 @@ function OpenRiskBoard({
     const inverse = symbol.startsWith("PI_") || symbol.startsWith("FI_");
     const notion = row.size != null && price != null ? (inverse ? Math.abs(row.size) : Math.abs(row.size) * price) : null;
     const atRisk = row.riskUsd == null ? null : row.riskUsd + (notion ?? 0) * EXIT_FEE;
-    return { ...row, tp, atRisk };
+    const timeStop = timeStopForPosition({ coin: row.coin, side: row.side, cids: live?.cids ?? [] }, stops);
+    return { ...row, tp, atRisk, timeStop };
   });
   const known = lines.filter((row) => row.atRisk != null);
   const totalRisk = known.reduce((sum, row) => sum + (row.atRisk ?? 0), 0);
@@ -525,7 +529,7 @@ function OpenRiskBoard({
             <span className="neg">{row.stopPct == null ? "—" : `${row.stopPct.toFixed(1)}%`}</span>
             <span className="pos">{row.tp == null ? "—" : `${row.tp.toFixed(1)}%`}</span>
             <span>{row.atRisk == null ? "—" : formatUsd(row.atRisk)}</span>
-            <span className="mut">—</span>
+            <span className="mut">{formatTimeStop(row.timeStop)}</span>
           </div>
         ))}
       </div>

@@ -16,6 +16,8 @@ export type OpenFuturesRow = {
   stop: number | null;
   target: number | null;
   trail: number | null;
+  /** Client order ids on the stop, target, and trail, when Kraken sent them. */
+  cids: string[];
   pending: boolean;
 };
 
@@ -156,6 +158,7 @@ export function buildOpenFutures(positions: AccountPosition[], orders: FuturesOr
       stop: stop ? orderPrice(stop) : null,
       target: target ? orderPrice(target) : null,
       trail: trail ? orderPrice(trail) : null,
+      cids: linked.map((order) => order.cliOrdId?.trim() || "").filter((cid) => cid.length > 0),
       pending: false,
     });
   }
