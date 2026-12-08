@@ -29,7 +29,7 @@ test("Live trades shows the contract leverage in a pill beside the ticker, live 
   assert.ok(ticker > 0);
   assert.ok(leverage > ticker, "leverage must sit right after the ticker");
   assert.ok(paperTag > leverage, "PAPER tag stays after the leverage pill");
-  assert.match(panel, /import \{ formatLeverage, formatPct, formatPrice, formatUsd, toneClass \}/);
+  assert.match(panel, /import \{ formatLeverage, formatPct, formatPrice, formatQty, formatUsd, toneClass \}/);
   assert.match(panel, /\{!paper && row\.leverage != null && Number\.isFinite\(row\.leverage\) && row\.leverage > 0 && \(/);
   assert.match(panel, /data-trade-leverage=\{row\.symbol\}/);
   assert.equal(panel.includes("formatLeverage(5)"), false);

@@ -71,6 +71,21 @@ export function WireGlobe({ reduced, spit = 0, compact = false }: { reduced: boo
     };
   }, [reduced]);
 
+  if (compact) {
+    return (
+      <svg ref={orb} data-avatar-orb viewBox="20 20 472 472" className="block h-[22px] w-[22px]" role="img" aria-label="Avatar">
+        <circle cx="256" cy="256" r="236" fill="#fff" />
+        <g ref={eyes}>
+          {EYES.map((eye) => (
+            <g key={eye.cx} transform={`translate(${eye.cx} ${eye.cy})`}>
+              <rect x={-EYE.length / 2} y={-EYE.thick / 2} width={EYE.length} height={EYE.thick} rx={EYE.thick / 2} fill="#000" transform={`scale(1 ${blink})`} />
+            </g>
+          ))}
+        </g>
+      </svg>
+    );
+  }
+
   return (
     <div className="relative h-full w-full">
       <div className={`absolute left-1/2 top-1/2 ${reduced ? "-translate-x-1/2 -translate-y-1/2" : "avatar-bob"}`}>

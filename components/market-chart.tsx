@@ -50,23 +50,20 @@ export function MarketChart({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-[#181A20] text-[#EAECEF]">
-      <div className="flex shrink-0 items-center gap-4 border-b border-[#2B3139] px-3 py-2">
-        <label className="flex flex-col">
+      <div className="flex h-[30px] shrink-0 items-center gap-3 border-b border-[#232830] px-2 text-[11px] text-[#848E9C]">
+        <label className="flex items-center gap-2">
           <span className="sr-only">Pair</span>
-          <select aria-label="Pair" value={coin} onChange={(event) => onCoin(event.target.value)} className="h-7 bg-transparent text-[18px] font-semibold text-[#EAECEF]">
+          <select aria-label="Pair" value={coin} onChange={(event) => onCoin(event.target.value)} className="h-6 bg-transparent text-[13px] font-semibold text-[#EAECEF]">
             {UNIVERSE.map((item) => (
               <option key={item} value={item}>{item}/USD</option>
             ))}
           </select>
-          <span className="text-[11px] text-[#848E9C]">Kraken Futures · perpetual</span>
         </label>
-        <div className={`text-[20px] font-semibold tabular-nums ${change24 == null ? "" : change24 >= 0 ? "text-[#0ECB81]" : "text-[#F6465D]"}`}>{last == null ? "—" : formatPrice(last)}</div>
-      </div>
-      <div className="flex h-[30px] shrink-0 items-center gap-2 border-b border-[#232830] px-3 text-[12px] text-[#848E9C]">
+        <span className={`text-[13px] font-semibold tabular-nums ${change24 == null ? "text-[#EAECEF]" : change24 >= 0 ? "text-[#0ECB81]" : "text-[#F6465D]"}`}>{last == null ? "—" : formatPrice(last)}</span>
         <span>Time</span>
         <button type="button" className={`rounded-sm px-1.5 ${interval === "4h" ? "bg-[#1E2329] text-[#FCD535]" : "hover:text-[#EAECEF]"}`} onClick={() => setInterval("4h")}>4H</button>
         <button type="button" className={`rounded-sm px-1.5 ${interval === "1d" ? "bg-[#1E2329] text-[#FCD535]" : "hover:text-[#EAECEF]"}`} onClick={() => setInterval("1d")}>1D</button>
-        <span className="ml-3">MA(20) <b className="text-[#F0B90B]">{shown?.ema20.at(-1) == null ? "—" : formatPrice(shown.ema20.at(-1) as number)}</b></span>
+        <span className="ml-1">MA(20) <b className="text-[#F0B90B]">{shown?.ema20.at(-1) == null ? "—" : formatPrice(shown.ema20.at(-1) as number)}</b></span>
         <span>MA(50) <b className="text-[#E377E6]">{shown?.ema50.at(-1) == null ? "—" : formatPrice(shown.ema50.at(-1) as number)}</b></span>
       </div>
       <div className="min-h-0 flex-1">{shown && shown.candles.length > 2 ? <CandlePane chart={shown} /> : <div className="grid h-full place-items-center text-[12px] text-[#848E9C]">Loading {coin}</div>}</div>
@@ -75,67 +72,77 @@ export function MarketChart({
 }
 
 function CandlePane({ chart }: { chart: StrategyChart }) {
-  const width = 720;
-  const height = 420;
-  const priceH = 250;
-  const volTop = 262;
-  const volH = 52;
-  const rsiTop = 328;
-  const rsiH = 78;
-  const padL = 8;
-  const padR = 54;
+  const width = 1000;
+  const priceH = 400;
   const candles = chart.candles;
   const highs = candles.map((candle) => candle.h);
   const lows = candles.map((candle) => candle.l);
   const min = Math.min(...lows);
   const max = Math.max(...highs);
   const span = max - min || 1;
-  const plotW = width - padL - padR;
-  const slot = plotW / candles.length;
-  const x = (index: number) => padL + index * slot + slot / 2;
-  const yPrice = (price: number) => 8 + ((max - price) / span) * (priceH - 16);
+  const slot = width / candles.length;
+  const x = (index: number) => index * slot + slot / 2;
+  const yPrice = (price: number) => 6 + ((max - price) / span) * (priceH - 12);
   const volumes = candles.map((candle) => candle.v ?? 0);
   const maxVol = Math.max(...volumes, 1);
   const rsi = rsiSeries(candles.map((candle) => candle.c));
-  const path = (series: (number | null)[]) => {
+  const path = (series: (number | null)[], mapY: (value: number) => number) => {
     let drawing = "";
     series.forEach((value, index) => {
       if (value == null) return;
-      drawing += `${drawing ? "L" : "M"}${x(index).toFixed(1)} ${yPrice(value).toFixed(1)} `;
+      drawing += `${drawing ? "L" : "M"}${x(index).toFixed(1)} ${mapY(value).toFixed(1)} `;
     });
     return drawing;
   };
+  const mid = (max + min) / 2;
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="h-full w-full" role="img" aria-label={`${chart.trend} 4h candles`}>
-      {candles.map((candle, index) => {
-        const open = candle.o ?? candles[index - 1]?.c ?? candle.c;
-        const up = candle.c >= open;
-        const color = up ? "#0ECB81" : "#F6465D";
-        const bodyTop = yPrice(Math.max(open, candle.c));
-        const bodyH = Math.max(1, Math.abs(yPrice(open) - yPrice(candle.c)));
-        return (
-          <g key={candle.t}>
-            <line x1={x(index)} x2={x(index)} y1={yPrice(candle.h)} y2={yPrice(candle.l)} stroke={color} strokeWidth="1" />
-            <rect x={x(index) - Math.max(1, slot * 0.32)} y={bodyTop} width={Math.max(1.5, slot * 0.64)} height={bodyH} fill={color} />
-            <rect x={x(index) - Math.max(1, slot * 0.32)} y={volTop + volH - (volumes[index] / maxVol) * (volH - 4)} width={Math.max(1.5, slot * 0.64)} height={Math.max(1, (volumes[index] / maxVol) * (volH - 4))} fill={color} opacity="0.85" />
-          </g>
-        );
-      })}
-      <path d={path(chart.ema20)} fill="none" stroke="#F0B90B" strokeWidth="1.4" />
-      <path d={path(chart.ema50)} fill="none" stroke="#7B61FF" strokeWidth="1.4" />
-      <text x={padL} y={volTop - 2} fill="#848E9C" fontSize="10">Vol</text>
-      <text x={padL} y={rsiTop - 2} fill="#848E9C" fontSize="10">RSI</text>
-      <line x1={padL} x2={width - padR} y1={rsiTop + rsiH * 0.3} y2={rsiTop + rsiH * 0.3} stroke="#2B3139" />
-      <line x1={padL} x2={width - padR} y1={rsiTop + rsiH * 0.7} y2={rsiTop + rsiH * 0.7} stroke="#2B3139" />
-      <path
-        d={rsi.map((value, index) => (value == null ? "" : `${index === rsi.findIndex((item) => item != null) ? "M" : "L"}${x(index).toFixed(1)} ${(rsiTop + ((100 - value) / 100) * rsiH).toFixed(1)} `)).join("")}
-        fill="none"
-        stroke="#F0B90B"
-        strokeWidth="1.3"
-      />
-      <text x={width - padR + 4} y={16} fill="#848E9C" fontSize="10">{formatPrice(max)}</text>
-      <text x={width - padR + 4} y={priceH - 4} fill="#848E9C" fontSize="10">{formatPrice(min)}</text>
-    </svg>
+    <div className="grid h-full min-h-0 grid-rows-[minmax(0,1fr)_14px_44px_14px_56px]" role="img" aria-label={`${chart.trend} 4h candles`}>
+      <div className="flex min-h-0">
+        <svg viewBox={`0 0 ${width} ${priceH}`} preserveAspectRatio="none" className="h-full min-w-0 flex-1">
+          {candles.map((candle, index) => {
+            const open = candle.o ?? candles[index - 1]?.c ?? candle.c;
+            const up = candle.c >= open;
+            const color = up ? "#0ECB81" : "#F6465D";
+            const bodyTop = yPrice(Math.max(open, candle.c));
+            const bodyH = Math.max(1.2, Math.abs(yPrice(open) - yPrice(candle.c)));
+            return (
+              <g key={candle.t}>
+                <line x1={x(index)} x2={x(index)} y1={yPrice(candle.h)} y2={yPrice(candle.l)} stroke={color} strokeWidth="1.2" />
+                <rect x={x(index) - Math.max(1.2, slot * 0.34)} y={bodyTop} width={Math.max(2, slot * 0.68)} height={bodyH} fill={color} />
+              </g>
+            );
+          })}
+          <path d={path(chart.ema20, yPrice)} fill="none" stroke="#F0B90B" strokeWidth="1.6" />
+          <path d={path(chart.ema50, yPrice)} fill="none" stroke="#E377E6" strokeWidth="1.6" />
+        </svg>
+        <div className="flex w-[72px] shrink-0 flex-col justify-between py-1 pr-1.5 text-right text-[12px] leading-none text-[#EAECEF]">
+          <span>{formatPrice(max)}</span>
+          <span>{formatPrice(mid)}</span>
+          <span>{formatPrice(min)}</span>
+        </div>
+      </div>
+      <div className="px-1 text-[10px] leading-[14px] text-[#848E9C]">Vol</div>
+      <svg viewBox={`0 0 ${width} 44`} preserveAspectRatio="none" className="h-full w-full">
+        {candles.map((candle, index) => {
+          const open = candle.o ?? candles[index - 1]?.c ?? candle.c;
+          const color = candle.c >= open ? "#0ECB81" : "#F6465D";
+          const barH = Math.max(1, (volumes[index] / maxVol) * 40);
+          return <rect key={candle.t} x={x(index) - Math.max(1.2, slot * 0.34)} y={44 - barH} width={Math.max(2, slot * 0.68)} height={barH} fill={color} opacity="0.85" />;
+        })}
+      </svg>
+      <div className="px-1 text-[10px] leading-[14px] text-[#848E9C]">RSI</div>
+      <div className="flex min-h-0">
+        <svg viewBox={`0 0 ${width} 56`} preserveAspectRatio="none" className="h-full min-w-0 flex-1">
+          <line x1="0" x2={width} y1={56 * 0.3} y2={56 * 0.3} stroke="#2B3139" />
+          <line x1="0" x2={width} y1={56 * 0.7} y2={56 * 0.7} stroke="#2B3139" />
+          <path d={path(rsi, (value) => ((100 - value) / 100) * 56)} fill="none" stroke="#F0B90B" strokeWidth="1.4" />
+        </svg>
+        <div className="flex w-[68px] shrink-0 flex-col justify-between py-0.5 pr-1 text-right text-[11px] leading-none text-[#B7BDC6]">
+          <span>70</span>
+          <span>30</span>
+        </div>
+      </div>
+    </div>
   );
 }
 

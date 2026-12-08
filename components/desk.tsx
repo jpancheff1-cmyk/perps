@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { ActivityStream } from "@/components/activity-stream";
@@ -58,6 +58,8 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
   const [demoOn, setDemoOn] = useState(false);
   const [chartCoin, setChartCoin] = useState("BTC");
   const [day, setDay] = useState<{ high: number | null; low: number | null; volume: number } | null>(null);
+  const [chatDraft, setChatDraft] = useState("");
+  const [chatSending, setChatSending] = useState(false);
 
   async function refresh() {
     try {
@@ -247,6 +249,30 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
     };
   }, [router]);
 
+  async function sendChat(event: FormEvent) {
+    event.preventDefault();
+    const message = chatDraft.trim();
+    if (!message || chatSending) return;
+    setChatSending(true);
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message }),
+      });
+      if (response.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      if (response.ok) {
+        setChatDraft("");
+        void refresh();
+      }
+    } finally {
+      setChatSending(false);
+    }
+  }
+
   async function lock() {
     await fetch("/api/auth/logout", { method: "POST" });
     router.replace("/login");
@@ -278,21 +304,15 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
       <header className="g-head bn-nav">
         <h1 className="bn-logo">Mission Control</h1>
         <span className="bn-chip live">{paperOn ? "PAPER" : "LIVE · Kraken Futures"}</span>
-        <span className="text-[11px] text-[#848E9C]">{clock || "—"} Sofia</span>
-        <section className="g-shell relative ml-auto h-7 w-7 shrink-0">
-          <h2 title="Trading.exe" className="sr-only">Trading.exe</h2>
-          <button ref={shell ? avatarRef : undefined} type="button" aria-label="Open chat" aria-expanded={chatOpen} aria-controls="avatar-chat" onClick={() => setChatOpen((open) => !open)} className="h-7 w-7 cursor-pointer overflow-hidden rounded-full">
-            {shell && <WireGlobe reduced={reduced} spit={spit} compact />}
-          </button>
-        </section>
-        <div className="flex items-center gap-2">
+        <span className="bn-kv">Watcher <b>{view?.strategyBoard?.health?.watcher?.alive ? "OK" : "—"}</b></span>
+        <span className="bn-kv">{clock || "—"} Sofia</span>
+        <span className="bn-chip mark">Updated {clock ? clock.slice(0, 5) : "—"}</span>
+        <div className="flex items-center gap-1">
           {view && <OneUp items={view.items} trades={view.trades} />}
-          <ForceStop compact armed={state?.forceStopArmed ?? false} onDone={() => void refresh()} companion={
-            <button type="button" onClick={() => setPerformanceOpen(true)} className="h-7 rounded-sm bg-[#FCD535] px-2 text-[12px] font-semibold text-[#181A20]">Performance</button>
-          } />
-          <button type="button" onClick={() => void lock()} className="h-7 px-2 text-[12px] text-[#EAECEF]">Lock</button>
-          <button type="button" onClick={() => { const url = new URL(window.location.href); if (paperOn) url.searchParams.delete("paper"); else url.searchParams.set("paper", "1"); window.location.assign(url.toString()); }} className="h-7 px-2 text-[12px] font-semibold text-[#FCD535]">{paperOn ? "Live" : "Paper"}</button>
-          {paperOn && <button type="button" onClick={() => void fetch("/api/paper", { method: "POST" }).then(async (response) => { if (response.ok) setPaper((await response.json()) as PaperSession); })} className="h-7 px-2 text-[12px]">Reset</button>}
+          <button type="button" onClick={() => setPerformanceOpen(true)} className="h-6 rounded-sm bg-[#FCD535] px-2 text-[11px] font-semibold text-[#181A20]">Performance</button>
+          <button type="button" onClick={() => void lock()} className="h-6 px-2 text-[11px] text-[#EAECEF]">Lock</button>
+          <button type="button" onClick={() => { const url = new URL(window.location.href); if (paperOn) url.searchParams.delete("paper"); else url.searchParams.set("paper", "1"); window.location.assign(url.toString()); }} className="h-6 px-2 text-[11px] font-semibold text-[#FCD535]">{paperOn ? "Live" : "Paper"}</button>
+          {paperOn && <button type="button" onClick={() => void fetch("/api/paper", { method: "POST" }).then(async (response) => { if (response.ok) setPaper((await response.json()) as PaperSession); })} className="h-6 px-2 text-[11px]">Reset</button>}
         </div>
       </header>
       <section className="g-wallet bn-wallet">
@@ -320,23 +340,38 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
               <div hidden><SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} paper={paperOn} /></div>
             </div>
           </section>
-          <section className="bn-panel" style={{ height: 268, flex: "none" }}>
-            <div className="bn-ph"><span className="flex items-center gap-2"><u>Trading.exe</u></span><span className="text-[11px] font-normal text-[#848E9C]">notes and fills</span></div>
-            <div className="min-h-0 flex-1 overflow-hidden px-2 py-1 text-[11px] text-[#B7BDC6]">
-              {(view?.items ?? []).slice(-4).map((item) => (
-                <p key={item.id} className="truncate"><span className="text-[#5E6673]">{formatSofiaTime(item.ts).slice(0, 5)}</span> {item.title}</p>
+          <section className="bn-panel bn-chat" style={{ height: 268, flex: "none" }}>
+            <div className="bn-ph">
+              <span className="flex items-center gap-2">
+                <section className="g-shell relative h-[22px] w-[22px] shrink-0">
+                  <h2 title="Trading.exe" className="sr-only">Trading.exe</h2>
+                  <button ref={shell ? avatarRef : undefined} type="button" aria-label="Open chat" aria-expanded={chatOpen} aria-controls="avatar-chat" onClick={() => setChatOpen((open) => !open)} className="h-[22px] w-[22px] cursor-pointer overflow-hidden rounded-full">
+                    {shell && <WireGlobe reduced={reduced} spit={spit} compact />}
+                  </button>
+                </section>
+                <u>Trading.exe</u>
+              </span>
+              <span className="text-[10.5px] font-normal text-[#848E9C]">notes and fills</span>
+            </div>
+            <div className="bn-log">
+              {[...(view?.items ?? [])].sort((a, b) => a.ts - b.ts).map((item) => (
+                <p key={item.id}><span className="tm">{formatSofiaTime(item.ts).slice(0, 5)}</span><b>{item.source === "you" ? "You" : item.source === "paperboy" ? "Paperboy" : "Trading.exe"}</b> {item.body || item.title}</p>
               ))}
             </div>
-            <div className="bn-stop px-2 pb-2">
+            <form className="bn-inp" onSubmit={(event) => void sendChat(event)}>
+              <input value={chatDraft} onChange={(event) => setChatDraft(event.target.value)} maxLength={2000} placeholder="Message Trading.exe" aria-label="Message Trading.exe" />
+              <button type="submit" disabled={chatSending || !chatDraft.trim()}>Send</button>
+            </form>
+            <div className="bn-stop">
               <ForceStop armed={state?.forceStopArmed ?? false} onDone={() => void refresh()} />
             </div>
           </section>
         </div>
         <div className="bn-col">
-          <section className="g-osc bn-panel min-h-0 overflow-hidden" style={{ height: 346, flex: "none" }}>
+          <section className="g-osc bn-panel min-h-0 overflow-hidden" style={{ flex: "1 1 0" }}>
             <MarketChart coin={chartCoin} onCoin={setChartCoin} price={selected?.price ?? null} change24={selected?.change24 ?? null} onDay={setDay} />
           </section>
-          <section className="g-trades h-full min-h-0 overflow-hidden" style={{ height: 114, flex: "none" }}>
+          <section className="g-trades h-full min-h-0 overflow-hidden" style={{ height: 168, flex: "none" }}>
             <div className="bn-ph"><span><u>Open positions</u></span><span className="bn-chip live">{paperOn ? "PAPER" : `${risk.slots}/${risk.maxSlots}`}</span></div>
             {view ? <OpenFuturesTrades account={view.account} prices={livePrices} query={query} paper={paperOn} /> : <Loading label="Loading trades…" />}
           </section>
@@ -358,7 +393,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           </div>
         </div>
         <div className="bn-col">
-          <section className="g-trace bn-panel min-h-0 overflow-hidden" style={{ flex: "1.6 1 0" }}>
+          <section className="g-trace bn-panel min-h-0 overflow-hidden" style={{ flex: "1.15 1 0" }}>
             <div className="bn-ph"><span><u>Strategies</u></span><span className="sr-only">Strategies & Signal watch</span></div>
             <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-0.5 min-[1180px]:pb-0">
               <div className="grid min-h-0 flex-1 grid-cols-1 min-[1180px]:grid-cols-[minmax(0,1fr)_320px] min-[1180px]:grid-rows-[auto_minmax(0,1fr)]">
@@ -368,28 +403,38 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           </section>
           <section className="bn-panel" style={{ height: 150, flex: "none" }}>
             <div className="bn-ph"><span><u>Equity & P/L</u></span><span className="text-[11px] font-normal text-[#848E9C]">Kraken Futures</span></div>
-            <div className="flex min-h-0 flex-1 flex-col px-3 py-1">
+            <div className="flex min-h-0 flex-1 flex-col px-2 py-1">
               <div className="flex items-end justify-between">
                 <div>
-                  <div className="text-[10.5px] text-[#848E9C]">Portfolio value</div>
-                  <div className="text-[22px] font-semibold leading-6 text-[#EAECEF]">{total == null ? "—" : formatUsd(total)}</div>
+                  <div className="text-[10px] text-[#848E9C]">Portfolio value</div>
+                  <div className="text-[20px] font-semibold leading-5 text-[#EAECEF]">{total == null ? "—" : formatUsd(total)}</div>
                 </div>
                 <div className="text-right">
-                  <div className="text-[10.5px] text-[#848E9C]">Unrealized</div>
-                  <div className={`text-[16px] font-semibold ${view?.account.unrealizedPnl != null && view.account.unrealizedPnl < 0 ? "text-[#F6465D]" : "text-[#0ECB81]"}`}>{view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"}</div>
+                  <div className="text-[10px] text-[#848E9C]">Unrealized</div>
+                  <div className={`text-[16px] font-semibold leading-5 ${view?.account.unrealizedPnl != null && view.account.unrealizedPnl < 0 ? "text-[#F6465D]" : "text-[#0ECB81]"}`}>{view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"}</div>
                 </div>
+              </div>
+              <div className="mt-1 grid grid-cols-4 gap-x-2">
+                <Mini k="Margin" v={view?.account.connected && view.account.initialMargin != null ? formatUsd(view.account.initialMargin) : "—"} />
+                <Mini k="Available" v={view?.account.connected ? formatUsd(view.account.availableMargin) : "—"} />
+                <Mini k="Today" v={equity.todayPnl == null ? "—" : formatUsd(equity.todayPnl)} tone={equity.todayPnl} />
+                <Mini k="Open" v={String(openCount)} />
               </div>
               <EquitySpark points={equity.points} />
             </div>
           </section>
-          <section className="bn-panel min-h-0 flex-1 overflow-auto">
-            <div className="bn-ph"><span><u>Live vs paper</u></span></div>
-            <table className="w-full text-[12px]">
-              <thead><tr className="text-[#848E9C]"><th className="px-2 text-left"> </th><th className="px-2 text-right">Live</th><th className="px-2 text-right">Paper</th></tr></thead>
+          <section className="bn-panel min-h-0 flex-1 overflow-hidden">
+            <div className="bn-ph"><span><u>Live vs paper</u></span><span className="text-[10.5px] font-normal text-[#848E9C]">same book, two accounts</span></div>
+            <table className="bn-lvp">
+              <thead><tr><th> </th><th>Live</th><th>Paper</th></tr></thead>
               <tbody>
-                <tr><td className="px-2 text-[#848E9C]">Equity</td><td className="px-2 text-right">{total == null ? "—" : formatUsd(total)}</td><td className="px-2 text-right">{paper ? formatUsd(paper.equity) : "—"}</td></tr>
-                <tr><td className="px-2 text-[#848E9C]">Open now</td><td className="px-2 text-right text-[#FCD535]">{openCount}</td><td className="px-2 text-right">{paper ? paper.positions.length : "—"}</td></tr>
-                <tr><td className="px-2 text-[#848E9C]">Closed</td><td className="px-2 text-right">{bookCloses.length}</td><td className="px-2 text-right">{paper ? paper.closed.length : "—"}</td></tr>
+                <tr><td>Equity</td><td>{total == null ? "—" : formatUsd(total)}</td><td>{paper ? formatUsd(paper.equity) : "—"}</td></tr>
+                <tr><td>Available</td><td>{view?.account.connected ? formatUsd(view.account.availableMargin) : "—"}</td><td>—</td></tr>
+                <tr><td>Unrealized</td><td className={view?.account.unrealizedPnl != null && view.account.unrealizedPnl < 0 ? "neg" : "pos"}>{view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"}</td><td>—</td></tr>
+                <tr><td>Open now</td><td className="yel">{openCount}</td><td>{paper ? paper.positions.length : "—"}</td></tr>
+                <tr><td>Closed</td><td>{bookCloses.length}</td><td>{paper ? paper.closed.length : "—"}</td></tr>
+                <tr><td>Closed P/L</td><td>{formatUsd(bookCloses.reduce((sum, trade) => sum + trade.pnlUsd, 0))}</td><td>{paper ? formatUsd(paper.closed.reduce((sum, trade) => sum + trade.pnlUsd, 0)) : "—"}</td></tr>
+                <tr><td>Today</td><td>{equity.todayPnl == null ? "—" : formatUsd(equity.todayPnl)}</td><td>—</td></tr>
               </tbody>
             </table>
           </section>
@@ -439,6 +484,16 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
             document.body,
           )
         : null}
+    </div>
+  );
+}
+
+function Mini({ k, v, tone }: { k: string; v: string; tone?: number | null }) {
+  const color = tone == null ? "text-[#EAECEF]" : tone < 0 ? "text-[#F6465D]" : "text-[#0ECB81]";
+  return (
+    <div className="min-w-0">
+      <div className="truncate text-[10px] text-[#848E9C]">{k}</div>
+      <div className={`truncate text-[12px] font-medium tabular-nums ${color}`}>{v}</div>
     </div>
   );
 }
