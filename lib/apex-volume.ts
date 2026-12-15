@@ -4,6 +4,7 @@ import type { FillInput, LedgerInput } from "@/lib/performance";
 
 /** One real Kraken futures fill. Notional is abs(size * price). Fee is the positive amount paid on that fill. */
 export type VolumeFill = {
+  id: string;
   time: number;
   notional: number;
   feePaid: number;
@@ -30,12 +31,36 @@ export function volumeFills(fills: readonly FillInput[], ledger: readonly Ledger
     if (!(fill.size > 0) || !(fill.price > 0) || !Number.isFinite(fill.time)) continue;
     if (fill.side !== "buy" && fill.side !== "sell") continue;
     out.push({
+      id: fill.id,
       time: fill.time,
       notional: Math.abs(fill.size * fill.price),
       feePaid: fees.get(fill.id) ?? 0,
     });
   }
-  return out.sort((a, b) => a.time - b.time);
+  return out.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
+}
+
+/**
+ * When the account log failed, put back the last fees we actually read for these fill ids.
+ * Notional is copied through unchanged. Fills with no remembered fee stay at the value they have.
+ */
+export function retainKnownFees(fills: readonly VolumeFill[], logFailed: boolean, remembered: Readonly<Record<string, number>> | null): VolumeFill[] {
+  if (!logFailed || !remembered) return fills.map((fill) => ({ ...fill }));
+  return fills.map((fill) => {
+    const known = remembered[fill.id];
+    return {
+      ...fill,
+      notional: fill.notional,
+      feePaid: known != null && Number.isFinite(known) ? known : fill.feePaid,
+    };
+  });
+}
+
+/** Fee paid per fill id from a successful account-log match. Not written when the log failed. */
+export function rememberedFees(fills: readonly VolumeFill[]): Record<string, number> {
+  const fees: Record<string, number> = {};
+  for (const fill of fills) fees[fill.id] = fill.feePaid;
+  return fees;
 }
 
 export type VolumeWindow = {
