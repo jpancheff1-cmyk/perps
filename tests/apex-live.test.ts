@@ -3,7 +3,7 @@ import test from "node:test";
 import { closeWindow, countedTrades, realizedDays, strategyPanelRows, withSofiaDayStats } from "../lib/apex-live.ts";
 import { strategyBoard } from "../lib/strategy-board.ts";
 import { snapshotClosedTrades } from "../lib/apex-snapshot.ts";
-import { volumeFills, volumeInPeriod } from "../lib/apex-volume.ts";
+import { retainKnownFees, volumeFills, volumeInPeriod } from "../lib/apex-volume.ts";
 import type { FillInput, LedgerInput } from "../lib/performance.ts";
 
 const AS_OF = Date.parse("2026-12-15T19:11:00+02:00");
@@ -45,6 +45,12 @@ test("traded volume sums both sides of a fill and the fee on that fill", () => {
   const week = volumeInPeriod(fills, now, "7 days");
   assert.equal(week.volume, 2 * 3000 + 2 * 3100);
   assert.equal(week.fees, 1.5 + 1.25 + 0.25);
+  const failed = volumeFills([open, close], []);
+  const kept = retainKnownFees(failed, true, { "open-1": 1.5, "close-1": 1.5 });
+  assert.deepEqual(kept.map((fill) => fill.notional), failed.map((fill) => fill.notional));
+  assert.deepEqual(kept.map((fill) => fill.feePaid), [1.5, 1.5]);
+  const unknown = retainKnownFees(failed, true, null);
+  assert.deepEqual(unknown.map((fill) => fill.feePaid), [0, 0]);
 });
 
 test("a posted strategy board keeps open, today, P&L today, and last signal", () => {

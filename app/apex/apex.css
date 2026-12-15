@@ -304,9 +304,12 @@ html:has(.apex-root) body {
   color: #eaecef;
 }
 
-.force-slot > div {
+.apex .force-slot div {
   display: inline-flex;
   width: max-content;
+  max-width: max-content;
+  flex: none;
+  grid-template-columns: none;
   gap: 0;
 }
 
