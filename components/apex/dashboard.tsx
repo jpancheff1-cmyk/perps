@@ -6,7 +6,7 @@ import { ForceStop } from "@/components/force-stop";
 import { PerformancePanel } from "@/components/performance-panel";
 import { LABEL } from "@/components/strategy-board";
 import { liveClosedTrades, type ApexCloseRow } from "@/lib/apex-closes";
-import { PERIODS, closeWindow, countedTrades, equityInPeriod, realizedDays, sofiaDateLabel, sparkPath, strategyPanelRows, walletRows, type BarRange, type Period } from "@/lib/apex-live";
+import { PERIODS, closeWindow, countedTrades, sofiaDateLabel, sparkPath, strategyPanelRows, walletRows, type Period } from "@/lib/apex-live";
 import { volumeInPeriod, type VolumeFill } from "@/lib/apex-volume";
 import { formatPct, formatPrice, formatQty, formatUsd } from "@/lib/format";
 import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
@@ -15,7 +15,8 @@ import { applyLiveCloseStats } from "@/lib/strategy-live-stats";
 import { strategyFromCliOrdIds } from "@/lib/strategy-cid";
 import { formatStrategySignal, formatWinRate, strategyBoard, type StrategyStat } from "@/lib/strategy-board";
 import { coinFromPerp } from "@/lib/universe";
-import type { AccountPayload, DeskPayload, EarnPayload, EquityPoint, RecentClose, SpotPayload } from "@/lib/types";
+import { formatSofiaStamp } from "@/lib/time";
+import type { AccountPayload, DeskPayload, EarnPayload, RecentClose, SpotPayload } from "@/lib/types";
 
 type Section =
   | "dashboard"
@@ -76,7 +77,6 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const [account, setAccount] = useState<AccountPayload | null>(null);
   const [spot, setSpot] = useState<SpotPayload | null>(null);
   const [earn, setEarn] = useState<EarnPayload | null>(null);
-  const [equity, setEquity] = useState<EquityPoint[]>([]);
   const [strategyRows, setStrategyRows] = useState<StrategyStat[] | null>(null);
   const [prices, setPrices] = useState<DeskPayload["tickerPrices"]>([]);
   const [serverTime, setServerTime] = useState<number | null>(null);
@@ -85,8 +85,6 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const [winPeriod, setWinPeriod] = useState<Period>("30 days");
   const [volumePeriod, setVolumePeriod] = useState<Period>("30 days");
   const [openPeriod, setOpenPeriod] = useState<Period>("30 days");
-  const [chartPeriod, setChartPeriod] = useState<Period>("30 days");
-  const [barRange, setBarRange] = useState<BarRange>("This week");
   const bellRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -113,7 +111,6 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
         setAccount(payload.account);
         setSpot(payload.spot);
         setEarn(payload.earn);
-        setEquity(payload.equity ?? []);
         setStrategyRows(payload.strategyBoard?.rows ?? null);
         setPrices(payload.tickerPrices ?? []);
         setServerTime(payload.serverTime);
@@ -146,8 +143,6 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const book = countedTrades(closes);
   const pnl = closeWindow(book, now, pnlPeriod);
   const win = closeWindow(book, now, winPeriod);
-  const bars = realizedDays(book, now, barRange);
-  const equityLine = equityInPeriod(equity, now, chartPeriod);
   const wallets = walletRows(account, spot, earn);
   const positionBook = account ? withLivePrices(buildOpenFutures(account.positions, account.orders ?? []).rows, prices) : [];
   const positionsKnown = Boolean(account && (account.connected || account.staleAt));
@@ -205,7 +200,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
       <div className="main">
         <header className="topbar">
           <div className="greet">
-            <h1>Good morning!</h1>
+            <h1>Crypto Matrix</h1>
             <p suppressHydrationWarning>{sofiaDateLabel(now)}</p>
           </div>
           <label className="search">
@@ -315,14 +310,8 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
             </section>
             <Board
               query={query}
-              closes={book}
+              closes={closes}
               live={live}
-              bars={bars}
-              barRange={barRange}
-              onBarRange={setBarRange}
-              equity={equityLine}
-              chartPeriod={chartPeriod}
-              onChartPeriod={setChartPeriod}
               positions={positionBook}
               positionsKnown={positionsKnown}
               wallets={wallets}
@@ -330,6 +319,8 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
               now={now}
             />
           </>
+        ) : section === "history" ? (
+          <HistoryScreen closes={closes} live={live} onBack={() => setSection("dashboard")} />
         ) : (
           <section className="soon">
             <h2>{NAV.find((item) => item.id === section)?.label}</h2>
@@ -349,12 +340,6 @@ function Board({
   query,
   closes,
   live,
-  bars,
-  barRange,
-  onBarRange,
-  equity,
-  chartPeriod,
-  onChartPeriod,
   positions,
   positionsKnown,
   wallets,
@@ -364,12 +349,6 @@ function Board({
   query: string;
   closes: ApexCloseRow[];
   live: boolean;
-  bars: { key: string; label: string; title: string; value: number }[];
-  barRange: BarRange;
-  onBarRange: (value: BarRange) => void;
-  equity: EquityPoint[];
-  chartPeriod: Period;
-  onChartPeriod: (value: Period) => void;
   positions: ReturnType<typeof buildOpenFutures>["rows"];
   positionsKnown: boolean;
   wallets: ReturnType<typeof walletRows>;
@@ -392,23 +371,10 @@ function Board({
     <div className="board">
       <StrategiesCard rows={strategies} now={now} />
 
-      <article className="card">
-        <div className="card-head">
-          <h2 className="card-title">Portfolio Performance</h2>
-          <Menu label={chartPeriod} options={[...PERIODS]} onChange={(value) => onChartPeriod(value as Period)} />
-        </div>
-        <div className="perf-legend">
-          <span><i className="lg-line" /> Futures equity</span>
-        </div>
-        <div className="chart-wrap">
-          {equity.length < 2 ? <p className="empty">Equity history is unavailable.</p> : <PerformanceChart points={equity} />}
-        </div>
-      </article>
-
-      <article className="card">
+      <article className="card closed-card">
         <div className="card-head">
           <h2 className="card-title">Closed trades</h2>
-          <span className="linkish">{live ? "Live Kraken" : shownCloses.length ? "Kraken snapshot" : "Unavailable"}</span>
+          <span className="linkish">{live ? "Live Kraken" : shownCloses.length ? "Kraken snapshot" : "Unavailable"} · since 3 Dec 00:00 Sofia</span>
         </div>
         <div className="closes-scroll">
           {shownCloses.length === 0 ? <p className="empty">No closed bot trades.</p> : null}
@@ -421,24 +387,21 @@ function Board({
                   {formatPrice(trade.entry)} → {formatPrice(trade.exit)}
                 </span>
               </div>
-              <div className={`close-pnl ${trade.pnlUsd >= 0 ? "up" : "down"}`}>
-                {formatUsd(trade.pnlUsd)}
-                {trade.estimate ? " est" : ""}
+              <div className="close-meta">
+                <div className={`close-pnl ${trade.pnlUsd >= 0 ? "up" : "down"}`}>
+                  {formatUsd(trade.pnlUsd)}
+                  {trade.estimate ? " est" : ""}
+                </div>
+                <time className="close-when" dateTime={new Date(trade.closedAt).toISOString()}>
+                  {formatSofiaStamp(trade.closedAt)}
+                </time>
               </div>
             </div>
           ))}
         </div>
       </article>
 
-      <article className="card">
-        <div className="card-head">
-          <h2 className="card-title">Realized PnL</h2>
-          <Menu label={barRange} options={["This week", "Last week", "This month"]} onChange={(value) => onBarRange(value as BarRange)} />
-        </div>
-        <RealizedBars bars={bars} />
-      </article>
-
-      <article className="card">
+      <article className="card open-positions">
         <div className="card-head">
           <h2 className="card-title">Open Positions</h2>
           <Menu label={sort} prefix="Sort by:" options={["PnL", "Size", "Asset"]} onChange={setSort} />
@@ -497,7 +460,7 @@ function Board({
         </div>
       </article>
 
-      <article className="card">
+      <article className="card wallets-card">
         <div className="card-head">
           <h2 className="card-title">Assets by Wallet</h2>
           <span className="linkish">USD</span>
@@ -524,6 +487,50 @@ function Board({
         </div>
       </article>
     </div>
+  );
+}
+
+function HistoryScreen({ closes, live, onBack }: { closes: ApexCloseRow[]; live: boolean; onBack: () => void }) {
+  return (
+    <section className="history-screen card">
+      <div className="card-head">
+        <h2 className="card-title">History</h2>
+        <span className="linkish">{live ? "Live Kraken" : "Kraken snapshot"} · since 3 Dec 2026 00:00 Sofia · {closes.length}</span>
+      </div>
+      <div className="history-scroll">
+        {closes.length === 0 ? <p className="empty">No closed bot trades since 3 Dec 2026 00:00 Sofia.</p> : null}
+        <table className="history-table">
+          <thead>
+            <tr>
+              <th>Coin</th>
+              <th>Side</th>
+              <th>Entry</th>
+              <th>Exit</th>
+              <th>P&L</th>
+              <th>Close</th>
+            </tr>
+          </thead>
+          <tbody>
+            {closes.map((trade, index) => (
+              <tr key={`${trade.closedAt}-${trade.coin}-${trade.side}-${index}`}>
+                <td>{trade.coin}</td>
+                <td className={trade.side === "long" ? "up" : "down"}>{trade.side}</td>
+                <td>{formatPrice(trade.entry)}</td>
+                <td>{formatPrice(trade.exit)}</td>
+                <td className={trade.pnlUsd >= 0 ? "up" : "down"}>
+                  {formatUsd(trade.pnlUsd)}
+                  {trade.estimate ? " est" : ""}
+                </td>
+                <td>{formatSofiaStamp(trade.closedAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <button type="button" className="history-back" onClick={onBack}>
+        Back to Dashboard
+      </button>
+    </section>
   );
 }
 
@@ -745,146 +752,6 @@ function Spark({ d, color, id, className = "spark" }: { d: string; color: string
       <path d={`${d} L 100 36 L 0 36 Z`} fill={`url(#${id})`} />
       <path d={d} fill="none" stroke={color} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
-  );
-}
-
-function PerformanceChart({ points }: { points: EquityPoint[] }) {
-  const width = 640;
-  const height = 280;
-  const pad = { l: 64, r: 14, t: 58, b: 26 };
-  const values = points.map((point) => point.equity);
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || Math.abs(max) * 0.02 || 1;
-  const yMax = max + span * 0.08;
-  const yMin = min - span * 0.08;
-  const innerW = width - pad.l - pad.r;
-  const innerH = height - pad.t - pad.b;
-  const coords = points.map((point, index) => {
-    const x = pad.l + (points.length === 1 ? innerW / 2 : (index / (points.length - 1)) * innerW);
-    const y = pad.t + ((yMax - point.equity) / (yMax - yMin)) * innerH;
-    return [x, y] as const;
-  });
-  const portfolioPath = smooth(coords);
-  const bottom = height - pad.b;
-  const area = `${portfolioPath} L ${coords[coords.length - 1][0].toFixed(1)} ${bottom} L ${coords[0][0].toFixed(1)} ${bottom} Z`;
-  const last = points[points.length - 1];
-  const mx = coords[coords.length - 1][0];
-  const my = coords[coords.length - 1][1];
-  const yTicks = [yMax, (yMax + yMin) / 2, yMin];
-  const xTicks = [0, Math.floor((points.length - 1) / 2), points.length - 1]
-    .filter((index, place, list) => list.indexOf(index) === place)
-    .map((index) => ({
-      x: coords[index][0],
-      label: new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Sofia", month: "short", day: "numeric" }).format(new Date(points[index].ts)),
-    }));
-  const tip = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Sofia", month: "short", day: "numeric" }).format(new Date(last.ts));
-
-  return (
-    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Futures equity. Latest ${formatUsd(last.equity).replace(/^\+/, "")}.`}>
-      <defs>
-        <linearGradient id="perfFill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#1ad6a0" stopOpacity="0.5" />
-          <stop offset="100%" stopColor="#1ad6a0" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      {yTicks.map((tick) => {
-        const y = pad.t + ((yMax - tick) / (yMax - yMin)) * innerH;
-        return (
-          <g key={tick}>
-            <line x1={pad.l} x2={width - pad.r} y1={y} y2={y} stroke="rgba(255,255,255,0.06)" />
-            <text x={pad.l - 8} y={y + 3} textAnchor="end" fill="#8e9098" fontSize="11">
-              {formatUsd(tick).replace(/^\+/, "")}
-            </text>
-          </g>
-        );
-      })}
-      {xTicks.map((tick) => (
-        <text key={`${tick.label}-${tick.x}`} x={tick.x} y={height - 6} textAnchor="middle" fill="#8e9098" fontSize="11">
-          {tick.label}
-        </text>
-      ))}
-      <path d={area} fill="url(#perfFill)" />
-      <path d={portfolioPath} fill="none" stroke="#1ad6a0" strokeWidth="2.2" />
-      <line x1={mx} x2={mx} y1={my} y2={bottom} stroke="rgba(255,255,255,0.45)" />
-      <circle cx={mx} cy={my} r="4.5" fill="#1ad6a0" />
-      <g transform={`translate(${Math.max(pad.l, Math.min(mx - 150, width - 180))}, ${Math.max(4, my - 52)})`}>
-        <rect width="168" height="42" rx="8" fill="#2a2b30" stroke="#3e3f45" />
-        <text x="10" y="16" fill="#f4f5f6" fontSize="11">
-          {tip}
-        </text>
-        <text x="10" y="32" fill="#1ad6a0" fontSize="11">
-          Equity: {formatUsd(last.equity).replace(/^\+/, "")}
-        </text>
-      </g>
-    </svg>
-  );
-}
-
-function smooth(points: readonly (readonly [number, number])[]) {
-  let d = `M ${points[0][0].toFixed(1)} ${points[0][1].toFixed(1)}`;
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const p0 = points[i - 1] ?? points[i];
-    const p1 = points[i];
-    const p2 = points[i + 1];
-    const p3 = points[i + 2] ?? p2;
-    const c1x = p1[0] + (p2[0] - p0[0]) / 8;
-    const c1y = p1[1] + (p2[1] - p0[1]) / 8;
-    const c2x = p2[0] - (p3[0] - p1[0]) / 8;
-    const c2y = p2[1] - (p3[1] - p1[1]) / 8;
-    d += ` C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
-  }
-  return d;
-}
-
-function RealizedBars({ bars }: { bars: { key: string; label: string; title: string; value: number }[] }) {
-  const positive = Math.max(...bars.map((bar) => bar.value), 0);
-  const negative = Math.max(...bars.map((bar) => Math.abs(Math.min(bar.value, 0))), 0);
-  const posScale = positive || 1;
-  const negScale = negative || 1;
-  const lines = [
-    { label: formatUsd(posScale), top: "0%" },
-    { label: formatUsd(posScale / 2), top: "30%" },
-    { label: "$0", top: "60%" },
-    { label: formatUsd(-negScale / 2), top: "80%" },
-    { label: formatUsd(-negScale), top: "100%" },
-  ];
-  const tipIndex = bars.reduce((best, bar, index) => (Math.abs(bar.value) > Math.abs(bars[best].value) ? index : best), 0);
-  const tip = bars[tipIndex];
-  const columns = `repeat(${Math.max(bars.length, 1)}, minmax(0, 1fr))`;
-  return (
-    <div className="bars">
-      <div className="bars-y">
-        {lines.map((line) => (
-          <span key={line.top} style={{ top: line.top }}>
-            {line.label}
-          </span>
-        ))}
-      </div>
-      <div className="bars-cols" style={{ gridTemplateColumns: columns }}>
-        {["0%", "30%", "60%", "80%"].map((top) => (
-          <i key={top} className="gridline" style={{ top }} />
-        ))}
-        {bars.map((bar) => (
-          <div className="day" key={bar.key}>
-            <div className="day-pos">{bar.value > 0 ? <i className="bar up" style={{ height: `${(bar.value / posScale) * 100}%` }} /> : null}</div>
-            <div className="day-neg">{bar.value < 0 ? <i className="bar down" style={{ height: `${(Math.abs(bar.value) / negScale) * 100}%` }} /> : null}</div>
-          </div>
-        ))}
-        {tip && tip.value !== 0 ? (
-          <div className="bar-tip" style={{ left: `${((tipIndex + 0.5) / bars.length) * 100}%`, transform: "translateX(-50%)" }}>
-            <strong>{tip.title}</strong>
-            <b className={tip.value >= 0 ? "up" : "down"}>{formatUsd(tip.value)}</b>
-            <span className="muted">Daily Profit</span>
-          </div>
-        ) : null}
-      </div>
-      <div className="day-labs" style={{ gridTemplateColumns: columns }}>
-        {bars.map((bar) => (
-          <span key={bar.key}>{bar.label}</span>
-        ))}
-      </div>
-    </div>
   );
 }
 
