@@ -1,4 +1,6 @@
-import { closesSincePanelStart } from "./closed-window";
+import { readRememberedFees, writeRememberedFees } from "./apex-fee-store";
+import { rememberedFees, retainKnownFees, volumeFills as toVolumeFills, type VolumeFill } from "./apex-volume";
+import { closesSincePanelStart, PANEL_CLOSES_SINCE_MS } from "./closed-window";
 import { fetchKrakenHistory } from "./kraken-history";
 import { baseCid, excludeManualHistory } from "./manual-fills";
 import { signedFee, type FillInput, type LedgerInput } from "./performance";
@@ -13,7 +15,12 @@ const CACHE_MS = 60_000;
 /** 00:00 on 1 Nov 2026 in Europe/Sofia (EET, UTC+2). */
 export const CLOSES_SINCE_MS = Date.parse("2026-11-01T00:00:00+02:00");
 
-export type RecentBook = { trades: RecentClose[]; lastFillAt: number | null };
+export type RecentBook = {
+  trades: RecentClose[];
+  lastFillAt: number | null;
+  /** Null until a history read succeeds. An array is that cached book, and it may be empty. */
+  volumeFills: VolumeFill[] | null;
+};
 
 let cache: { at: number; book: RecentBook } | null = null;
 let inflight: Promise<RecentBook> | null = null;
@@ -438,14 +445,21 @@ async function readBook(): Promise<RecentBook | null> {
     console.info(`closed-trades unmatched: contract=${row.contract ?? ""} time=${row.time} realized=${row.realizedPnl ?? 0} fee=${row.fee ?? 0} funding=${row.realizedFunding ?? 0}`);
   }
   if (check.unmatched.length > sample.length) console.info(`closed-trades unmatched: ${check.unmatched.length - sample.length} more`);
-  return { trades: panel, lastFillAt: latestFillAt(history.fills) };
+  const logFailed = Boolean(history.warning);
+  const priced = toVolumeFills(history.fills, history.ledger).filter((fill) => fill.time >= PANEL_CLOSES_SINCE_MS);
+  if (!logFailed) writeRememberedFees(rememberedFees(priced));
+  return {
+    trades: panel,
+    lastFillAt: latestFillAt(history.fills),
+    volumeFills: retainKnownFees(priced, logFailed, logFailed ? readRememberedFees() : null),
+  };
 }
 
 /** Read-only. A missing key or a failed history read is an empty book, not a made-up trade. A failure is not cached. */
 export async function loadRecentCloses(now = Date.now()): Promise<RecentBook> {
   if (cache && now >= cache.at && now - cache.at < CACHE_MS) return cache.book;
   if (inflight) return inflight;
-  const empty = { trades: [], lastFillAt: null };
+  const empty = { trades: [], lastFillAt: null, volumeFills: null };
   inflight = readBook()
     .then((book) => {
       if (book) cache = { at: Date.now(), book };

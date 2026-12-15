@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
+import { resetRememberedFeesForTests } from "../lib/apex-fee-store.ts";
 import { closeWindow, countedTrades, realizedDays, strategyPanelRows, withSofiaDayStats } from "../lib/apex-live.ts";
 import { strategyBoard } from "../lib/strategy-board.ts";
 import { snapshotClosedTrades } from "../lib/apex-snapshot.ts";
 import { retainKnownFees, volumeFills, volumeInPeriod } from "../lib/apex-volume.ts";
 import type { FillInput, LedgerInput } from "../lib/performance.ts";
+import { loadRecentCloses, resetRecentClosesForTests } from "../lib/recent-closes.ts";
 
 const AS_OF = Date.parse("2026-12-15T19:11:00+02:00");
 
@@ -113,4 +118,105 @@ test("realized bars for this week are seven Sofia days and use the book", () => 
   const weekEnd = Date.parse("2026-12-21T00:00:00+02:00");
   const expected = rows.filter((row) => row.closedAt >= weekStart && row.closedAt < weekEnd).reduce((sum, row) => sum + row.pnlUsd, 0);
   assert.ok(Math.abs(shown - expected) < 0.02);
+});
+
+test("volume fills come from the 60s history cache and keep the last real fee", async () => {
+  const dash = fs.readFileSync(new URL("../components/apex/dashboard.tsx", import.meta.url), "utf8");
+  const screen = fs.readFileSync(new URL("../components/apex/screen.tsx", import.meta.url), "utf8");
+  const route = fs.readFileSync(new URL("../app/api/state/route.ts", import.meta.url), "utf8");
+  assert.match(dash, /setFills\(payload\.volumeFills\)/);
+  assert.equal(dash.includes("const fills = initialFills"), false);
+  assert.match(dash, /CLIENT_POLL_MS/);
+  assert.equal(screen.includes("fetchKrakenHistory"), false);
+  assert.match(screen, /loadRecentCloses/);
+  assert.match(route, /volumeFills: closes\.volumeFills/);
+
+  const previous = { key: process.env.KRAKEN_FUTURES_API_KEY, secret: process.env.KRAKEN_FUTURES_API_SECRET, data: process.env.DATA_DIR };
+  const originalFetch = globalThis.fetch;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-fees-"));
+  process.env.DATA_DIR = dir;
+  process.env.KRAKEN_FUTURES_API_KEY = "read-key";
+  process.env.KRAKEN_FUTURES_API_SECRET = Buffer.from("history-test-secret").toString("base64");
+  resetRecentClosesForTests();
+  resetRememberedFeesForTests();
+  let logMode: "ok" | "limited" = "ok";
+  let calls = 0;
+  globalThis.fetch = async (input) => {
+    calls += 1;
+    const url = String(input);
+    if (url.includes("/api/v3/fills")) {
+      return Response.json({
+        result: "success",
+        fills: [
+          { fill_id: "old-1", symbol: "PF_ETHUSD", side: "buy", size: 1, price: 100, fillTime: "2026-11-20T10:00:00.000Z", fillType: "taker" },
+          { fill_id: "vol-1", symbol: "PF_ETHUSD", side: "buy", size: 2, price: 3000, fillTime: "2026-12-10T10:00:00.000Z", fillType: "taker" },
+          { fill_id: "vol-2", symbol: "PF_ETHUSD", side: "sell", size: 2, price: 3100, fillTime: "2026-12-10T12:00:00.000Z", fillType: "maker" },
+          { fill_id: "paper-1", symbol: "PF_ETHUSD", side: "buy", size: 9, price: 3000, fillTime: "2026-12-10T11:00:00.000Z", fillType: "taker" },
+        ],
+      });
+    }
+    if (url.includes("/account-log")) {
+      if (logMode === "limited") return new Response("slow", { status: 429 });
+      return Response.json({
+        logs: [
+          {
+            booking_uid: "fee-1",
+            date: "2026-12-10T10:00:00.000Z",
+            info: "futures trade",
+            asset: "usd",
+            contract: "PF_ETHUSD",
+            execution: "vol-1",
+            fee: 1.25,
+            realized_pnl: 0,
+          },
+          {
+            booking_uid: "fee-2",
+            date: "2026-12-10T12:00:00.000Z",
+            info: "futures trade",
+            asset: "usd",
+            contract: "PF_ETHUSD",
+            execution: "vol-2",
+            fee: 0.4,
+            realized_pnl: 200,
+          },
+        ],
+      });
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+  try {
+    const first = await loadRecentCloses();
+    const byId = Object.fromEntries((first.volumeFills ?? []).map((fill) => [fill.id, fill]));
+    assert.equal(first.volumeFills?.some((fill) => fill.id === "old-1"), false);
+    assert.equal(first.volumeFills?.some((fill) => fill.id === "paper-1"), false);
+    assert.equal(byId["vol-1"].notional, 6000);
+    assert.equal(byId["vol-1"].feePaid, 1.25);
+    assert.equal(byId["vol-2"].notional, 6200);
+    assert.equal(byId["vol-2"].feePaid, 0.4);
+    const afterFirst = calls;
+    assert.ok(afterFirst > 0);
+    const again = await loadRecentCloses();
+    assert.equal(calls, afterFirst);
+    assert.equal(again.volumeFills?.find((fill) => fill.id === "vol-1")?.feePaid, 1.25);
+
+    logMode = "limited";
+    const refreshed = await loadRecentCloses(Date.now() + 120_000);
+    const kept = Object.fromEntries((refreshed.volumeFills ?? []).map((fill) => [fill.id, fill]));
+    assert.ok(calls > afterFirst);
+    assert.equal(kept["vol-1"].feePaid, 1.25);
+    assert.equal(kept["vol-2"].feePaid, 0.4);
+    assert.equal(kept["vol-1"].notional, 6000);
+    assert.notEqual(kept["vol-1"].feePaid, 6000 * 0.0005);
+  } finally {
+    globalThis.fetch = originalFetch;
+    resetRecentClosesForTests();
+    resetRememberedFeesForTests();
+    if (previous.key == null) delete process.env.KRAKEN_FUTURES_API_KEY;
+    else process.env.KRAKEN_FUTURES_API_KEY = previous.key;
+    if (previous.secret == null) delete process.env.KRAKEN_FUTURES_API_SECRET;
+    else process.env.KRAKEN_FUTURES_API_SECRET = previous.secret;
+    if (previous.data == null) delete process.env.DATA_DIR;
+    else process.env.DATA_DIR = previous.data;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

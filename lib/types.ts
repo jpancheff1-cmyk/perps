@@ -1,3 +1,4 @@
+import type { VolumeFill } from "./apex-volume";
 import type { StrategyBoardView } from "./strategy-board";
 
 export type { StrategyBoardView };
@@ -327,6 +328,8 @@ export type DeskPayload = {
   bots: BotsView;
   recentCloses: RecentClose[];
   lastFillAt: number | null;
+  /** Cached Kraken futures fills for Trading Volume. Null when history has not been read. */
+  volumeFills: VolumeFill[] | null;
   equity: EquityPoint[];
   marketLiqs: MarketLiquidation[];
   quotes: FuturesQuote[];

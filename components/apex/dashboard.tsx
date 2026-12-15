@@ -71,7 +71,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const [bell, setBell] = useState(false);
   const [closes, setCloses] = useState(initialCloses);
   const [live, setLive] = useState(liveCloses);
-  const fills = initialFills;
+  const [fills, setFills] = useState<VolumeFill[] | null>(initialFills);
   const [armed, setArmed] = useState(false);
   const [account, setAccount] = useState<AccountPayload | null>(null);
   const [spot, setSpot] = useState<SpotPayload | null>(null);
@@ -118,6 +118,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
           setCloses(liveClosedTrades(payload.recentCloses));
           setLive(true);
         }
+        if (Array.isArray(payload.volumeFills)) setFills(payload.volumeFills);
       } catch {
         // Keep the last closed-trade book. Do not fill the cards with sample figures.
       } finally {

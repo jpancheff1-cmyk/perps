@@ -254,6 +254,7 @@ export function demoDesk(now = Date.now()): DeskPayload {
       { coin: "XRP", side: "short", entry: 0.7254, exit: 0.673, pnlUsd: 18.99, closedAt: now - 14_000_000, size: 363, openedAt: now - 100_000_000, estimate: false, strategy: "trend_off3" },
     ],
     lastFillAt: null,
+    volumeFills: null,
     marketLiqs: [
       { symbol: "PF_XBTUSD", side: "sell", size: 0.42, price: 61240, time: now - 75_000 },
     ],
