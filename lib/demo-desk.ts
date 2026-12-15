@@ -275,20 +275,28 @@ export function demoDesk(now = Date.now()): DeskPayload {
         if (row.id === "short_lh") return { ...row, open: 0, closedToday: 5, trades: 5, winRate: 1, pnlToday: 25.64, pnlAll: 25.64 };
         if (row.id === "trend_off3") return { ...row, open: 0, closedToday: 2, trades: 2, winRate: 1, pnlToday: 55.94, pnlAll: 55.94 };
         if (row.id === "bb_fade") return { ...row, open: 0, closedToday: 0, trades: 5, winRate: 0.2, pnlToday: 0, pnlAll: -28.56 };
+        if (row.id === "adx_brk") return { ...row, open: 1, closedToday: 0, trades: 0, pnlToday: 0, pnlAll: 0, lastSignal: now - 90 * 60_000 };
+        if (row.id === "ichi_tk") return { ...row, open: 0, closedToday: 1, trades: 0, pnlToday: 3.4, pnlAll: 0, lastSignal: now - 5 * 3_600_000 };
+        if (row.id === "div_hbear") return { ...row, open: 1, closedToday: 0, trades: 0, pnlToday: 0, pnlAll: 0, lastSignal: now - 2 * 3_600_000 };
+        if (row.id === "ema50_rej") return { ...row, open: 0, closedToday: 0, trades: 0, pnlToday: 0, pnlAll: 0, lastSignal: now - 40 * 60_000 };
+        if (row.id === "lh_daily") return { ...row, open: 0, closedToday: 0, trades: 0, pnlToday: 0, pnlAll: 0 };
         return { ...row, open: 0, closedToday: 0, trades: 0, pnlToday: 0, pnlAll: 0 };
       }),
       health: {
         generatedAt: now,
         watcher: { alive: true, mode: "live", killSwitch: false, heartbeatAgeS: 4, lastTick: now - 4_000, lastTickLateS: 1.2, fastTickOff: false, execAlive: true, execHeartbeatAgeS: 3 },
         clock: { offsetS: 0.04, checkedAt: now },
-        feeds: strategyBoard(null).map((row, index) => ({
-          key: row.id,
-          close: now - 3_600_000,
-          printed: now - 3_600_000 + (index + 2) * 1_000,
-          lateS: Number((1.4 + index * 0.35).toFixed(1)),
-          outcome: "ok",
-          status: "ok" as const,
-        })),
+        feeds: strategyBoard(null).flatMap((row, index) => {
+          if (row.id === "rs_rot_h5") return [];
+          return [{
+            key: row.id,
+            close: now - 3_600_000,
+            printed: now - 3_600_000 + (index + 2) * 1_000,
+            lateS: Number((1.4 + index * 0.35).toFixed(1)),
+            outcome: "ok",
+            status: "ok" as const,
+          }];
+        }),
       },
       today: null,
       positions: [],

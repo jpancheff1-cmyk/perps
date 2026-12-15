@@ -8,7 +8,7 @@ import { POST as postBoard } from "../app/api/strategy-board/route.ts";
 import { formatStrategySignal, formatWinRate, parseStrategyBoard, strategyBoard, STRATEGIES } from "../lib/strategy-board.ts";
 import { readStrategyBoard, resetStrategyBoardForTests } from "../lib/strategy-board-store.ts";
 
-const NAMES = ["trend (4h)", "bb_fade", "btc_catchup", "trend_8h", "trend_off1", "trend_off2", "trend_off3", "short_lh", "short_fund", "cap_long", "TSMOM short", "TSMOM long", "VWAP rejection", "Donchian 55", "Cap bounce"];
+const NAMES = ["trend (4h)", "bb_fade", "btc_catchup", "trend_8h", "trend_off1", "trend_off2", "trend_off3", "short_lh", "short_fund", "cap_long", "TSMOM short", "TSMOM long", "VWAP rejection", "Donchian 55", "Cap bounce", "ADX breakout", "Ichimoku TK", "Div hidden bear", "EMA50 rejection", "LH daily", "RS rotation (dormant)"];
 
 test("equity panel is gone and the merged panel keeps the page fixed", () => {
   const desk = fs.readFileSync(new URL("../components/desk.tsx", import.meta.url), "utf8");
@@ -51,7 +51,7 @@ test("equity panel is gone and the merged panel keeps the page fixed", () => {
   assert.equal(desktop.includes("minmax(0, 1.2fr)"), true);
 
   const table = fs.readFileSync(new URL("../components/strategy-board.tsx", import.meta.url), "utf8");
-  for (const label of ["Strategy", "Open", "Today", "Trades", "Win", "P&L today", "P&L all", "Last signal", "Trend 4h", "BB fade", "BTC catch-up", "Trend 8h", "Trend off1", "Trend off2", "Trend off3", "Short LH", "Short fund", "cap_long", "TSMOM short", "TSMOM long", "VWAP rejection", "Donchian 55", "Cap bounce"]) {
+  for (const label of ["Strategy", "Open", "Today", "Trades", "Win", "P&L today", "P&L all", "Last signal", "Trend 4h", "BB fade", "BTC catch-up", "Trend 8h", "Trend off1", "Trend off2", "Trend off3", "Short LH", "Short fund", "cap_long", "TSMOM short", "TSMOM long", "VWAP rejection", "Donchian 55", "Cap bounce", "ADX breakout", "Ichimoku TK", "Div hidden bear", "EMA50 rejection", "LH daily", "RS rotation (dormant)"]) {
     assert.equal(table.includes(label), true, label);
   }
 });
@@ -70,6 +70,12 @@ test("the merged panel lists every strategy and fills only posted numbers", () =
       { key: "vwap_rej", open: 1, closes_today: 0, win_rate: null, pnl_today: 0, pnl_all: 0, last_signal: "2026-12-08T16:03:00Z" },
       { key: "donchian55", open: 2, closesToday: 0, winRate: null, pnlToday: 0, pnlAll: 0 },
       { name: "Cap bounce", open: 0, closes_today: 0, win_rate: null, pnl_today: 0, pnl_all: 0 },
+      { key: "adx_brk", open: 1, closes_today: 0, win_rate: null, pnl_today: 1.5, pnl_all: 1.5, last_signal: "2026-12-05T04:00:00Z" },
+      { key: "ichi_tk", open: 0, closesToday: 1, winRate: 1, pnlToday: 2, pnlAll: 2 },
+      { name: "Div hidden bear", open: 0, closes_today: 0, win_rate: null, pnl_today: 0, pnl_all: 0 },
+      { key: "ema50_rej", open: 2, closes_today: 0, win_rate: null, pnl_today: 0, pnl_all: 0 },
+      { key: "lh_daily", open: 0, closesToday: 0, winRate: null, pnlToday: 0, pnlAll: 0, lastSignal: "2026-12-16T00:00:00Z" },
+      { key: "rs_rot_h5", open: 0, closes_today: 0, win_rate: null, pnl_today: 0, pnl_all: 0 },
       { key: "not_a_strategy", open: 9 },
     ],
   });
@@ -108,6 +114,23 @@ test("the merged panel lists every strategy and fills only posted numbers", () =
   assert.equal(vwap.lastSignal, Date.parse("2026-12-08T16:03:00Z"));
   assert.equal(donchian.open, 2);
   assert.equal(bounce.open, 0);
+  const adx = rows.find((row) => row.id === "adx_brk");
+  const ichi = rows.find((row) => row.id === "ichi_tk");
+  const div = rows.find((row) => row.id === "div_hbear");
+  const ema = rows.find((row) => row.id === "ema50_rej");
+  const lhDaily = rows.find((row) => row.id === "lh_daily");
+  const rotation = rows.find((row) => row.id === "rs_rot_h5");
+  assert.ok(adx && ichi && div && ema && lhDaily && rotation);
+  assert.equal(adx.open, 1);
+  assert.equal(adx.pnlToday, 1.5);
+  assert.equal(adx.lastSignal, Date.parse("2026-12-05T04:00:00Z"));
+  assert.equal(ichi.closedToday, 1);
+  assert.equal(ichi.winRate, 1);
+  assert.equal(div.open, 0);
+  assert.equal(ema.open, 2);
+  assert.equal(lhDaily.lastSignal, Date.parse("2026-12-16T00:00:00Z"));
+  assert.equal(rotation.name, "RS rotation (dormant)");
+  assert.equal(rotation.open, 0);
   assert.equal(rows.some((row) => row.id === "not_a_strategy"), false);
   assert.equal(parsed.board.generated_at, "2026-12-03T11:15:33Z");
   const view = fs.readFileSync(new URL("../components/strategy-board.tsx", import.meta.url), "utf8");

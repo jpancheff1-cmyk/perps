@@ -75,6 +75,21 @@ test("cliOrdId prefixes map to the live strategies; manuals and unknown tags do 
   assert.equal(strategyFromCliOrdId("te-cb-ETH-20261208180200"), "cap_bounce");
   assert.equal(strategyFromCliOrdId("te-cb-ETH-20261208180200-tstop"), "cap_bounce");
   assert.equal(strategyFromCliOrdId("te-cb-ETH-20261208180200-trail"), "cap_bounce");
+  for (const [tag, id] of [
+    ["ab", "adx_brk"],
+    ["ik", "ichi_tk"],
+    ["dh", "div_hbear"],
+    ["e5", "ema50_rej"],
+    ["lhd", "lh_daily"],
+    ["rr", "rs_rot_h5"],
+  ] as const) {
+    assert.equal(strategyFromCliOrdId(`te-${tag}-ETH-20261215103214`), id);
+    for (const suffix of ["tp", "sl", "trail", "tstop", "mclose", "close", "slb2"]) {
+      assert.equal(strategyFromCliOrdId(`te-${tag}-ETH-20261215103214-${suffix}`), id, `${tag}-${suffix}`);
+    }
+  }
+  assert.equal(strategyFromCliOrdId("te-lh-ETH-20261215103214-close"), "short_lh");
+  assert.equal(strategyFromCliOrdId("te-lhd-ETH-20261215110631"), "lh_daily");
   assert.equal(strategyFromCliOrdId("te-NEAR-20261129093431"), "trend");
   assert.equal(strategyFromCliOrdId("te-ETH-20261203120000-sl"), "trend");
   assert.equal(strategyFromCliOrdId("te-man-AAVE-20261203161058"), null);
@@ -113,8 +128,10 @@ test("TRADES, WIN % and P&L ALL use the same 11 live Kraken closes since 3 Dec 0
   assert.equal(formatWinRate(by.btc_catchup.winRate), "67%");
   assert.equal(formatUsd(by.btc_catchup.pnlAll), "+$3.38");
 
-  for (const id of ["trend", "trend_8h", "trend_off1", "trend_off2", "trend_off3", "cap_long"]) {
+  for (const id of ["trend", "trend_8h", "trend_off1", "trend_off2", "trend_off3", "cap_long", "adx_brk", "ichi_tk", "div_hbear", "ema50_rej", "lh_daily", "rs_rot_h5"]) {
     assert.equal(by[id].trades, 0);
+    assert.equal(by[id].wins, 0);
+    assert.equal(by[id].losses, 0);
     assert.equal(by[id].winRate, null);
     assert.equal(by[id].pnlAll, 0);
     assert.equal(formatWinRate(by[id].winRate), "—");

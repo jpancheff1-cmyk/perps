@@ -18,6 +18,13 @@ export const STRATEGIES = [
   { id: "vwap_rej", name: "VWAP rejection" },
   { id: "donchian55", name: "Donchian 55" },
   { id: "cap_bounce", name: "Cap bounce" },
+  { id: "adx_brk", name: "ADX breakout" },
+  { id: "ichi_tk", name: "Ichimoku TK" },
+  { id: "div_hbear", name: "Div hidden bear" },
+  { id: "ema50_rej", name: "EMA50 rejection" },
+  { id: "lh_daily", name: "LH daily" },
+  // Built, but only trades in bull mode. Not live yet.
+  { id: "rs_rot_h5", name: "RS rotation (dormant)" },
 ] as const;
 
 export type StrategyStat = {

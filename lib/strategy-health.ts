@@ -28,6 +28,18 @@ export const FEED_GRID: Record<string, { mod: number; off: number }> = {
   donchian55: { mod: 24, off: 0 },
   // 4h closes, same UTC grid as vwap_rej. Live 20:02 Sofia on 8 Dec 2026.
   cap_bounce: { mod: 4, off: 0 },
+  // 4h closes 00/04/08/12/16/20 UTC. Live 02:25 Sofia on 5 Dec 2026.
+  adx_brk: { mod: 4, off: 0 },
+  // 4h closes. Live 08:29 Sofia on 9 Dec 2026.
+  ichi_tk: { mod: 4, off: 0 },
+  // 4h closes. Live 08:19 Sofia on 11 Dec 2026.
+  div_hbear: { mod: 4, off: 0 },
+  // 4h closes. Live 12:32:14 Sofia on 15 Dec 2026.
+  ema50_rej: { mod: 4, off: 0 },
+  // Daily 00:00 UTC (02:00 Sofia). Live 13:06:31 Sofia on 15 Dec 2026.
+  lh_daily: { mod: 24, off: 0 },
+  // Daily 00:00 UTC. Dormant (bull mode only): go-live is in the far future.
+  rs_rot_h5: { mod: 24, off: 0 },
 };
 
 /** Go-live instants. Grid closes before these are not misses. */
@@ -40,6 +52,18 @@ const LIVE_FROM: Record<string, number> = {
   donchian55: Date.parse("2026-12-08T17:07:00Z"),
   // 20:02 Sofia, 8 Dec 2026.
   cap_bounce: Date.parse("2026-12-08T18:02:00Z"),
+  // 02:25 Sofia, 5 Dec 2026.
+  adx_brk: Date.parse("2026-12-05T00:25:00Z"),
+  // 08:29 Sofia, 9 Dec 2026.
+  ichi_tk: Date.parse("2026-12-09T06:29:00Z"),
+  // 08:19 Sofia, 11 Dec 2026.
+  div_hbear: Date.parse("2026-12-11T06:19:00Z"),
+  // 12:32:14 Sofia, 15 Dec 2026.
+  ema50_rej: Date.parse("2026-12-15T10:32:14Z"),
+  // 13:06:31 Sofia, 15 Dec 2026.
+  lh_daily: Date.parse("2026-12-15T11:06:31Z"),
+  // Dormant until bull mode. A close before 2099 is never a miss.
+  rs_rot_h5: Date.parse("2099-01-01T00:00:00Z"),
 };
 
 export type FeedStatus = "ok" | "late" | "missed" | "failed" | "pending" | "none";

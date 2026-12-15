@@ -14,10 +14,16 @@ const TAGGED: Record<string, string> = {
   vr: "vwap_rej",
   dc: "donchian55",
   cb: "cap_bounce",
+  ab: "adx_brk",
+  ik: "ichi_tk",
+  dh: "div_hbear",
+  e5: "ema50_rej",
+  lhd: "lh_daily",
+  rr: "rs_rot_h5",
 };
 
-/** te-fade-AAVE-20261203180004, te-cu-ETH-…-sl, te-vr-…-tstop, te-dc-…-trail, and the other tagged live prefixes. */
-const TAGGED_RE = /^te-(fade|cu|t8|o1|o2|o3|lh|sf|cl|tm|tl|vr|dc|cb)-[A-Z0-9]+-\d{14}(?:-.*)?$/;
+/** te-fade-AAVE-20261203180004, te-cu-ETH-…-sl, te-ab-…-tp, te-lhd-…-close, te-rr-…-trail, and the other tagged prefixes. lhd is before lh so the daily tag is not read as short_lh. */
+const TAGGED_RE = /^te-(fade|cu|t8|o1|o2|o3|lhd|lh|sf|cl|tm|tl|vr|dc|cb|ab|ik|dh|e5|rr)-[A-Z0-9]+-\d{14}(?:-.*)?$/;
 /** 4h trend entries are te-<COIN>-<TS> with no strategy tag. Lowercase tags (te-man-, te-eth-scalp-…) do not match. */
 const TREND_RE = /^te-[A-Z0-9]+-\d{14}(?:-.*)?$/;
 

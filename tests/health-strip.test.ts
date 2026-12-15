@@ -5,9 +5,9 @@ import path from "node:path";
 import test from "node:test";
 import { NextRequest } from "next/server";
 import { POST as postBoard } from "../app/api/strategy-board/route.ts";
-import { parseStrategyBoard } from "../lib/strategy-board.ts";
+import { parseStrategyBoard, STRATEGIES } from "../lib/strategy-board.ts";
 import { readStrategyBoard, resetStrategyBoardForTests } from "../lib/strategy-board-store.ts";
-import { BOX_OFFLINE_MS, boxOffline, clockLevel, feedLevel, lastPastClose, overallLevel, parseHealth, watcherLevel } from "../lib/strategy-health.ts";
+import { BOX_OFFLINE_MS, boxOffline, clockLevel, FEED_GRID, feedLevel, lastPastClose, overallLevel, parseHealth, watcherLevel } from "../lib/strategy-health.ts";
 
 const BOX_HEALTH = {
   generated_at: "2026-12-03T13:45:59Z",
@@ -176,8 +176,46 @@ test("the last-close column is the most recent past close, never the next one", 
   assert.equal(lastPastClose("cap_bounce", Date.parse("2026-12-08T18:30:00Z"), null), null);
   assert.equal(lastPastClose("cap_bounce", Date.parse("2026-12-08T18:30:00Z"), Date.parse("2026-12-08T16:00:00Z")), null);
   assert.equal(lastPastClose("cap_bounce", Date.parse("2026-12-08T20:30:00Z"), null), Date.parse("2026-12-08T20:00:00Z"));
+  // ADX breakout went live at 02:25 Sofia (00:25Z), after the 00:00Z 4h close.
+  assert.equal(lastPastClose("adx_brk", Date.parse("2026-12-05T00:30:00Z"), null), null);
+  assert.equal(lastPastClose("adx_brk", Date.parse("2026-12-05T00:30:00Z"), Date.parse("2026-12-05T00:00:00Z")), null);
+  assert.equal(lastPastClose("adx_brk", Date.parse("2026-12-05T04:10:00Z"), null), Date.parse("2026-12-05T04:00:00Z"));
+  // Ichimoku TK went live at 08:29 Sofia (06:29Z), after the 04:00Z close.
+  assert.equal(lastPastClose("ichi_tk", Date.parse("2026-12-09T07:00:00Z"), null), null);
+  assert.equal(lastPastClose("ichi_tk", Date.parse("2026-12-09T08:30:00Z"), null), Date.parse("2026-12-09T08:00:00Z"));
+  // Div hidden bear went live at 08:19 Sofia (06:19Z).
+  assert.equal(lastPastClose("div_hbear", Date.parse("2026-12-11T06:30:00Z"), null), null);
+  assert.equal(lastPastClose("div_hbear", Date.parse("2026-12-11T08:00:00Z"), null), Date.parse("2026-12-11T08:00:00Z"));
+  // EMA50 rejection went live at 12:32:14 Sofia (10:32:14Z), after the 08:00Z close.
+  assert.equal(lastPastClose("ema50_rej", Date.parse("2026-12-15T10:40:00Z"), null), null);
+  assert.equal(lastPastClose("ema50_rej", Date.parse("2026-12-15T12:30:00Z"), Date.parse("2026-12-15T08:00:00Z")), Date.parse("2026-12-15T12:00:00Z"));
+  assert.equal(lastPastClose("ema50_rej", Date.parse("2026-12-15T12:00:00Z"), null), Date.parse("2026-12-15T12:00:00Z"));
+  // LH daily went live at 13:06:31 Sofia (11:06:31Z). The 00:00Z close that day is before go-live.
+  assert.equal(lastPastClose("lh_daily", Date.parse("2026-12-15T20:00:00Z"), null), null);
+  assert.equal(lastPastClose("lh_daily", Date.parse("2026-12-15T20:00:00Z"), Date.parse("2026-12-15T00:00:00Z")), null);
+  assert.equal(lastPastClose("lh_daily", Date.parse("2026-12-16T00:30:00Z"), null), Date.parse("2026-12-16T00:00:00Z"));
+  // RS rotation is dormant until 2099-01-01, so a close is never a miss before then.
+  assert.equal(lastPastClose("rs_rot_h5", Date.parse("2026-12-15T12:00:00Z"), null), null);
+  assert.equal(lastPastClose("rs_rot_h5", Date.parse("2026-12-15T12:00:00Z"), Date.parse("2026-12-15T00:00:00Z")), null);
+  assert.equal(lastPastClose("rs_rot_h5", Date.parse("2098-12-31T23:00:00Z"), null), null);
+  assert.equal(lastPastClose("rs_rot_h5", Date.parse("2099-01-01T00:30:00Z"), null), Date.parse("2099-01-01T00:00:00Z"));
   // exactly on an 8h close, that close is the last one
   assert.equal(lastPastClose("trend_8h", Date.parse("2026-12-03T16:00:00Z"), Date.parse("2026-12-03T16:00:00Z")), Date.parse("2026-12-03T16:00:00Z"));
+});
+
+test("every desk strategy has a feed grid, including the six added tags", () => {
+  assert.deepEqual([...Object.keys(FEED_GRID)].sort(), STRATEGIES.map((strategy) => strategy.id).sort());
+  for (const id of ["adx_brk", "ichi_tk", "div_hbear", "ema50_rej"]) assert.deepEqual(FEED_GRID[id], { mod: 4, off: 0 });
+  assert.deepEqual(FEED_GRID.lh_daily, { mod: 24, off: 0 });
+  assert.deepEqual(FEED_GRID.rs_rot_h5, { mod: 24, off: 0 });
+  const health = parseHealth({
+    feeds: [
+      { key: "adx_brk", close: "2026-12-05T04:00:00Z", printed: "2026-12-05T04:00:04Z", late_s: 4, status: "ok" },
+      { key: "rs_rot_h5", close: "2026-12-15T00:00:00Z", status: "missed" },
+      { key: "not_a_strategy", status: "ok" },
+    ],
+  });
+  assert.deepEqual(health?.feeds.map((feed) => feed.key), ["adx_brk", "rs_rot_h5"]);
 });
 
 test("the strip sits beside the strategy table and the page stays fixed", () => {
