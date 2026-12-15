@@ -126,6 +126,8 @@ export function parseFills(json: unknown): ParsedFill[] {
     const time = eventMillis(rawTime);
     if (!id || !symbol || (side !== "buy" && side !== "sell") || size == null || price == null || time == null || !rawTime) continue;
     const realized = finite(row.realized_pnl ?? row.realizedPnl);
+    const rawFillType = typeof row.fillType === "string" ? row.fillType : typeof row.fill_type === "string" ? row.fill_type : "";
+    const fillType = liquidity(rawFillType);
     const cliOrdId =
       typeof row.cliOrdId === "string" && row.cliOrdId.trim()
         ? row.cliOrdId.trim()
@@ -148,6 +150,7 @@ export function parseFills(json: unknown): ParsedFill[] {
       realizedPnl: realized,
       cliOrdId,
       orderId,
+      fillType,
       rawTime,
     });
   }
@@ -191,6 +194,14 @@ export function parseAccountLog(json: unknown): LedgerInput[] {
     });
   }
   return entries;
+}
+
+/** Kraken sends maker, taker, and takerAfterEdit. An edited taker fill pays the taker rate. */
+function liquidity(raw: string): "maker" | "taker" | null {
+  const value = raw.trim().toLowerCase();
+  if (value === "maker") return "maker";
+  if (value === "taker" || value === "takerafteredit") return "taker";
+  return null;
 }
 
 function pause(ms: number) {
@@ -270,6 +281,7 @@ async function fetchFills(since: number, pageCap: number, paceMs: number, raw?: 
       realizedPnl: fill.realizedPnl,
       cliOrdId: fill.cliOrdId,
       orderId: fill.orderId,
+      fillType: fill.fillType,
     })),
     truncated,
   };
@@ -310,9 +322,9 @@ async function fetchLog(since: number, pageCap: number, paceMs: number, raw?: un
   return { entries, truncated, fetched };
 }
 
-export type HistoryWindow = { since?: number; pageCap?: number; paceMs?: number };
+export type HistoryWindow = { since?: number; pageCap?: number; paceMs?: number; accountLog?: boolean };
 
-/** Read-only fills and account log. No order, cancel, or transfer endpoints. */
+/** Read-only fills and account log. No order, cancel, or transfer endpoints. Pass accountLog false to reuse a ledger the caller already has. */
 export async function fetchKrakenHistory(window?: HistoryWindow): Promise<HistoryFetch | { ok: false; message: string }> {
   if (!krakenConfigured()) return { ok: false, message: "Kraken Futures keys are not set on the server." };
   const since = window?.since ?? LIVE_HISTORY_FROM_MS;
@@ -320,6 +332,10 @@ export async function fetchKrakenHistory(window?: HistoryWindow): Promise<Histor
   const paceMs = window?.paceMs ?? 0;
   try {
     const fills = await fetchFills(since, pageCap, paceMs);
+    const kept = window ? fills.fills : fills.fills.filter((fill) => fill.time >= since);
+    if (window?.accountLog === false) {
+      return { ok: true, fills: kept, ledger: [], logFetched: 0, truncated: fills.truncated, warning: null };
+    }
     let ledger: LedgerInput[] = [];
     let warning: string | null = null;
     let logTruncated = false;
@@ -332,7 +348,6 @@ export async function fetchKrakenHistory(window?: HistoryWindow): Promise<Histor
     } catch {
       warning = "Fees and funding were not available from the account log.";
     }
-    const kept = window ? fills.fills : fills.fills.filter((fill) => fill.time >= since);
     return { ok: true, fills: kept, ledger, logFetched, truncated: fills.truncated || logTruncated, warning };
   } catch (error) {
     return { ok: false, message: publicError(error) };

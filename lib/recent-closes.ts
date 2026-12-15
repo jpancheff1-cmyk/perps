@@ -1,4 +1,6 @@
-import { closesSincePanelStart } from "./closed-window";
+import { readRememberedFees, writeRememberedFees } from "./apex-fee-store";
+import { rememberedFees, retainKnownFees, volumeFills as toVolumeFills, type VolumeFill } from "./apex-volume";
+import { closesSincePanelStart, PANEL_CLOSES_SINCE_MS } from "./closed-window";
 import { fetchKrakenHistory } from "./kraken-history";
 import { baseCid, excludeManualHistory } from "./manual-fills";
 import { signedFee, type FillInput, type LedgerInput } from "./performance";
@@ -8,14 +10,35 @@ import { coinFromPerp } from "./universe";
 
 export type { RecentClose };
 
-const CACHE_MS = 60_000;
+/** Newest fills are read about this often. The 5-second desk poll picks up the rebuilt book. */
+export const FILLS_CACHE_MS = 8_000;
+/** The account log is not read on every fills refresh. A 429 holds the last ledger for this long. */
+const LOG_CACHE_MS = 60_000;
+const LOG_BACKOFF_MS = 60_000;
 
 /** 00:00 on 1 Nov 2026 in Europe/Sofia (EET, UTC+2). */
 export const CLOSES_SINCE_MS = Date.parse("2026-11-01T00:00:00+02:00");
 
-export type RecentBook = { trades: RecentClose[]; lastFillAt: number | null };
+export type RecentBook = {
+  trades: RecentClose[];
+  lastFillAt: number | null;
+  /** Null until a history read succeeds. An array is that cached book, and it may be empty. */
+  volumeFills: VolumeFill[] | null;
+};
 
-let cache: { at: number; book: RecentBook } | null = null;
+type StoredBook = {
+  fillsAt: number;
+  logAt: number | null;
+  /** While this is in the future, do not call the account log again. */
+  logSkipUntil: number | null;
+  fills: FillInput[];
+  ledger: LedgerInput[];
+  /** True only when no usable account-log rows are stored. */
+  logFailed: boolean;
+  book: RecentBook;
+};
+
+let cache: StoredBook | null = null;
 let inflight: Promise<RecentBook> | null = null;
 
 export function resetRecentClosesForTests() {
@@ -60,6 +83,16 @@ type Draft = {
 /** Fee paid is a positive cost. Funding and realized P&L are already signed. */
 export function logCash(row: LedgerInput) {
   return (row.realizedPnl ?? 0) + (row.realizedFunding ?? 0) + signedFee(row.fee) + signedFee(row.liquidationFee);
+}
+
+/** This account's Kraken futures schedule. Executions report percentageFee 0.0500 on taker fills. */
+export const TAKER_FEE_RATE = 0.0005;
+export const MAKER_FEE_RATE = 0.0002;
+
+/** |size| * price * rate. A missing fillType uses the taker rate so a failed account-log read cannot show gross. */
+export function estimatedFillFee(fill: FillInput) {
+  const rate = fill.fillType === "maker" ? MAKER_FEE_RATE : TAKER_FEE_RATE;
+  return Math.abs(fill.size) * fill.price * rate;
 }
 
 function atZero(position: number) {
@@ -124,7 +157,9 @@ export type ClosedTradeBook = { trips: RecentClose[]; matchedIds: string[] };
 
 /**
  * Flat-to-flat trips from a signed position. Entry and exit are volume-weighted.
- * Net P&L is account-log cash for the trip. Price math is only used when that trip has no log rows.
+ * Net P&L is account-log cash for the trip (realized + funding − fees).
+ * A trip with no ledger rows keeps price math, then subtracts an estimated maker/taker fee, and stays estimate:true.
+ * Funding is not invented. Reversals stay one trip until the symbol is flat.
  */
 export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], since = CLOSES_SINCE_MS): ClosedTradeBook {
   const cleaned = excludeManualHistory(fills, ledger);
@@ -143,6 +178,7 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
   const out: RecentClose[] = [];
   const keys: (string | null)[] = [];
   const cidByFill = new Map(cleaned.fills.map((fill) => [fill.id, fill.cliOrdId]));
+  const fillById = new Map(cleaned.fills.map((fill) => [fill.id, fill]));
   for (const [symbol, list] of bySymbol) {
     list.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
     let trip: OpenTrip | null = null;
@@ -304,12 +340,16 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
     drafts.forEach((draft, index) => {
       const rows = buckets[index];
       const estimate = rows.length === 0;
+      const estimatedFee = draft.fillIds.reduce((sum, id) => {
+        const fill = fillById.get(id);
+        return fill ? sum + estimatedFillFee(fill) : sum;
+      }, 0);
       out.push({
         coin: coinFromPerp(symbol),
         side: draft.side,
         entry: draft.openNotional / draft.openQty,
         exit: draft.closeNotional / draft.closeQty,
-        pnlUsd: estimate ? draft.pricePnl : rows.reduce((sum, row) => sum + logCash(row), 0),
+        pnlUsd: estimate ? draft.pricePnl - estimatedFee : rows.reduce((sum, row) => sum + logCash(row), 0),
         closedAt: draft.closedAt,
         openedAt: draft.openedAt,
         size: draft.peak,
@@ -400,40 +440,79 @@ export function latestFillAt(fills: FillInput[]): number | null {
   return best;
 }
 
-async function readBook(): Promise<RecentBook | null> {
-  const history = await fetchKrakenHistory({ since: CLOSES_SINCE_MS, pageCap: 80, paceMs: 200 });
+function mergeFills(previous: readonly FillInput[], fresh: readonly FillInput[]): FillInput[] {
+  const byId = new Map<string, FillInput>();
+  for (const fill of previous) byId.set(fill.id, fill);
+  for (const fill of fresh) byId.set(fill.id, fill);
+  return [...byId.values()];
+}
+
+async function readBook(now: number): Promise<RecentBook | null> {
+  const haveFills = Boolean(cache && cache.fills.length > 0);
+  const logBlocked = cache?.logSkipUntil != null && now < cache.logSkipUntil;
+  const logFresh = cache?.logAt != null && !cache.logFailed && now - cache.logAt < LOG_CACHE_MS;
+  const wantLog = !logBlocked && !logFresh;
+  const history = await fetchKrakenHistory({
+    since: CLOSES_SINCE_MS,
+    pageCap: haveFills ? 1 : 80,
+    paceMs: haveFills ? 0 : 200,
+    accountLog: wantLog,
+  });
   if (!history.ok) {
     console.error(`[kraken-fills] ${history.message}`);
     return null;
   }
-  const book = closedTradeBook(history.fills, history.ledger);
-  const check = reconcileClosedTrades(book.trips, history.ledger, CLOSES_SINCE_MS, book.matchedIds);
+  const fills = haveFills && cache ? mergeFills(cache.fills, history.fills) : history.fills;
+  let ledger = cache?.ledger ?? [];
+  let logFailed = cache?.logFailed ?? true;
+  let logAt = cache?.logAt ?? null;
+  let logSkipUntil = cache?.logSkipUntil ?? null;
+  if (wantLog) {
+    if (history.warning) {
+      logSkipUntil = now + LOG_BACKOFF_MS;
+      if (ledger.length === 0) logFailed = true;
+      console.warn(`closed-trades reconcile: ${history.warning}`);
+    } else {
+      ledger = history.ledger;
+      logFailed = false;
+      logAt = now;
+      logSkipUntil = null;
+    }
+  }
+  const book = closedTradeBook(fills, ledger);
+  const check = reconcileClosedTrades(book.trips, ledger, CLOSES_SINCE_MS, book.matchedIds);
   const shown = book.trips.filter((trip) => !trip.estimate);
   const panel = closesSincePanelStart(book.trips);
   const money = (value: number) => value.toFixed(2);
   console.info(
-    `closed-trades reconcile: trips=${shown.length} sum=${money(check.sum)} log=${money(check.log)} diff=${money(check.diff)} est=${check.est} matched=${check.matched} matchedSum=${money(check.matchedSum)} unmatched=${check.unmatched.length} unmatchedSum=${money(check.unmatchedSum)} fetched=${history.logFetched} truncated=${history.truncated}`,
+    `closed-trades reconcile: trips=${shown.length} sum=${money(check.sum)} log=${money(check.log)} diff=${money(check.diff)} est=${check.est} matched=${check.matched} matchedSum=${money(check.matchedSum)} unmatched=${check.unmatched.length} unmatchedSum=${money(check.unmatchedSum)} fetched=${history.logFetched} truncated=${history.truncated} logRead=${wantLog}`,
   );
-  if (history.warning) console.warn(`closed-trades reconcile: ${history.warning}`);
-  if (Math.abs(check.diff) > 1) console.warn(`closed-trades reconcile: diff exceeds $1`);
-  const sample = check.unmatched.slice(0, 40);
-  for (const row of sample) {
-    console.info(`closed-trades unmatched: contract=${row.contract ?? ""} time=${row.time} realized=${row.realizedPnl ?? 0} fee=${row.fee ?? 0} funding=${row.realizedFunding ?? 0}`);
+  if (wantLog && !history.warning && Math.abs(check.diff) > 1) console.warn(`closed-trades reconcile: diff exceeds $1`);
+  if (wantLog && !history.warning) {
+    const sample = check.unmatched.slice(0, 40);
+    for (const row of sample) {
+      console.info(`closed-trades unmatched: contract=${row.contract ?? ""} time=${row.time} realized=${row.realizedPnl ?? 0} fee=${row.fee ?? 0} funding=${row.realizedFunding ?? 0}`);
+    }
+    if (check.unmatched.length > sample.length) console.info(`closed-trades unmatched: ${check.unmatched.length - sample.length} more`);
   }
-  if (check.unmatched.length > sample.length) console.info(`closed-trades unmatched: ${check.unmatched.length - sample.length} more`);
-  return { trades: panel, lastFillAt: latestFillAt(history.fills) };
+  const priced = toVolumeFills(fills, ledger).filter((fill) => fill.time >= PANEL_CLOSES_SINCE_MS);
+  if (!logFailed) writeRememberedFees(rememberedFees(priced));
+  const recent: RecentBook = {
+    trades: panel,
+    lastFillAt: latestFillAt(fills),
+    volumeFills: retainKnownFees(priced, logFailed, logFailed ? readRememberedFees() : null),
+  };
+  cache = { fillsAt: now, logAt, logSkipUntil, fills, ledger, logFailed, book: recent };
+  return recent;
 }
 
-/** Read-only. A missing key or a failed history read is an empty book, not a made-up trade. A failure is not cached. */
+/** Read-only. Fills refresh about every 8 seconds. The account log is reused, and skipped while Kraken is rate limiting it. A failed fills read keeps the last book. */
 export async function loadRecentCloses(now = Date.now()): Promise<RecentBook> {
-  if (cache && now >= cache.at && now - cache.at < CACHE_MS) return cache.book;
+  if (cache && now >= cache.fillsAt && now - cache.fillsAt < FILLS_CACHE_MS) return cache.book;
   if (inflight) return inflight;
-  const empty = { trades: [], lastFillAt: null };
-  inflight = readBook()
-    .then((book) => {
-      if (book) cache = { at: Date.now(), book };
-      return book ?? cache?.book ?? empty;
-    })
+  const empty = { trades: [], lastFillAt: null, volumeFills: null };
+  inflight = readBook(now)
+    .then((book) => book ?? cache?.book ?? empty)
     .finally(() => {
       inflight = null;
     });

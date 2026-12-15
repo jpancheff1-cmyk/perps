@@ -39,6 +39,7 @@ export async function GET(request: NextRequest) {
       trades: feed.trades,
       recentCloses: closes.trades,
       lastFillAt: closes.lastFillAt,
+      volumeFills: closes.volumeFills,
       equity: readEquity(),
       marketLiqs,
       quotes: quotes.quotes,

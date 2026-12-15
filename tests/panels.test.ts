@@ -6,7 +6,7 @@ import { fetchKrakenHistory, nextFillPageCursor } from "../lib/kraken-history.ts
 import { signKrakenRequest } from "../lib/kraken.ts";
 import { lastPaperboyScan } from "../lib/pipeline.ts";
 import { buildRoundTrips, type FillInput, type LedgerInput } from "../lib/performance.ts";
-import { closedTradeBook, CLOSES_SINCE_MS, latestFillAt, logCash, recentCloses, reconcileClosedTrades } from "../lib/recent-closes.ts";
+import { closedTradeBook, CLOSES_SINCE_MS, estimatedFillFee, latestFillAt, logCash, recentCloses, reconcileClosedTrades } from "../lib/recent-closes.ts";
 import { todaySummary } from "../lib/today-summary.ts";
 import type { ActivityItem } from "../lib/types.ts";
 
@@ -38,7 +38,7 @@ test("closed trades are every round trip since 1 Nov 2026 Sofia, newest first", 
   assert.equal(rows[0].side, "short");
   assert.equal(rows[0].entry, 50);
   assert.equal(rows[0].exit, 40);
-  assert.equal(rows[0].pnlUsd, 20);
+  assert.ok(Math.abs(rows[0].pnlUsd - (20 - estimatedFillFee(fills.find((row) => row.id === "so")!) - estimatedFillFee(fills.find((row) => row.id === "sc")!))) < 1e-9);
   assert.equal(rows[0].closedAt, newest + 60_000);
   assert.equal(rows[1].coin, "ETH");
   assert.equal(rows[1].entry, 111);
@@ -79,7 +79,9 @@ test("HYPE scale-out uses account-log cash and a volume-weighted exit, not one p
   assert.equal(priceOnly.length, 1);
   assert.equal(priceOnly[0].side, "long");
   const leg = (42 - 40) * 30.85 + (30.292 - 40) * 30.85;
-  assert.ok(Math.abs(priceOnly[0].pnlUsd - leg) < 1e-6);
+  const estimated = fills.reduce((sum, row) => sum + estimatedFillFee(row), 0);
+  assert.ok(Math.abs(priceOnly[0].pnlUsd - (leg - estimated)) < 1e-6);
+  assert.equal(priceOnly[0].estimate, true);
   assert.ok(Math.abs(priceOnly[0].exit - 30.292) > 1);
   assert.ok(Math.abs((30.292 - 40) * 61.7 - -599) < 1);
   const ledger = [
@@ -142,9 +144,10 @@ test("a reversal stays one trade until flat, and two flats stay separate", () =>
   assert.equal(separate[1].size, 10);
   assert.ok(Math.abs(separate[1].pnlUsd - 1.9) < 1e-6);
   assert.ok(Math.abs(separate[0].pnlUsd - 0.4) < 1e-6);
-  const estimate = recentCloses([fill("o", "PF_HYPEUSD", "buy", 2, 10, t0), fill("c", "PF_HYPEUSD", "sell", 2, 11, t0 + 1_000)], []);
+  const estimateFills = [fill("o", "PF_HYPEUSD", "buy", 2, 10, t0), fill("c", "PF_HYPEUSD", "sell", 2, 11, t0 + 1_000)];
+  const estimate = recentCloses(estimateFills, []);
   assert.equal(estimate[0].estimate, true);
-  assert.equal(estimate[0].pnlUsd, 2);
+  assert.ok(Math.abs(estimate[0].pnlUsd - (2 - estimateFills.reduce((sum, row) => sum + estimatedFillFee(row), 0))) < 1e-9);
 });
 
 test("a nearby account-log row replaces price math, and estimates are not added into the reconcile sum", () => {
@@ -163,7 +166,7 @@ test("a nearby account-log row replaces price math, and estimates are not added 
   const priced = closedTradeBook(fills, []);
   const pricedCheck = reconcileClosedTrades(priced.trips, [], CLOSES_SINCE_MS, priced.matchedIds);
   assert.equal(priced.trips[0].estimate, true);
-  assert.equal(priced.trips[0].pnlUsd, 2);
+  assert.ok(Math.abs(priced.trips[0].pnlUsd - (2 - fills.reduce((sum, row) => sum + estimatedFillFee(row), 0))) < 1e-9);
   assert.equal(pricedCheck.sum, 0);
   assert.equal(pricedCheck.est, 1);
   assert.equal(pricedCheck.diff, 0);

@@ -1,3 +1,4 @@
+import type { VolumeFill } from "./apex-volume";
 import type { StrategyBoardView } from "./strategy-board";
 
 export type { StrategyBoardView };
@@ -310,7 +311,7 @@ export type RecentClose = {
   /** Max absolute position during the trip. Not the sum of the fills. */
   size: number;
   openedAt: number;
-  /** True when no account-log row fell in the trip, so P&L is a price estimate. */
+  /** True when no account-log row fell in the trip. P&L is price math minus an estimated maker or taker fee, with no funding. */
   estimate: boolean;
   /** Live desk strategy from the trip's te- cliOrdId, or null when untagged / manual. */
   strategy: string | null;
@@ -327,6 +328,8 @@ export type DeskPayload = {
   bots: BotsView;
   recentCloses: RecentClose[];
   lastFillAt: number | null;
+  /** Cached Kraken futures fills for Trading Volume. Null when history has not been read. */
+  volumeFills: VolumeFill[] | null;
   equity: EquityPoint[];
   marketLiqs: MarketLiquidation[];
   quotes: FuturesQuote[];
