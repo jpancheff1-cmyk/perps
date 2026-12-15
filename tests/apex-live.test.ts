@@ -7,9 +7,9 @@ import { resetRememberedFeesForTests } from "../lib/apex-fee-store.ts";
 import { closeWindow, countedTrades, realizedDays, strategyPanelRows, withSofiaDayStats } from "../lib/apex-live.ts";
 import { strategyBoard } from "../lib/strategy-board.ts";
 import { snapshotClosedTrades } from "../lib/apex-snapshot.ts";
-import { retainKnownFees, volumeFills, volumeInPeriod } from "../lib/apex-volume.ts";
+import { retainKnownFees, volumeFeesForCard, volumeFills, volumeInPeriod } from "../lib/apex-volume.ts";
 import type { FillInput, LedgerInput } from "../lib/performance.ts";
-import { FILLS_CACHE_MS, loadRecentCloses, resetRecentClosesForTests } from "../lib/recent-closes.ts";
+import { estimatedFillFee, FILLS_CACHE_MS, loadRecentCloses, resetRecentClosesForTests } from "../lib/recent-closes.ts";
 
 const AS_OF = Date.parse("2026-12-15T19:11:00+02:00");
 
@@ -59,6 +59,30 @@ test("traded volume sums both sides of a fill and the fee on that fill", () => {
   assert.deepEqual(kept.map((fill) => fill.feePaid), [1.5, 1.5]);
   const unknown = retainKnownFees(failed, true, null);
   assert.deepEqual(unknown.map((fill) => fill.feePaid), [0, 0]);
+  const openEstimate = 2 * 3000 * 0.0005;
+  const closeEstimate = 2 * 3100 * 0.0002;
+  const guessed = retainKnownFees(failed, true, null, { "open-1": openEstimate, "close-1": closeEstimate });
+  assert.deepEqual(guessed.map((fill) => fill.notional), failed.map((fill) => fill.notional));
+  assert.deepEqual(guessed.map((fill) => fill.feePaid), [openEstimate, closeEstimate]);
+  const mixed = retainKnownFees(failed, true, { "open-1": 1.5, "close-1": 0 }, { "open-1": openEstimate, "close-1": closeEstimate });
+  assert.deepEqual(mixed.map((fill) => fill.feePaid), [1.5, closeEstimate]);
+  const untouched = retainKnownFees(failed, false, null, { "open-1": openEstimate, "close-1": closeEstimate });
+  assert.deepEqual(untouched.map((fill) => fill.feePaid), [0, 0]);
+  const logged = volumeFills([open], [{ ...ledger[0], execution: "OPEN-1" }]);
+  assert.equal(logged[0].feePaid, 1.5);
+  assert.equal(logged[0].notional, 6000);
+  const unrelated: LedgerInput = { id: "other", kind: "trade", execution: "someone-else", contract: "PF_ETHUSD", asset: "USD", time: open.time, fee: 9, realizedPnl: null, realizedFunding: null, liquidationFee: null, tradePrice: 3000 };
+  const estimated = volumeFeesForCard([open, close, paper], [unrelated], { "close-1": 0 }, (fill) => (fill.id === "open-1" ? openEstimate : closeEstimate));
+  assert.deepEqual(estimated.map((fill) => fill.id), ["open-1", "close-1"]);
+  assert.deepEqual(estimated.map((fill) => fill.notional), [6000, 6200]);
+  assert.deepEqual(estimated.map((fill) => fill.feePaid), [openEstimate, closeEstimate]);
+  const mixedSource = volumeFeesForCard([open, close], [ledger[0]], { "close-1": 0 }, () => 99);
+  assert.deepEqual(mixedSource.map((fill) => fill.feePaid), [1.5, 99]);
+  const rememberedActual = volumeFeesForCard([open, close], [], { "open-1": 1.5 }, () => 99);
+  assert.deepEqual(rememberedActual.map((fill) => fill.feePaid), [1.5, 99]);
+  const zeroFee = volumeFeesForCard([open], [{ ...ledger[0], fee: 0 }], null, () => 99);
+  assert.equal(zeroFee[0].feePaid, 0);
+  assert.equal(zeroFee[0].notional, 6000);
 });
 
 test("a posted strategy board keeps open, today, P&L today, and last signal", () => {
@@ -212,7 +236,7 @@ test("fills refresh inside 10 seconds and the account log is reused", async () =
     assert.equal(logCalls, logsAfterFirst);
     assert.ok(fillCalls > fillsAfterFirst);
     assert.equal(refreshed.volumeFills?.find((fill) => fill.id === "vol-3")?.notional, 100);
-    assert.equal(refreshed.volumeFills?.find((fill) => fill.id === "vol-3")?.feePaid, 0);
+    assert.equal(refreshed.volumeFills?.find((fill) => fill.id === "vol-3")?.feePaid, 100 * 0.0005);
     assert.equal(refreshed.volumeFills?.find((fill) => fill.id === "vol-1")?.feePaid, 1.25);
 
     logMode = "limited";
@@ -223,6 +247,106 @@ test("fills refresh inside 10 seconds and the account log is reused", async () =
     assert.equal(kept["vol-2"].feePaid, 0.4);
     assert.equal(kept["vol-1"].notional, 6000);
     assert.notEqual(kept["vol-1"].feePaid, 6000 * 0.0005);
+  } finally {
+    globalThis.fetch = originalFetch;
+    resetRecentClosesForTests();
+    resetRememberedFeesForTests();
+    if (previous.key == null) delete process.env.KRAKEN_FUTURES_API_KEY;
+    else process.env.KRAKEN_FUTURES_API_KEY = previous.key;
+    if (previous.secret == null) delete process.env.KRAKEN_FUTURES_API_SECRET;
+    else process.env.KRAKEN_FUTURES_API_SECRET = previous.secret;
+    if (previous.data == null) delete process.env.DATA_DIR;
+    else process.env.DATA_DIR = previous.data;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a rate-limited account log estimates fees from the fills", async () => {
+  const previous = { key: process.env.KRAKEN_FUTURES_API_KEY, secret: process.env.KRAKEN_FUTURES_API_SECRET, data: process.env.DATA_DIR };
+  const originalFetch = globalThis.fetch;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "apex-fees-"));
+  process.env.DATA_DIR = dir;
+  process.env.KRAKEN_FUTURES_API_KEY = "read-key";
+  process.env.KRAKEN_FUTURES_API_SECRET = Buffer.from("history-test-secret").toString("base64");
+  resetRecentClosesForTests();
+  resetRememberedFeesForTests();
+  let logMode: "ok" | "limited" = "limited";
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/api/v3/fills")) {
+      return Response.json({
+        result: "success",
+        fills: [
+          { fill_id: "old-1", symbol: "PF_ETHUSD", side: "buy", size: 1, price: 100, fillTime: "2026-11-20T10:00:00.000Z", fillType: "taker" },
+          { fill_id: "vol-1", symbol: "PF_ETHUSD", side: "buy", size: 2, price: 3000, fillTime: "2026-12-10T10:00:00.000Z", fillType: "taker" },
+          { fill_id: "vol-2", symbol: "PF_ETHUSD", side: "sell", size: 2, price: 3100, fillTime: "2026-12-10T12:00:00.000Z", fillType: "maker" },
+          { fill_id: "edit-1", symbol: "PF_ETHUSD", side: "sell", size: 1, price: 200, fillTime: "2026-12-15T18:00:00.000Z", fillType: "takerAfterEdit" },
+          { fill_id: "bare-1", symbol: "PF_ETHUSD", side: "buy", size: 1, price: 100, fillTime: "2026-12-15T10:00:00.000Z" },
+          { fill_id: "paper-1", symbol: "PF_ETHUSD", side: "buy", size: 9, price: 3000, fillTime: "2026-12-10T11:00:00.000Z", fillType: "taker" },
+        ],
+      });
+    }
+    if (url.includes("/account-log")) {
+      if (logMode === "limited") return new Response("slow", { status: 429 });
+      return Response.json({
+        logs: [
+          { booking_uid: "fee-1", date: "2026-12-10T10:00:00.000Z", info: "futures trade", asset: "usd", contract: "PF_ETHUSD", execution: "VOL-1", fee: 1.25, realized_pnl: 0 },
+          { booking_uid: "fee-2", date: "2026-12-10T12:00:00.000Z", info: "futures trade", asset: "usd", contract: "PF_ETHUSD", execution: "vol-2", fee: 0.4, realized_pnl: 200 },
+        ],
+      });
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+  try {
+    const clock = Date.parse("2026-12-15T20:41:00+02:00");
+    const first = await loadRecentCloses(clock);
+    const byId = Object.fromEntries((first.volumeFills ?? []).map((fill) => [fill.id, fill]));
+    assert.equal(byId["old-1"], undefined);
+    assert.equal(byId["paper-1"], undefined);
+    assert.equal(byId["vol-1"].notional, 6000);
+    assert.equal(byId["vol-1"].feePaid, 6000 * 0.0005);
+    assert.equal(byId["vol-2"].notional, 6200);
+    assert.equal(byId["vol-2"].feePaid, 6200 * 0.0002);
+    assert.equal(byId["edit-1"].feePaid, 200 * 0.0005);
+    assert.equal(byId["bare-1"].feePaid, 100 * 0.0005);
+    const sources = [
+      { id: "vol-1", symbol: "PF_ETHUSD", side: "buy" as const, size: 2, price: 3000, time: Date.parse("2026-12-10T10:00:00.000Z"), realizedPnl: null, fillType: "taker" as const },
+      { id: "vol-2", symbol: "PF_ETHUSD", side: "sell" as const, size: 2, price: 3100, time: Date.parse("2026-12-10T12:00:00.000Z"), realizedPnl: null, fillType: "maker" as const },
+      { id: "edit-1", symbol: "PF_ETHUSD", side: "sell" as const, size: 1, price: 200, time: Date.parse("2026-12-15T18:00:00.000Z"), realizedPnl: null, fillType: "taker" as const },
+      { id: "bare-1", symbol: "PF_ETHUSD", side: "buy" as const, size: 1, price: 100, time: Date.parse("2026-12-15T10:00:00.000Z"), realizedPnl: null },
+    ];
+    assert.equal(byId["vol-1"].feePaid, estimatedFillFee(sources[0]));
+    assert.equal(byId["vol-2"].feePaid, estimatedFillFee(sources[1]));
+    assert.equal(byId["edit-1"].feePaid, estimatedFillFee(sources[2]));
+    assert.equal(byId["bare-1"].feePaid, estimatedFillFee(sources[3]));
+    const fills = first.volumeFills ?? [];
+    const day = volumeInPeriod(fills, clock, "24 hours");
+    const week = volumeInPeriod(fills, clock, "7 days");
+    const month = volumeInPeriod(fills, clock, "30 days");
+    const quarter = volumeInPeriod(fills, clock, "90 days");
+    assert.equal(day.fees, 0.1 + 0.05);
+    assert.equal(day.volume, 300);
+    assert.equal(week.fees, 3 + 1.24 + 0.1 + 0.05);
+    assert.equal(week.volume, 12500);
+    assert.equal(month.fees, week.fees);
+    assert.equal(quarter.fees, week.fees);
+
+    logMode = "ok";
+    const logged = await loadRecentCloses(clock + 61_000);
+    const actual = Object.fromEntries((logged.volumeFills ?? []).map((fill) => [fill.id, fill]));
+    assert.equal(actual["vol-1"].feePaid, 1.25);
+    assert.equal(actual["vol-2"].feePaid, 0.4);
+    assert.equal(actual["vol-1"].notional, 6000);
+    assert.equal(actual["edit-1"].feePaid, 200 * 0.0005);
+    assert.equal(actual["bare-1"].feePaid, 100 * 0.0005);
+    assert.notEqual(actual["vol-1"].feePaid, 6000 * 0.0005);
+
+    logMode = "limited";
+    const kept = await loadRecentCloses(clock + 61_000 + 120_000);
+    const again = Object.fromEntries((kept.volumeFills ?? []).map((fill) => [fill.id, fill]));
+    assert.equal(again["vol-1"].feePaid, 1.25);
+    assert.equal(again["vol-2"].feePaid, 0.4);
+    assert.equal(again["vol-1"].notional, 6000);
   } finally {
     globalThis.fetch = originalFetch;
     resetRecentClosesForTests();

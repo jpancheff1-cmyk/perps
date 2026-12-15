@@ -1,5 +1,5 @@
 import { readRememberedFees, writeRememberedFees } from "./apex-fee-store";
-import { rememberedFees, retainKnownFees, volumeFills as toVolumeFills, type VolumeFill } from "./apex-volume";
+import { matchedFeeRecord, volumeFeesForCard, type VolumeFill } from "./apex-volume";
 import { closesSincePanelStart, PANEL_CLOSES_SINCE_MS } from "./closed-window";
 import { fetchKrakenHistory } from "./kraken-history";
 import { baseCid, excludeManualHistory } from "./manual-fills";
@@ -495,12 +495,16 @@ async function readBook(now: number): Promise<RecentBook | null> {
     }
     if (check.unmatched.length > sample.length) console.info(`closed-trades unmatched: ${check.unmatched.length - sample.length} more`);
   }
-  const priced = toVolumeFills(fills, ledger).filter((fill) => fill.time >= PANEL_CLOSES_SINCE_MS);
-  if (!logFailed) writeRememberedFees(rememberedFees(priced));
+  const remembered = readRememberedFees();
+  const priced = volumeFeesForCard(fills, ledger, remembered, estimatedFillFee).filter((fill) => fill.time >= PANEL_CLOSES_SINCE_MS);
+  if (!logFailed) {
+    const matched = matchedFeeRecord(fills, ledger);
+    if (Object.keys(matched).length) writeRememberedFees({ ...(remembered ?? {}), ...matched });
+  }
   const recent: RecentBook = {
     trades: panel,
     lastFillAt: latestFillAt(fills),
-    volumeFills: retainKnownFees(priced, logFailed, logFailed ? readRememberedFees() : null),
+    volumeFills: priced,
   };
   cache = { fillsAt: now, logAt, logSkipUntil, fills, ledger, logFailed, book: recent };
   return recent;
