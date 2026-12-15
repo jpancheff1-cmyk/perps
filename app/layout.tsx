@@ -16,7 +16,7 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "MISSION CONTROL",
+  title: "Crypto Matrix Smart Stream One ®",
   description: "Kraken futures, spot, and the activity tape.",
   robots: { index: false, follow: false },
 };

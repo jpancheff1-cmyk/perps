@@ -1,10 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ActivityStream } from "@/components/activity-stream";
 import { DeskPanels, SinceDec } from "@/components/desk-panels";
 import { PriceBoard } from "@/components/price-board";
 import { SignalClock, SignalWatchPanel } from "@/components/signal-watch";
@@ -19,8 +17,6 @@ import { MarketChart } from "@/components/market-chart";
 import { OpenFuturesTrades } from "@/components/trades-panel";
 import { demoDesk } from "@/lib/demo-desk";
 import { nextBeams, type BeamTarget } from "@/lib/trade-beam";
-import type { PaperSession } from "@/lib/paper";
-import { paperView } from "@/lib/paper-view";
 import { equityStats } from "@/lib/equity-math";
 import { priceBoard } from "@/lib/price-board";
 import { coinFromPerp, perpSymbol, UNIVERSE } from "@/lib/universe";
@@ -30,7 +26,7 @@ import { openRisk, openRiskRowItems, openRiskSummaryItems, type RecordedStop } f
 import { CLIENT_POLL_MS } from "@/lib/poll";
 import { formatSofiaTime, startOfSofiaDay } from "@/lib/time";
 import { formatTimeStop, timeStopForPosition } from "@/lib/time-stop";
-import type { DeskPayload, MarketCandle, PositionChart } from "@/lib/types";
+import type { ActivityItem, DeskPayload, MarketCandle, PositionChart } from "@/lib/types";
 
 const WireGlobe = dynamic(() => import("@/components/fui/globe").then((mod) => mod.WireGlobe), {
   ssr: false,
@@ -41,26 +37,16 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
   const router = useRouter();
   const [state, setState] = useState<DeskPayload | null>(null);
   const [error, setError] = useState(false);
-  const [clock, setClock] = useState("");
   const [performanceOpen, setPerformanceOpen] = useState(false);
   const query = "";
   const [reduced, setReduced] = useState(false);
   const [shell, setShell] = useState(false);
-  const [shellReady, setShellReady] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
-  const avatarRef = useRef<HTMLButtonElement>(null);
-  const [chatBox, setChatBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
-  const [paperOn, setPaperOn] = useState(false);
-  const [paper, setPaper] = useState<PaperSession | null>(null);
   const [beams, setBeams] = useState<BeamTarget[]>([]);
   const [spit, setSpit] = useState(0);
   const beamSeen = useRef(new Set<string>());
   const beamPrimed = useRef(false);
   const [demoOn, setDemoOn] = useState(false);
   const [chartCoin, setChartCoin] = useState("BTC");
-  const [day, setDay] = useState<{ high: number | null; low: number | null; volume: number } | null>(null);
-  const [chatDraft, setChatDraft] = useState("");
-  const [chatSending, setChatSending] = useState(false);
 
   async function refresh() {
     try {
@@ -81,10 +67,6 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
   }
 
   useEffect(() => {
-    setPaperOn(new URLSearchParams(window.location.search).get("paper") === "1");
-  }, []);
-
-  useEffect(() => {
     const liveItems = state?.items ?? [];
     const livePositions = state?.account.positions ?? [];
     if (!beamPrimed.current) {
@@ -92,35 +74,12 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
       for (const beam of nextBeams(liveItems, livePositions, new Set())) beamSeen.current.add(beam.id);
       beamPrimed.current = true;
     }
-    const paperItems = paperOn ? (paper?.events ?? []) : [];
-    const paperPositions = paperOn ? (paper?.positions ?? []).map((position) => ({ symbol: position.symbol, side: position.side, size: position.size })) : [];
-    const fresh = [
-      ...nextBeams(liveItems, livePositions, beamSeen.current),
-      ...nextBeams(paperItems, paperPositions, beamSeen.current),
-    ];
+    const fresh = nextBeams(liveItems, livePositions, beamSeen.current);
     if (!fresh.length) return;
     for (const beam of fresh) beamSeen.current.add(beam.id);
     setBeams((current) => [...current, ...fresh].slice(-8));
     setSpit((value) => value + 1);
-  }, [state, paper, paperOn]);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function pull() {
-      try {
-        const response = await fetch("/api/paper", { cache: "no-store" });
-        if (!cancelled && response.ok) setPaper((await response.json()) as PaperSession);
-      } catch {
-        if (!cancelled) setPaper(null);
-      }
-    }
-    void pull();
-    const id = window.setInterval(() => void pull(), 3000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
-  }, []);
+  }, [state]);
 
   useEffect(() => {
     if (!allowDemo) return;
@@ -130,66 +89,11 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
 
   useEffect(() => {
     const media = window.matchMedia("(min-width: 768px)");
-    const apply = () => {
-      setShell(media.matches);
-      setShellReady(true);
-    };
+    const apply = () => setShell(media.matches);
     apply();
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
   }, []);
-
-  useEffect(() => {
-    if (!chatOpen) return;
-    const place = () => {
-      const node = avatarRef.current;
-      if (!node) return;
-      const rect = node.getBoundingClientRect();
-      const viewport = window.visualViewport;
-      const viewTop = viewport?.offsetTop ?? 0;
-      const viewLeft = viewport?.offsetLeft ?? 0;
-      const viewWidth = viewport?.width ?? window.innerWidth;
-      const viewHeight = viewport?.height ?? window.innerHeight;
-      const gap = 8;
-      const margin = 8;
-      const width = Math.min(420, Math.max(240, viewWidth - margin * 2));
-      let left = rect.left;
-      if (left + width > viewLeft + viewWidth - margin) left = viewLeft + viewWidth - width - margin;
-      if (left < viewLeft + margin) left = viewLeft + margin;
-      const above = rect.top - viewTop - gap - margin;
-      const below = viewTop + viewHeight - rect.bottom - gap - margin;
-      const openAbove = above >= below;
-      let height = Math.min(420, Math.max(160, openAbove ? above : below));
-      let top = openAbove ? rect.top - gap - height : rect.bottom + gap;
-      const minTop = viewTop + margin;
-      const maxBottom = viewTop + viewHeight - margin;
-      if (openAbove && top < minTop) {
-        top = minTop;
-        height = Math.max(120, rect.top - gap - top);
-      } else if (!openAbove && top + height > maxBottom) {
-        height = Math.max(120, maxBottom - top);
-      }
-      setChatBox({ left, top, width, height });
-    };
-    place();
-    const frame = window.requestAnimationFrame(place);
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setChatOpen(false);
-    };
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    window.visualViewport?.addEventListener("resize", place);
-    window.visualViewport?.addEventListener("scroll", place);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-      window.visualViewport?.removeEventListener("resize", place);
-      window.visualViewport?.removeEventListener("scroll", place);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [chatOpen, shell]);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -213,13 +117,6 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
     apply();
     media.addEventListener("change", apply);
     return () => media.removeEventListener("change", apply);
-  }, []);
-
-  useEffect(() => {
-    const tick = () => setClock(formatSofiaTime(Date.now()));
-    tick();
-    const id = window.setInterval(tick, 1000);
-    return () => window.clearInterval(id);
   }, []);
 
   useEffect(() => {
@@ -250,30 +147,6 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
     };
   }, [router]);
 
-  async function sendChat(event: FormEvent) {
-    event.preventDefault();
-    const message = chatDraft.trim();
-    if (!message || chatSending) return;
-    setChatSending(true);
-    try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message }),
-      });
-      if (response.status === 401) {
-        router.replace("/login");
-        return;
-      }
-      if (response.ok) {
-        setChatDraft("");
-        void refresh();
-      }
-    } finally {
-      setChatSending(false);
-    }
-  }
-
   async function lock() {
     await fetch("/api/auth/logout", { method: "POST" });
     router.replace("/login");
@@ -281,7 +154,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
   }
 
   const [fixture] = useState(() => demoDesk());
-  const view = paperOn && paper && state ? paperView(state, paper) : demoOn ? fixture : state;
+  const view = demoOn ? fixture : state;
   const futuresBook = view?.account.portfolioValue != null && (view.account.connected || view.account.staleAt) ? view.account.portfolioValue : null;
   const total = view ? connectedTotal(view) : null;
   const charts = view?.charts ?? [];
@@ -300,50 +173,42 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
   );
   const selected = cells.find((cell) => cell.coin === chartCoin) ?? null;
   const selectedTicker = livePrices.find((row) => coinFromPerp(row.symbol) === chartCoin) ?? null;
-  const btcCell = cells.find((cell) => cell.coin === "BTC") ?? null;
+  const funding = selectedTicker?.fundingRate ?? null;
+  const walletUsd = view?.account.connected ? view.account.usdcWallet : null;
   const sofiaMidnight = view ? startOfSofiaDay(new Date(view.serverTime)) : null;
   const todayPnl = sofiaMidnight == null ? null : bookCloses.filter((trade) => trade.closedAt >= sofiaMidnight).reduce((sum, trade) => sum + trade.pnlUsd, 0);
   return (
     <div className="fui-grid fui-screen bn relative z-10 pb-[env(safe-area-inset-bottom)]">
       <TradeBeam beams={beams} reduced={reduced} />
       <div className="bn-top">
-      <header className="g-head bn-nav">
-        <div className="bn-id">
-        <h1 className="bn-logo">Mission Control</h1>
-        <span className="bn-chip live">{paperOn ? "PAPER" : "LIVE · Kraken Futures"}</span>
-        <span className="bn-kv">Watcher <b>{view?.strategyBoard?.health?.watcher?.alive ? "OK" : "—"}</b></span>
+      <header className="g-head bn-nav cm-nav">
+        <div className="bn-id cm-brand">
+          <span className="cm-mark" aria-hidden="true"><i /><i /><i /></span>
+          <div className="cm-word">
+            <h1 className="bn-logo cm-logo">Crypto Matrix Smart Stream One <sup>®</sup></h1>
+            <span className="cm-rule" aria-hidden="true" />
+          </div>
         </div>
-        <div className="bn-tools">
-        <span className="bn-kv">{clock || "—"} Sofia</span>
-        <span className="bn-chip mark">Updated {clock ? clock.slice(0, 5) : "—"}</span>
-        <div className="flex items-center gap-1">
+        <div className="bn-tools cm-tools">
           {view && <OneUp items={view.items} trades={view.trades} />}
-          <button type="button" onClick={() => setPerformanceOpen(true)} className="h-6 rounded-sm bg-[#FCD535] px-2 text-[11px] font-semibold text-[#181A20]">Performance</button>
-          <button type="button" onClick={() => void lock()} className="h-6 px-2 text-[11px] text-[#EAECEF]">Lock</button>
-          <button type="button" onClick={() => { const url = new URL(window.location.href); if (paperOn) url.searchParams.delete("paper"); else url.searchParams.set("paper", "1"); window.location.assign(url.toString()); }} className="h-6 px-2 text-[11px] font-semibold text-[#FCD535]">{paperOn ? "Live" : "Paper"}</button>
-          {paperOn && <button type="button" onClick={() => void fetch("/api/paper", { method: "POST" }).then(async (response) => { if (response.ok) setPaper((await response.json()) as PaperSession); })} className="h-6 px-2 text-[11px]">Reset</button>}
-        </div>
+          <button type="button" onClick={() => setPerformanceOpen(true)} className="cm-performance">Performance</button>
+          <button type="button" onClick={() => void lock()} className="cm-lock">Lock</button>
+          <ForceStop armed={state?.forceStopArmed ?? false} onDone={() => void refresh()} compact />
         </div>
       </header>
       <PriceBoard prices={livePrices} quotes={liveQuotes} open={new Set((view?.account.positions ?? []).filter((position) => position.size).map((position) => coinFromPerp(position.symbol)))} reduced={reduced} />
       <section className="g-wallet bn-wallet">
-        <LiveStat k={`${chartCoin}/USD`} value={selected?.price ?? null} text={selected?.price == null ? "—" : formatPrice(selected.price)} tone={selected?.change24 == null ? undefined : selected.change24 < 0 ? "down" : selected.change24 > 0 ? "up" : undefined} />
-        {selected?.change24 != null ? <ChangePill value={selected.change24} /> : null}
-        <LiveStat k="24h high" value={selectedTicker?.high24 ?? day?.high ?? null} text={selectedTicker?.high24 != null ? formatPrice(selectedTicker.high24) : day?.high == null ? "—" : formatPrice(day.high)} />
-        <LiveStat k="24h low" value={selectedTicker?.low24 ?? day?.low ?? null} text={selectedTicker?.low24 != null ? formatPrice(selectedTicker.low24) : day?.low == null ? "—" : formatPrice(day.low)} />
-        {btcCell?.price != null ? <LiveStat k="BTC" value={btcCell.change24 ?? btcCell.price} text={formatPrice(btcCell.price)} tone={btcCell.change24 == null ? undefined : btcCell.change24 < 0 ? "down" : "up"} /> : null}
-        {selectedTicker?.fundingRate != null ? <LiveStat k="Funding" value={selectedTicker.fundingRate} text={`${(selectedTicker.fundingRate * 100).toFixed(4)}%`} tone={selectedTicker.fundingRate < 0 ? "down" : "up"} /> : null}
-        <div className="bn-cell cyan"><span className="k">Next hour</span><span className="v">{nextHourLeft()}</span></div>
-        <LiveStat k="Portfolio" value={total} text={total == null ? "—" : formatUsd(total).replace(/^\+/, "")} accent="gold" />
-        {todayPnl != null ? <LiveStat k="Today P&L" value={todayPnl} text={formatUsd(todayPnl)} tone={todayPnl < 0 ? "down" : todayPnl > 0 ? "up" : undefined} /> : null}
-        {risk.totalUsd != null ? <LiveStat k="Open risk" value={risk.totalUsd} text={formatUsd(risk.totalUsd).replace(/^\+/, "")} accent="orange" /> : null}
+        <LiveStat k="Funding" value={funding} text={funding == null ? "—" : `${(funding * 100).toFixed(4)}%`} tone={funding == null ? undefined : funding < 0 ? "down" : "up"} />
+        <LiveStat k="Today P&L" value={todayPnl} text={todayPnl == null ? "—" : formatUsd(todayPnl)} tone={todayPnl == null || todayPnl === 0 ? undefined : todayPnl < 0 ? "down" : "up"} />
         <BalanceLine label="Futures" value={futuresBook == null ? "—" : formatUsd(futuresBook).replace(/^\+/, "")} note={view?.account.staleAt ? `stale ${formatSofiaTime(view.account.staleAt).slice(0, 5)}` : undefined} accent="gold" />
+        <LiveStat k="Wallet" value={walletUsd} text={walletUsd == null ? "—" : formatUsd(walletUsd).replace(/^\+/, "")} accent="gold" />
         <BalanceLine label="Kraken Earn" value={view?.earn.connected ? formatUsd(view.earn.totalUsd).replace(/^\+/, "") : earnTile(view?.earn)} accent="gold" />
         <LiveStat k="Unrealized" value={view?.account.connected ? view.account.unrealizedPnl : null} text={view?.account.connected ? formatUsd(view.account.unrealizedPnl) : "—"} tone={view?.account.unrealizedPnl == null ? undefined : view.account.unrealizedPnl < 0 ? "down" : "up"} />
         <LiveStat k="Available" value={view?.account.connected ? view.account.availableMargin : null} text={view?.account.connected ? formatUsd(view.account.availableMargin).replace(/^\+/, "") : "—"} accent="gold" />
         <LiveStat k="Open" value={view ? openCount : null} text={view ? String(openCount) : "—"} accent="gold" />
         <TotalProfit profit={view?.futuresProfit} />
-        {!paperOn && view?.account.message ? <span className="sr-only">{view.account.message}</span> : null}
+        {view?.account.message ? <span className="sr-only">{view.account.message}</span> : null}
+        {error ? <span className="sr-only">Desk unavailable</span> : null}
       </section>
       </div>
       <div className="bn-body">
@@ -353,7 +218,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
             <div className="bn-ph"><span><u>Signal watch</u></span><SignalClock watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} /></div>
             <div className="bn-book min-h-0 overflow-auto">
               <SignalBook watch={view?.signals ?? null} />
-              <div hidden><SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} paper={paperOn} /></div>
+              <div hidden><SignalWatchPanel watch={view?.signals ?? null} now={view?.serverTime ?? Date.now()} /></div>
             </div>
             </div>
             <SinceDec
@@ -369,35 +234,24 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
               <span className="flex items-center gap-2">
                 <section className="g-shell relative h-[22px] w-[22px] shrink-0">
                   <h2 title="Trading.exe" className="sr-only">Trading.exe</h2>
-                  <button ref={shell ? avatarRef : undefined} type="button" aria-label="Open chat" aria-expanded={chatOpen} aria-controls="avatar-chat" onClick={() => setChatOpen((open) => !open)} className="h-[22px] w-[22px] cursor-pointer overflow-hidden rounded-full">
+                  <div className="h-[22px] w-[22px] overflow-hidden rounded-full" aria-hidden={shell ? undefined : true}>
                     {shell && <WireGlobe reduced={reduced} spit={spit} compact />}
-                  </button>
+                  </div>
                 </section>
-                <u>Trading.exe</u>
+                <u>Live tape</u>
               </span>
-              <span className="text-[10.5px] font-normal text-[#848E9C]">notes and fills</span>
+              <span className="text-[10.5px] font-normal text-[#848E9C]">orders, fills, closes</span>
             </div>
-            <div className="bn-log">
-              {[...(view?.items ?? [])].sort((a, b) => a.ts - b.ts).map((item) => (
-                <p key={item.id}><span className="tm">{formatSofiaTime(item.ts).slice(0, 5)}</span><b>{item.source === "you" ? "You" : item.source === "paperboy" ? "Paperboy" : "Trading.exe"}</b> {item.body || item.title}</p>
-              ))}
-            </div>
-            <form className="bn-inp" onSubmit={(event) => void sendChat(event)}>
-              <input value={chatDraft} onChange={(event) => setChatDraft(event.target.value)} maxLength={2000} placeholder="Message Trading.exe" aria-label="Message Trading.exe" />
-              <button type="submit" disabled={chatSending || !chatDraft.trim()}>Send</button>
-            </form>
-            <div className="bn-stop">
-              <ForceStop armed={state?.forceStopArmed ?? false} onDone={() => void refresh()} />
-            </div>
+            <FillTape items={view?.items ?? []} />
           </section>
         </div>
         <div className="bn-col">
           <section className="g-osc bn-panel min-h-0 overflow-hidden" style={{ flex: "1 1 0" }}>
-            <MarketChart coin={chartCoin} onCoin={setChartCoin} price={selected?.price ?? null} change24={selected?.change24 ?? null} onDay={setDay} />
+            <MarketChart coin={chartCoin} onCoin={setChartCoin} price={selected?.price ?? null} change24={selected?.change24 ?? null} />
           </section>
-          <section className="g-trades h-full min-h-0 overflow-hidden" style={{ height: 168, flex: "none" }}>
-            <div className="bn-ph"><span><u>Open positions</u></span><span className="bn-chip live">{paperOn ? "PAPER" : `${risk.slots}/${risk.maxSlots}`}</span></div>
-            {view ? <OpenFuturesTrades account={view.account} prices={livePrices} query={query} paper={paperOn} /> : <Loading label="Loading trades…" />}
+          <section className="g-trades h-full min-h-0 overflow-hidden" style={{ height: 252, flex: "none" }}>
+            <div className="bn-ph"><span><u>Open positions</u></span><span className="bn-chip live">{risk.slots}/{risk.maxSlots}</span></div>
+            {view ? <OpenFuturesTrades account={view.account} prices={livePrices} query={query} /> : <Loading label="Loading trades…" />}
           </section>
           <div className="bn-split flex min-h-0 flex-1 gap-1">
             <section className="bn-panel bn-closes-wrap min-h-0 flex-1 overflow-hidden">
@@ -455,7 +309,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
       </div>
       <section id="balances" className="g-phase sr-only">
         <div className="shrink-0">
-          <PanelHead title="Open risk" tag={paperOn ? "PAPER" : `${risk.slots}/${risk.maxSlots}`} tone="yellow" />
+          <PanelHead title="Open risk" tag={`${risk.slots}/${risk.maxSlots}`} tone="yellow" />
           <RiskStatLine className="text-[10px] leading-[1.2] uppercase text-[#9fd8ff]" items={openRiskSummaryItems(risk, plainUsd, formatCompact).map((text) => ({ text }))} />
         </div>
         <div className="trade-scroll min-h-0 flex-1 space-y-1 overflow-y-auto text-[10px] uppercase">
@@ -470,32 +324,26 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
       </section>
       <section id="chat" className="g-chat" hidden />
       {performanceOpen ? <PerformancePanel onClose={() => setPerformanceOpen(false)} /> : null}
-      {chatOpen && chatBox
-        ? createPortal(
-            <div
-              id="avatar-chat"
-              role="dialog"
-              aria-label="Chat"
-              className="fui-panel fixed z-50 flex flex-col px-2 py-1"
-              style={{ left: chatBox.left, top: chatBox.top, width: chatBox.width, height: chatBox.height }}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <PanelHead title="Chat" />
-                </div>
-                <button type="button" aria-label="Close chat" onClick={() => setChatOpen(false)} className="mb-1 min-h-11 min-w-11 shrink-0 cursor-pointer text-[18px] leading-none text-[#00f0ff]">
-                  ×
-                </button>
-              </div>
-              <div className="min-h-0 flex-1 overflow-hidden">
-                <div className="h-full">
-                  {view ? <ActivityStream items={view.items} chatRelay={view.chatRelay} onRefresh={() => void refresh()} query={query} dock /> : <Loading label="Loading chat…" />}
-                </div>
-              </div>
-            </div>,
-            document.body,
-          )
-        : null}
+    </div>
+  );
+}
+
+const TAPE_TYPES = new Set(["order", "fill", "move", "close"]);
+
+function FillTape({ items }: { items: ActivityItem[] }) {
+  const tape = items.filter((item) => item.source === "trading.exe" && TAPE_TYPES.has(item.type)).sort((a, b) => a.ts - b.ts);
+  return (
+    <div className="bn-log">
+      {tape.length === 0 ? (
+        <p>Waiting for the next fill.</p>
+      ) : (
+        tape.map((item) => (
+          <p key={item.id}>
+            <span className="tm">{formatSofiaTime(item.ts).slice(0, 5)}</span>
+            <b>{item.type}</b> {item.body || item.title}
+          </p>
+        ))
+      )}
     </div>
   );
 }
@@ -558,15 +406,6 @@ function OpenRiskBoard({
   );
 }
 
-function nextHourLeft(now = Date.now()) {
-  const start = startOfSofiaDay(new Date(now));
-  const next = start + (Math.floor((now - start) / 3_600_000) + 1) * 3_600_000;
-  const left = Math.max(0, next - now);
-  const minutes = Math.floor(left / 60_000);
-  const seconds = Math.floor((left % 60_000) / 1000);
-  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-}
-
 function usePulse(name: string, value: number | null) {
   const prev = useRef<{ name: string; value: number | null }>({ name, value });
   const [dir, setDir] = useState<"up" | "down" | null>(null);
@@ -590,17 +429,6 @@ function LiveStat({ k, value, text, tone, accent }: { k: string; value: number |
     <div className={`bn-cell ${paint}${flash ? " bn-flash" : ""}`}>
       <span className="k">{k}</span>
       <span className="v">{arrow}{shown}</span>
-    </div>
-  );
-}
-
-function ChangePill({ value }: { value: number }) {
-  const flash = usePulse("24h", value);
-  const tone = value < 0 ? "down" : "up";
-  return (
-    <div className={`bn-cell ${tone}${flash ? " bn-flash" : ""}`}>
-      <span className="k">24h</span>
-      <span className="v">{tone === "up" ? "▲" : "▼"} {Math.abs(value).toFixed(2)}%</span>
     </div>
   );
 }

@@ -4,6 +4,10 @@ import { formatLeverage, formatPct, formatPrice, formatQty, formatUsd, toneClass
 import { buildOpenFutures, sideBadge, withLivePrices } from "@/lib/futures-book";
 import type { AccountPayload, TickerPrice } from "@/lib/types";
 
+/**
+ * Open positions use the pre-table Fact grid (e0ddd02 / 1d5efb8): each stat is its own cell.
+ * The 9 Dec sweep keeps side, size, entry, mark, and PnL %. The leverage pill stays beside the pair.
+ */
 export function OpenFuturesTrades({ account, query = "", paper = false, prices = [] }: { account: AccountPayload; query?: string; paper?: boolean; prices?: TickerPrice[] }) {
   const book = buildOpenFutures(account.positions, account.orders ?? []);
   const needle = query.trim().toLowerCase();
@@ -16,31 +20,46 @@ export function OpenFuturesTrades({ account, query = "", paper = false, prices =
       </div>
       {account.connected && rows.length > 0 && (
         <div className="trade-scroll min-h-0 flex-1 space-y-1 overflow-y-auto">
-          <div className="grid h-4 shrink-0 grid-cols-[64px_52px_36px_minmax(48px,0.7fr)_minmax(64px,1fr)_minmax(64px,1fr)_minmax(72px,1fr)_52px] items-center px-2 text-[10px] text-[#848E9C]">
-            <span>Pair</span><span>Side</span><span>Lev</span><span className="text-right">Size</span><span className="text-right">Entry</span><span className="text-right">Mark</span><span className="text-right">uPnL</span><span className="text-right">%</span>
-          </div>
-          {rows.map((row) => (
-            <article key={`${row.id}-${row.size}`} data-trade-row={row.symbol} className="trade-row tape-in grid h-[18px] shrink-0 grid-cols-[64px_52px_36px_minmax(48px,0.7fr)_minmax(64px,1fr)_minmax(64px,1fr)_minmax(72px,1fr)_52px] items-center overflow-hidden whitespace-nowrap px-2 text-[11px] leading-none">
-              <h3 className="font-semibold leading-none whitespace-nowrap">{pairLabel(row.symbol)}</h3>
-              <span className={`font-semibold ${sideBadge(row.side, row.size) === "SELL" ? "text-[#F6465D]" : "text-[#0ECB81]"}`}>{sideBadge(row.side, row.size) === "SELL" ? "Short" : "Long"}</span>
-              {!paper && row.leverage != null && Number.isFinite(row.leverage) && row.leverage > 0 && (
-                <span data-trade-leverage={row.symbol} className="shrink-0 font-bold tabular-nums leading-none text-[#F0B90B]">
-                  {formatLeverage(row.leverage)}
-                </span>
-              )}
-              {paper && <span className="text-[10px] font-bold text-[#ffcc00]">PAPER</span>}
-              {(paper || row.leverage == null || !Number.isFinite(row.leverage) || row.leverage <= 0) && !paper ? <span /> : null}
-              <span className="overflow-hidden text-right text-ellipsis tabular-nums">{formatQty(row.size)}</span>
-              <span className="text-right tabular-nums">{formatPrice(row.entry)}</span>
-              <span className="text-right tabular-nums">{formatPrice(row.mark)}</span>
-              <span className={`text-right tabular-nums ${toneClass(row.pnlUsd)}`}>{formatUsd(row.pnlUsd)}</span>
-              <span className={`text-right tabular-nums ${toneClass(row.pnlPct)}`}>{formatPct(row.pnlPct)}</span>
-              <p className="sr-only">price {formatPrice(row.mark)} stop {formatPrice(row.stop)} tp {formatPrice(row.target)} trail {formatPrice(row.trail)}</p>
-            </article>
-          ))}
+          {rows.map((row) => {
+            const sell = sideBadge(row.side, row.size) === "SELL";
+            const pnlTone = row.pnlPct == null || row.pnlPct === 0 ? undefined : row.pnlPct > 0 ? "up" : "down";
+            return (
+              <article key={`${row.id}-${row.size}`} data-trade-row={row.symbol} className="trade-row tape-in bn-pos">
+                <div className="bn-pos-id">
+                  <h3 className="font-semibold leading-none whitespace-nowrap">{pairLabel(row.symbol)}</h3>
+                  {!paper && row.leverage != null && Number.isFinite(row.leverage) && row.leverage > 0 && (
+                    <span data-trade-leverage={row.symbol} className="shrink-0 font-bold tabular-nums leading-none text-[#F0B90B]">
+                      {formatLeverage(row.leverage)}
+                    </span>
+                  )}
+                  {paper && <span className="text-[10px] font-bold text-[#ffcc00]">PAPER</span>}
+                </div>
+                <dl className="bn-pos-stats">
+                  <PosStat k="Side" v={sell ? "Short" : "Long"} tone={sell ? "down" : "up"} />
+                  <PosStat k="Size" v={formatQty(row.size)} />
+                  <PosStat k="Entry" v={formatPrice(row.entry)} />
+                  <PosStat k="Mark" v={formatPrice(row.mark)} />
+                  <PosStat k="PnL %" v={formatPct(row.pnlPct)} tone={pnlTone} extra={toneClass(row.pnlPct)} />
+                </dl>
+                <p className="sr-only">
+                  price {formatPrice(row.mark)} upnl {formatUsd(row.pnlUsd)} stop {formatPrice(row.stop)} tp {formatPrice(row.target)} trail {formatPrice(row.trail)}
+                </p>
+              </article>
+            );
+          })}
         </div>
       )}
+      {account.connected && rows.length === 0 ? <p className="px-2 py-3 text-[12px] text-[#848E9C]">No open positions</p> : null}
     </section>
+  );
+}
+
+function PosStat({ k, v, tone, extra }: { k: string; v: string; tone?: "up" | "down"; extra?: string }) {
+  return (
+    <div className={`bn-cell bn-pos-cell ${tone ?? "neutral"}`}>
+      <dt className="k">{k}</dt>
+      <dd className={`v ${extra ?? ""}`}>{v}</dd>
+    </div>
   );
 }
 

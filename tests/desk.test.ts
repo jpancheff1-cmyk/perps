@@ -236,16 +236,35 @@ test("an empty flex book uses initial margin, not the collateral haircut", () =>
   assert.equal(tiny.showHaircut, false);
 });
 
-test("chat opens from the Trading.exe avatar and the chat panel stays hidden", () => {
+test("the Trading.exe avatar stays, the chat composer is gone, and the chat panel stays hidden", () => {
   const desk = fs.readFileSync(new URL("../components/desk.tsx", import.meta.url), "utf8");
   const css = fs.readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(desk, /aria-label="Open chat"/);
-  assert.match(desk, /aria-label="Close chat"/);
-  assert.match(desk, /cursor-pointer/);
-  assert.match(desk, /event\.key === "Escape"/);
+  assert.match(desk, /title="Trading\.exe"/);
+  assert.match(desk, /WireGlobe reduced=\{reduced\} spit=\{spit\} compact/);
+  assert.match(desk, /Live tape/);
+  assert.equal(desk.includes('aria-label="Open chat"'), false);
+  assert.equal(desk.includes("Message Trading.exe"), false);
+  assert.equal(desk.includes('placeholder="Message Trading.exe"'), false);
   assert.match(desk, /<section id="chat" className="g-chat" hidden \/>/);
   assert.match(css, /\.g-chat \{ grid-area: 5 \/ 2 \/ 6 \/ 3; display: none; \}/);
   assert.match(css, /\.g-chat \{[\s\S]*?display:\s*none/);
+});
+
+test("the sweep keeps nine stat rectangles, the new wordmark, and the Fact-grid open positions", () => {
+  const desk = fs.readFileSync(new URL("../components/desk.tsx", import.meta.url), "utf8");
+  const panel = fs.readFileSync(new URL("../components/trades-panel.tsx", import.meta.url), "utf8");
+  assert.match(desk, /Crypto Matrix Smart Stream One/);
+  assert.equal(desk.includes("LIVE · Kraken Futures"), false);
+  assert.equal(desk.includes("Watcher"), false);
+  assert.equal(desk.includes(">Paper<"), false);
+  assert.equal(desk.includes("24h high"), false);
+  assert.equal(desk.includes("Next hour"), false);
+  assert.match(desk, /<ForceStop/);
+  for (const label of ["Funding", "Today P&L", "Futures", "Wallet", "Kraken Earn", "Unrealized", "Available", "Open", "Total profit"]) {
+    assert.match(desk, new RegExp(label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  }
+  assert.match(panel, /bn-pos-stats/);
+  for (const label of ["Side", "Size", "Entry", "Mark", "PnL %"]) assert.match(panel, new RegExp(`k="${label.replace("%", "\\%")}"`));
 });
 
 test("wallet shows Kraken Earn and the shell is Trading.exe", () => {
