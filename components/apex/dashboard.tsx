@@ -26,7 +26,7 @@ const NAV: { id: Section; label: string; icon: IconName; badge?: string; hot?: b
   { id: "wallet", label: "Wallet", icon: "wallet", badge: "34" },
   { id: "analytics", label: "Analytics", icon: "bars", ruleBefore: true },
   { id: "history", label: "History", icon: "clock" },
-  { id: "settings", label: "Settings", icon: "gear", ruleBefore: true },
+  { id: "settings", label: "Settings", icon: "crosshair", ruleBefore: true },
   { id: "logout", label: "Logout", icon: "power" },
 ];
 
@@ -38,7 +38,7 @@ type IconName =
   | "wallet"
   | "bars"
   | "clock"
-  | "gear"
+  | "crosshair"
   | "power"
   | "search"
   | "bell"
@@ -61,21 +61,11 @@ const POSITIONS = [
   { asset: "BNB/USDT", side: "SHORT" as const, size: "10.00", sizeNum: 10, entry: "$590.00", mark: "$610.00", pnl: "-$200.00 (-3.39%)", pnlNum: -200 },
 ];
 
-const COIN: Record<string, { bg: string; fg: string; text: string }> = {
-  BTC: { bg: "#f7931a", fg: "#fff", text: "₿" },
-  ETH: { bg: "#627eea", fg: "#fff", text: "Ξ" },
-  SOL: { bg: "#14151a", fg: "#c4b5fd", text: "S" },
-  MATIC: { bg: "#8247e5", fg: "#fff", text: "M" },
-  DOGE: { bg: "#c2a633", fg: "#1a1a1a", text: "Ð" },
-  ARB: { bg: "#12315e", fg: "#9bdcff", text: "A" },
-  BNB: { bg: "#f3ba2f", fg: "#1a1a1a", text: "B" },
-};
-
 const MOVERS = [
-  { id: "pepe", pair: "PEPE/USDT", name: "Pepe", price: "$0.00000841", change: "+24.51%", up: true, d: "M0 24 C10 22 16 26 26 22 S44 20 54 14 S74 8 100 6" },
-  { id: "wif", pair: "WIF/USDT", name: "dogwifhat", price: "$2.64", change: "+18.24%", up: true, d: "M0 22 C8 20 12 10 24 12 S40 26 52 8 S70 6 100 4" },
-  { id: "tia", pair: "TIA/USDT", name: "Celestia", price: "$12.40", change: "-2.15%", up: false, d: "M0 20 C8 8 16 6 28 14 S44 28 58 18 S78 10 100 22" },
-  { id: "avax", pair: "AVAX/USDT", name: "Avalanche", price: "$34.10", change: "-8.45%", up: false, d: "M0 12 C10 6 18 8 30 18 S48 12 62 20 S80 28 100 24" },
+  { id: "pepe", pair: "PEPE/USDT", name: "Pepe", price: "$0.00000841", change: "+24.51%", up: true, d: "M0 22 L14 20 L26 24 L38 16 L48 20 L58 12 L70 16 L80 8 L90 3 L100 1" },
+  { id: "wif", pair: "WIF/USDT", name: "dogwifhat", price: "$2.64", change: "+18.24%", up: true, d: "M0 26 L12 20 L22 8 L32 3 L42 10 L54 22 L66 14 L78 8 L90 5 L100 3" },
+  { id: "tia", pair: "TIA/USDT", name: "Celestia", price: "$12.40", change: "-2.15%", up: false, d: "M0 10 L10 16 L18 6 L28 3 L40 12 L50 22 L60 10 L70 4 L82 14 L92 24 L100 28" },
+  { id: "avax", pair: "AVAX/USDT", name: "Avalanche", price: "$34.10", change: "-8.45%", up: false, d: "M0 6 L12 12 L22 8 L32 18 L42 12 L54 20 L66 14 L78 24 L90 18 L100 28" },
 ];
 
 const WALLETS = [
@@ -92,6 +82,7 @@ export function ApexDashboard() {
   const [section, setSection] = useState<Section>("dashboard");
   const [query, setQuery] = useState("");
   const [theme, setTheme] = useState<"sun" | "moon">("sun");
+  const [ring, setRing] = useState(false);
   const [bell, setBell] = useState(false);
   const bellRef = useRef<HTMLDivElement>(null);
 
@@ -133,14 +124,19 @@ export function ApexDashboard() {
               </button>
             </span>
           ))}
-          <button
-            type="button"
-            className="theme-btn"
-            aria-label={theme === "sun" ? "Switch appearance icon to moon" : "Switch appearance icon to sun"}
-            onClick={() => setTheme((value) => (value === "sun" ? "moon" : "sun"))}
-          >
-            <Icon name={theme} />
-          </button>
+          <div className="side-tools">
+            <button type="button" className="mini-circle" aria-label="Display ring" aria-pressed={ring} onClick={() => setRing((value) => !value)}>
+              <span className={ring ? "on" : ""} />
+            </button>
+            <button
+              type="button"
+              className="theme-btn"
+              aria-label={theme === "sun" ? "Switch appearance icon to moon" : "Switch appearance icon to sun"}
+              onClick={() => setTheme((value) => (value === "sun" ? "moon" : "sun"))}
+            >
+              <Icon name={theme} />
+            </button>
+          </div>
         </nav>
       </aside>
       <div className="main">
@@ -178,7 +174,7 @@ export function ApexDashboard() {
                 icon="dollar"
                 label="Total PnL"
                 value="+$4,340"
-                spark="M0 22 C8 20 14 28 24 24 S40 8 50 14 S66 24 76 16 S90 8 100 11"
+                spark="M0 24 L8 18 L16 8 L24 6 L32 18 L40 12 L48 4 L56 8 L64 20 L72 14 L82 8 L90 14 L100 10"
                 sparkColor="#1ad6a0"
                 sparkId="pnl"
               >
@@ -194,7 +190,7 @@ export function ApexDashboard() {
                 icon="target"
                 label="Win Rate"
                 value="68.4%"
-                spark="M0 26 C12 24 18 28 30 18 S48 16 62 12 S80 8 100 5"
+                spark="M0 28 L10 26 L18 16 L28 20 L36 12 L46 16 L56 10 L66 12 L76 6 L86 4 L100 2"
                 sparkColor="#ff8a3c"
                 sparkId="win"
               >
@@ -210,7 +206,7 @@ export function ApexDashboard() {
                 icon="bolt"
                 label="Trading Volume"
                 value="$3.41M"
-                spark="M0 18 C10 12 18 16 28 14 S42 26 54 24 S70 8 84 10 S94 8 100 7"
+                spark="M0 20 L10 12 L18 16 L28 8 L36 18 L46 24 L56 12 L66 5 L76 12 L86 8 L100 14"
                 sparkColor="#3b8cff"
                 sparkId="vol"
               >
@@ -224,7 +220,7 @@ export function ApexDashboard() {
                 icon="case"
                 label="Active Positions"
                 value="7"
-                spark="M0 28 C8 26 12 18 22 18 S34 22 44 12 S58 14 70 8 S84 12 100 11"
+                spark="M0 30 L8 26 L16 16 L24 18 L34 22 L44 10 L54 4 L64 14 L74 8 L84 5 L94 16 L100 18"
                 sparkColor="#7b86e6"
                 sparkId="active"
               >
@@ -362,14 +358,11 @@ function Board({ query }: { query: string }) {
               ) : (
                 rows.map((row) => {
                   const symbol = row.asset.split("/")[0];
-                  const coin = COIN[symbol];
                   return (
                     <tr key={row.asset}>
                       <td className="l">
                         <span className="asset">
-                          <span className="coin" style={{ background: coin.bg, color: coin.fg }}>
-                            {coin.text}
-                          </span>
+                          <CoinMark symbol={symbol} />
                           {row.asset}
                         </span>
                       </td>
@@ -405,7 +398,7 @@ function Board({ query }: { query: string }) {
                 <span className="wamt">${wallet.amount.toLocaleString("en-US")}</span>
               </div>
               <div className="wbar">
-                <span style={{ width: `${10 + (wallet.amount / 98240) * 82}%`, background: wallet.color }} />
+                <span style={{ width: `${Math.max(5.5, (wallet.amount / 98240) * 92)}%`, background: wallet.color }} />
               </div>
             </div>
           ))}
@@ -546,12 +539,12 @@ function Spark({ d, color, id, className = "spark" }: { d: string; color: string
 }
 
 const PORTFOLIO = [
-  128.0, 129.2, 132.4, 136.8, 138.6, 136.2, 133.8, 134.6, 137.4, 140.6, 142.2, 140.4, 141.8, 144.2, 143.0, 145.4, 148.2, 149.6, 147.4,
-  146.2, 149.0, 152.4, 154.2, 151.6, 148.4, 150.8, 153.6, 156.2, 157.0, 155.2, 156.8, 158.54, 159.6,
+  128.2, 129.4, 131.0, 132.8, 134.6, 133.4, 135.2, 137.0, 138.6, 137.4, 139.6, 141.4, 142.8, 141.6, 143.8, 145.6, 147.0, 145.8, 148.0, 149.8,
+  151.2, 149.8, 152.0, 153.8, 155.0, 153.8, 155.6, 157.0, 156.2, 157.4, 158.0, 158.54, 160.5,
 ];
 const BASELINE = [
-  127.4, 128.2, 130.6, 133.8, 135.2, 133.4, 131.6, 132.2, 134.4, 136.8, 138.0, 136.6, 137.6, 139.4, 138.4, 140.2, 142.2, 143.4, 141.6,
-  140.6, 142.8, 145.6, 147.0, 144.8, 142.2, 144.0, 146.4, 148.6, 149.2, 148.0, 151.4, 157.84, 158.7,
+  127.4, 128.4, 129.6, 131.0, 132.4, 131.6, 133.0, 134.4, 135.6, 134.8, 136.6, 138.0, 139.2, 138.4, 140.2, 141.6, 142.8, 142.0, 143.8, 145.2,
+  146.4, 145.4, 147.2, 148.6, 149.6, 148.8, 150.2, 151.2, 150.6, 152.4, 154.8, 157.84, 158.9,
 ];
 const MARKER = 31;
 
@@ -652,13 +645,13 @@ function smooth(points: readonly (readonly [number, number])[]) {
 }
 
 const BARS = [
-  { day: "Mon", value: 86 },
-  { day: "Tue", value: -102 },
-  { day: "Wed", value: 293 },
-  { day: "Thu", value: 214 },
-  { day: "Fri", value: -116 },
-  { day: "Sat", value: 284 },
-  { day: "Sun", value: 68 },
+  { day: "Mon", value: 96 },
+  { day: "Tue", value: -100 },
+  { day: "Wed", value: 288 },
+  { day: "Thu", value: 168 },
+  { day: "Fri", value: -100 },
+  { day: "Sat", value: 300 },
+  { day: "Sun", value: 78 },
 ];
 
 function RealizedBars() {
@@ -739,42 +732,102 @@ function MoverIcon({ id }: { id: string }) {
   if (id === "pepe") {
     return (
       <svg className="mover-ico" viewBox="0 0 36 36" aria-hidden>
-        <circle cx="18" cy="18" r="18" fill="#3dbe4a" />
-        <ellipse cx="12.5" cy="16" rx="4.2" ry="5" fill="#163018" />
-        <ellipse cx="23.5" cy="16" rx="4.2" ry="5" fill="#163018" />
-        <circle cx="13" cy="16" r="1.3" fill="#fff" />
-        <circle cx="24" cy="16" r="1.3" fill="#fff" />
-        <path d="M12 24.5c2.2 2 9.8 2 12 0" stroke="#163018" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+        <circle cx="18" cy="18" r="18" fill="#3ecf4a" />
+        <ellipse cx="12.2" cy="15.5" rx="5.2" ry="6" fill="#fff" />
+        <ellipse cx="23.8" cy="15.5" rx="5.2" ry="6" fill="#fff" />
+        <ellipse cx="13" cy="16" rx="2.1" ry="2.6" fill="#163018" />
+        <ellipse cx="24.4" cy="16" rx="2.1" ry="2.6" fill="#163018" />
+        <path d="M11 24.5c2.4 3.2 11.2 3.2 14 0" stroke="#163018" strokeWidth="1.7" fill="none" strokeLinecap="round" />
+        <path d="M14.5 24.2c1.2 1.2 5.6 1.2 7 0" fill="#c23b4a" />
       </svg>
     );
   }
   if (id === "wif") {
-    return (
-      <svg className="mover-ico" viewBox="0 0 36 36" aria-hidden>
-        <circle cx="18" cy="18" r="18" fill="#c9864a" />
-        <ellipse cx="10" cy="12" rx="5" ry="7" fill="#8a5a30" />
-        <ellipse cx="26" cy="12" rx="5" ry="7" fill="#8a5a30" />
-        <circle cx="18" cy="20" r="9" fill="#f0c08a" />
-        <ellipse cx="14.5" cy="19" rx="1.3" ry="1.6" fill="#2a1a10" />
-        <ellipse cx="21.5" cy="19" rx="1.3" ry="1.6" fill="#2a1a10" />
-        <ellipse cx="18" cy="22.5" rx="1.8" ry="1.2" fill="#2a1a10" />
-      </svg>
-    );
+    return <img className="mover-ico" src="/apex-wif.png" alt="" />;
   }
   if (id === "tia") {
     return (
       <svg className="mover-ico" viewBox="0 0 36 36" aria-hidden>
-        <circle cx="18" cy="18" r="18" fill="#6d4dff" />
-        <circle cx="18" cy="18" r="7" fill="none" stroke="#fff" strokeWidth="1.6" />
-        <path d="M18 8.5v19M8.5 18h19" stroke="#fff" strokeWidth="1.4" />
-        <circle cx="18" cy="18" r="2.2" fill="#fff" />
+        <circle cx="18" cy="18" r="18" fill="#5b4bff" />
+        <ellipse cx="18" cy="18" rx="9" ry="9" fill="none" stroke="#fff" strokeWidth="1.35" />
+        <ellipse cx="18" cy="18" rx="4.2" ry="9" fill="none" stroke="#fff" strokeWidth="1.25" />
+        <ellipse cx="18" cy="18" rx="9" ry="3.4" fill="none" stroke="#fff" strokeWidth="1.25" />
+        <path d="M9 18h18" stroke="#fff" strokeWidth="1.15" />
       </svg>
     );
   }
   return (
     <svg className="mover-ico" viewBox="0 0 36 36" aria-hidden>
       <circle cx="18" cy="18" r="18" fill="#e84142" />
-      <path d="M18 8.5 28 26.5H8L18 8.5Z" fill="#fff" />
+      <path fill="#fff" d="M6.5 28 14.2 8.5 18.4 18.2 23.2 11.2 31.5 28Z" />
+    </svg>
+  );
+}
+
+function CoinMark({ symbol }: { symbol: string }) {
+  if (symbol === "BTC") {
+    return (
+      <svg className="coin" viewBox="0 0 18 18" aria-hidden>
+        <circle cx="9" cy="9" r="9" fill="#f7931a" />
+        <path fill="#fff" d="M10.15 8.15c.55-.25.9-.7.8-1.4-.15-.75-.8-1.15-1.7-1.25V4.4h-.85v1.05H7.5v.85h.75V11.7H7.5v.85h.9V13.6h.85v-1.05c.95-.08 1.6-.45 1.75-1.25.1-.6-.15-1.1-.85-1.25.55-.2.85-.6.8-1.15-.05-.4-.3-.7-.8-.75zm-1.75-1.7c.45.05.75.25.8.65.05.4-.2.65-.7.75V6.4h-.1zm.15 2.85c.5.05.9-.05.95-.55.05-.45-.2-.7-.85-.8v1.35z" />
+      </svg>
+    );
+  }
+  if (symbol === "ETH") {
+    return (
+      <svg className="coin" viewBox="0 0 18 18" aria-hidden>
+        <circle cx="9" cy="9" r="9" fill="#627eea" />
+        <path fill="#fff" fillOpacity="0.85" d="M9 3.1 8.85 3.6v6.55l.15.15 3.15-1.85L9 3.1z" />
+        <path fill="#fff" fillOpacity="0.6" d="M9 3.1 5.85 8.45 9 10.3V3.1z" />
+        <path fill="#fff" fillOpacity="0.85" d="M9 11.05 8.85 11.2v2.35L9 14.7l3.15-4.45L9 11.05z" />
+        <path fill="#fff" fillOpacity="0.6" d="M9 14.7v-3.65L5.85 10.25 9 14.7z" />
+      </svg>
+    );
+  }
+  if (symbol === "SOL") {
+    return (
+      <svg className="coin" viewBox="0 0 18 18" aria-hidden>
+        <circle cx="9" cy="9" r="9" fill="#111318" />
+        <path fill="#9945ff" d="M4.2 11.55c.12-.12.28-.18.46-.18h8.15c.28 0 .42.34.22.54l-1.15 1.15c-.12.12-.28.18-.46.18H3.27c-.28 0-.42-.34-.22-.54l1.15-1.15z" />
+        <path fill="#19fb9b" d="M4.2 4.76c.12-.12.28-.18.46-.18h8.15c.28 0 .42.34.22.54L11.88 6.27c-.12.12-.28.18-.46.18H3.27c-.28 0-.42-.34-.22-.54L4.2 4.76z" />
+        <path fill="#fff" d="M11.88 8.05c-.12-.12-.28-.18-.46-.18H3.27c-.28 0-.42.34-.22.54l1.15 1.15c.12.12.28.18.46.18h8.15c.28 0 .42-.34.22-.54L11.88 8.05z" />
+      </svg>
+    );
+  }
+  if (symbol === "MATIC") {
+    return (
+      <svg className="coin" viewBox="0 0 18 18" aria-hidden>
+        <circle cx="9" cy="9" r="9" fill="#8247e5" />
+        <path fill="#fff" d="M9 4.1 12.7 6.2v4.2L9 12.5 5.3 10.4V6.2L9 4.1zm0 1.35L6.5 6.85v2.8L9 11.05l2.5-1.4v-2.8L9 5.45z" />
+      </svg>
+    );
+  }
+  if (symbol === "DOGE") {
+    return (
+      <svg className="coin" viewBox="0 0 18 18" aria-hidden>
+        <circle cx="9" cy="9" r="9" fill="#c2a633" />
+        <ellipse cx="9" cy="10" rx="4.2" ry="3.6" fill="#f6e27a" />
+        <ellipse cx="6.2" cy="6.4" rx="1.5" ry="2.1" fill="#e6c15a" />
+        <ellipse cx="11.8" cy="6.4" rx="1.5" ry="2.1" fill="#e6c15a" />
+        <circle cx="7.6" cy="9.6" r="0.55" fill="#3a2a10" />
+        <circle cx="10.4" cy="9.6" r="0.55" fill="#3a2a10" />
+        <ellipse cx="9" cy="11" rx="0.7" ry="0.45" fill="#3a2a10" />
+      </svg>
+    );
+  }
+  if (symbol === "ARB") {
+    return (
+      <svg className="coin" viewBox="0 0 18 18" aria-hidden>
+        <circle cx="9" cy="9" r="9" fill="#1b3f73" />
+        <path fill="#12aaff" d="M9 3.4 13.8 13.2h-2.1L9 7.3 6.3 13.2H4.2L9 3.4z" />
+        <path fill="#9ad7ff" d="M6.7 13.2h4.6L9 9.4l-2.3 3.8z" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="coin" viewBox="0 0 18 18" aria-hidden>
+      <circle cx="9" cy="9" r="9" fill="#f3ba2f" />
+      <path fill="#fff" d="M9 3.3 10.7 5 9 6.7 7.3 5zM3.3 9 5 7.3 6.7 9 5 10.7zM9 11.3 10.7 13 9 14.7 7.3 13zM12.3 9 14 7.3 15.7 9 14 10.7zM9 6.15 10.85 8 9 9.85 7.15 8z" />
     </svg>
   );
 }
@@ -832,11 +885,12 @@ function Icon({ name }: { name: IconName }) {
           <path d="M12 8v5l3 2" />
         </svg>
       );
-    case "gear":
+    case "crosshair":
       return (
         <svg {...common}>
-          <circle cx="12" cy="12" r="3" />
-          <path d="M12 3.5v2.2M12 18.3v2.2M4.8 6.4l1.6 1.6M17.6 16l1.6 1.6M3.5 12h2.2M18.3 12h2.2M4.8 17.6 6.4 16M17.6 8l1.6-1.6" />
+          <circle cx="12" cy="12" r="7" />
+          <circle cx="12" cy="12" r="2.2" />
+          <path d="M12 5v2.2M12 16.8V19M5 12h2.2M16.8 12H19" />
         </svg>
       );
     case "power":

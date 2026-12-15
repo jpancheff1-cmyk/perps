@@ -24,7 +24,7 @@ html:has(.apex-root) body {
   height: 100vh;
   min-height: 840px;
   display: grid;
-  grid-template-columns: 216px minmax(0, 1fr);
+  grid-template-columns: 224px minmax(0, 1fr);
   background: var(--bg);
   color: #f4f5f6;
 }
@@ -156,10 +156,37 @@ html:has(.apex-root) body {
   flex: 1;
 }
 
+.side-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 2px 16px;
+}
+
+.mini-circle {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid #8d8f96;
+  display: grid;
+  place-items: center;
+}
+
+.mini-circle span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid #b7b8be;
+}
+
+.mini-circle span.on {
+  background: #b7b8be;
+}
+
 .theme-btn {
   width: 28px;
   height: 28px;
-  margin: 4px 0 2px 18px;
+  margin: 0;
   border-radius: 50%;
   color: #d0d1d6;
   display: grid;
@@ -474,10 +501,10 @@ html:has(.apex-root) body {
   height: 100%;
   border-radius: 50%;
   background: conic-gradient(
-    from -108deg,
-    #d5d6dc 0 12%,
+    from -102deg,
+    #d7d8de 0 12%,
     #ff7a32 12% 54%,
-    #6c75d8 54% 82%,
+    #6a73d6 54% 82%,
     #2eb7ff 82% 100%
   );
   -webkit-mask: radial-gradient(farthest-side, transparent 76%, #000 77.5%);
@@ -621,8 +648,8 @@ html:has(.apex-root) body {
 }
 
 .bar {
-  width: 26px;
-  border-radius: 5px;
+  width: 22px;
+  border-radius: 4px;
   display: block;
 }
 
@@ -735,11 +762,7 @@ html:has(.apex-root) body {
 .coin {
   width: 18px;
   height: 18px;
-  border-radius: 50%;
-  display: inline-grid;
-  place-items: center;
-  font-size: 10px;
-  font-weight: 700;
+  display: block;
   flex: none;
 }
 
@@ -790,7 +813,9 @@ html:has(.apex-root) body {
 .mover-ico {
   width: 34px;
   height: 34px;
+  border-radius: 50%;
   display: block;
+  object-fit: cover;
 }
 
 .mover-name {
