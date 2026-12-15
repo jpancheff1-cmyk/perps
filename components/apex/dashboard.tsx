@@ -6,7 +6,7 @@ import { ForceStop } from "@/components/force-stop";
 import { PerformancePanel } from "@/components/performance-panel";
 import { LABEL } from "@/components/strategy-board";
 import { liveClosedTrades, type ApexCloseRow } from "@/lib/apex-closes";
-import { PERIODS, closeWindow, countedTrades, equityInPeriod, realizedDays, sofiaDateLabel, sparkPath, walletRows, withSofiaDayStats, type BarRange, type Period } from "@/lib/apex-live";
+import { PERIODS, closeWindow, countedTrades, equityInPeriod, realizedDays, sofiaDateLabel, sparkPath, strategyPanelRows, walletRows, type BarRange, type Period } from "@/lib/apex-live";
 import { volumeInPeriod, type VolumeFill } from "@/lib/apex-volume";
 import { formatPct, formatPrice, formatQty, formatUsd } from "@/lib/format";
 import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
@@ -158,7 +158,8 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const sourceLabel = live ? "Live Kraken" : book.length ? "Kraken snapshot" : "Unavailable";
   const volume = fills == null ? null : volumeInPeriod(fills, now, volumePeriod);
   const openByStrategy = positionsKnown ? openCounts(positionBook) : null;
-  const strategies = withSofiaDayStats(applyLiveCloseStats(strategyRows ?? strategyBoard(null), book.map(asRecentClose)), book, now, openByStrategy);
+  const closeStats = applyLiveCloseStats(strategyRows ?? strategyBoard(null), book.map(asRecentClose));
+  const strategies = strategyPanelRows(strategyRows, closeStats, book, now, openByStrategy);
 
   return (
     <div className="apex" data-desk-ready={deskReady ? "true" : "false"} data-close-source={live ? "live" : "snapshot"}>

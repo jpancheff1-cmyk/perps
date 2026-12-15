@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closeWindow, countedTrades, realizedDays, withSofiaDayStats } from "../lib/apex-live.ts";
+import { closeWindow, countedTrades, realizedDays, strategyPanelRows, withSofiaDayStats } from "../lib/apex-live.ts";
 import { strategyBoard } from "../lib/strategy-board.ts";
 import { snapshotClosedTrades } from "../lib/apex-snapshot.ts";
 import { volumeFills, volumeInPeriod } from "../lib/apex-volume.ts";
@@ -45,6 +45,34 @@ test("traded volume sums both sides of a fill and the fee on that fill", () => {
   const week = volumeInPeriod(fills, now, "7 days");
   assert.equal(week.volume, 2 * 3000 + 2 * 3100);
   assert.equal(week.fees, 1.5 + 1.25 + 0.25);
+});
+
+test("a posted strategy board keeps open, today, P&L today, and last signal", () => {
+  const posted = strategyBoard(null).map((row) => ({ ...row }));
+  const fade = posted.find((row) => row.id === "bb_fade");
+  const fund = posted.find((row) => row.id === "short_fund");
+  assert.ok(fade && fund);
+  fade.open = 0;
+  fade.closedToday = 1;
+  fade.pnlToday = 9.33;
+  fade.lastSignal = Date.parse("2026-12-15T14:00:00+02:00");
+  fund.open = 2;
+  fund.closedToday = 6;
+  fund.pnlToday = 71.73;
+  fund.lastSignal = Date.parse("2026-12-15T18:00:00+02:00");
+  const book = countedTrades(snapshotClosedTrades());
+  const closeStats = posted.map((row) => ({ ...row, trades: row.id === "short_fund" ? 18 : row.trades, pnlAll: row.id === "bb_fade" ? -21.04 : row.pnlAll }));
+  const shown = strategyPanelRows(posted, closeStats, book, AS_OF, new Map([["short_fund", 9]]));
+  const shownFade = shown.find((row) => row.id === "bb_fade");
+  const shownFund = shown.find((row) => row.id === "short_fund");
+  assert.equal(shownFade?.open, 0);
+  assert.equal(shownFade?.closedToday, 1);
+  assert.equal(shownFade?.pnlToday, 9.33);
+  assert.equal(shownFade?.lastSignal, fade.lastSignal);
+  assert.equal(shownFade?.pnlAll, -21.04);
+  assert.equal(shownFund?.open, 2);
+  assert.equal(shownFund?.closedToday, 6);
+  assert.equal(shownFund?.pnlToday, 71.73);
 });
 
 test("Sofia-day strategy stats count today's closes and leave last signal posted", () => {

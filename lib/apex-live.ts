@@ -27,6 +27,27 @@ export type BookTrade = {
   strategy: string | null;
 };
 
+/** A posted board has numbers for open, today, P&L today, or last signal. Nulls are an empty template, not zeros. */
+export function strategyBoardPosted(rows: readonly StrategyStat[] | null | undefined): boolean {
+  return Boolean(rows?.some((row) => row.open != null || row.closedToday != null || row.pnlToday != null || row.lastSignal != null));
+}
+
+/**
+ * Posted board rows keep open, closedToday, pnlToday, and lastSignal.
+ * TRADES, WIN, and P&L ALL still come from the close window via applyLiveCloseStats before this.
+ * Without a posted board, TODAY and P&L TODAY fall back to the Sofia-day book, and OPEN falls back to positions.
+ */
+export function strategyPanelRows(
+  posted: readonly StrategyStat[] | null,
+  closeStats: readonly StrategyStat[],
+  closes: readonly BookTrade[],
+  now: number,
+  openByStrategy: ReadonlyMap<string, number> | null,
+): StrategyStat[] {
+  if (strategyBoardPosted(posted)) return closeStats.map((row) => ({ ...row }));
+  return withSofiaDayStats(closeStats, closes, now, openByStrategy);
+}
+
 /**
  * TODAY and P&L TODAY from the closed-trade book for the current Sofia day.
  * OPEN is replaced only when the live position book was read. LAST SIGNAL stays whatever the posted board sent.
