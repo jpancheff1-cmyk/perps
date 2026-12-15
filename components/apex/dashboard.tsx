@@ -200,7 +200,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
       <div className="main">
         <header className="topbar">
           <div className="greet">
-            <h1>Good morning!</h1>
+            <h1>Crypto Matrix</h1>
             <p suppressHydrationWarning>{sofiaDateLabel(now)}</p>
           </div>
           <label className="search">
