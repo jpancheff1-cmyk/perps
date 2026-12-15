@@ -152,12 +152,15 @@ export function closeWindow(trades: readonly BookTrade[], now: number, period: P
     compare = { kind: "before-book", sinceLabel };
   } else if (net == null || prevNet == null) {
     compare = { kind: "unavailable" };
-  } else if (Math.abs(prevNet) < SMALL_PREVIOUS_NET_USD || Math.sign(net) !== Math.sign(prevNet)) {
-    changeUsd = net - prevNet;
-    compare = { kind: "dollars", deltaUsd: changeUsd };
   } else {
-    changePct = ((net - prevNet) / Math.abs(prevNet)) * 100;
-    compare = { kind: "percent", changePct };
+    const pct = ((net - prevNet) / Math.abs(prevNet)) * 100;
+    if (Math.abs(prevNet) < SMALL_PREVIOUS_NET_USD || Math.sign(net) !== Math.sign(prevNet) || Math.abs(pct) > 100) {
+      changeUsd = net - prevNet;
+      compare = { kind: "dollars", deltaUsd: changeUsd };
+    } else {
+      changePct = pct;
+      compare = { kind: "percent", changePct };
+    }
   }
   let running = 0;
   let wins = 0;

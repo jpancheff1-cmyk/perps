@@ -134,10 +134,10 @@ test("an estimated trip subtracts maker and taker fees and still tags a hand clo
 test("changePct is null when the previous window starts before the book", () => {
   const trades: BookTrade[] = [
     { closedAt: Date.parse("2026-12-04T12:00:00+02:00"), pnlUsd: 100, strategy: "trend" },
-    { closedAt: Date.parse("2026-12-10T12:00:00+02:00"), pnlUsd: 300, strategy: "trend" },
+    { closedAt: Date.parse("2026-12-10T12:00:00+02:00"), pnlUsd: 150, strategy: "trend" },
   ];
   const cut = closeWindow(trades, AS_OF, "7 days", PANEL_CLOSES_SINCE_MS);
-  assert.equal(cut.net, 300);
+  assert.equal(cut.net, 150);
   assert.equal(cut.changePct, null);
   assert.equal(cut.changeUsd, null);
   assert.equal(cut.compare.kind, "before-book");
@@ -145,7 +145,7 @@ test("changePct is null when the previous window starts before the book", () => 
   assert.equal(pnlCompareText("7 days", cut), "vs previous 7 days: no data before 3 Dec");
   const covered = closeWindow(trades, AS_OF, "7 days", Date.parse("2026-12-01T00:00:00+02:00"));
   assert.equal(covered.compare.kind, "percent");
-  assert.ok(covered.changePct != null && Math.abs(covered.changePct - 200) < 1e-9);
+  assert.ok(covered.changePct != null && Math.abs(covered.changePct - 50) < 1e-9);
   assert.equal(covered.winRateDelta, 0);
 });
 
@@ -191,13 +191,26 @@ test("a previous net under $5, or a sign flip, is a dollar difference", () => {
   assert.equal(pnlCompareText("24 hours", flipped), "+$70.00 vs previous 24 hours");
 
   const steady: BookTrade[] = [
-    { closedAt: now - 30 * 60 * 60 * 1000, pnlUsd: 20, strategy: "trend" },
-    { closedAt: now - 2 * 60 * 60 * 1000, pnlUsd: 50, strategy: "trend" },
+    { closedAt: now - 30 * 60 * 60 * 1000, pnlUsd: 40, strategy: "trend" },
+    { closedAt: now - 2 * 60 * 60 * 1000, pnlUsd: 60, strategy: "trend" },
   ];
   const percent = closeWindow(steady, now, "24 hours", PANEL_CLOSES_SINCE_MS);
   assert.equal(percent.compare.kind, "percent");
-  assert.ok(percent.changePct != null && Math.abs(percent.changePct - 150) < 1e-9);
+  assert.ok(percent.changePct != null && Math.abs(percent.changePct - 50) < 1e-9);
   assert.equal(percent.changeUsd, null);
+
+  const over = closeWindow(
+    [
+      { closedAt: now - 30 * 60 * 60 * 1000, pnlUsd: 20, strategy: "trend" },
+      { closedAt: now - 2 * 60 * 60 * 1000, pnlUsd: 50, strategy: "trend" },
+    ],
+    now,
+    "24 hours",
+    PANEL_CLOSES_SINCE_MS,
+  );
+  assert.equal(over.compare.kind, "dollars");
+  assert.equal(over.changePct, null);
+  assert.equal(over.changeUsd, 30);
 
   const boundary: BookTrade[] = [
     { closedAt: now - 30 * 60 * 60 * 1000, pnlUsd: 5, strategy: "trend" },
@@ -206,6 +219,42 @@ test("a previous net under $5, or a sign flip, is a dollar difference", () => {
   const atFive = closeWindow(boundary, now, "24 hours", PANEL_CLOSES_SINCE_MS);
   assert.equal(atFive.compare.kind, "percent");
   assert.ok(atFive.changePct != null && Math.abs(atFive.changePct - 100) < 1e-9);
+});
+
+test("a 24 hour move over 100 percent is the dollar difference", () => {
+  const now = AS_OF;
+  const stats = closeWindow(
+    [
+      { closedAt: now - 30 * 60 * 60 * 1000, pnlUsd: 16.43, strategy: "trend" },
+      { closedAt: now - 2 * 60 * 60 * 1000, pnlUsd: 212.5, strategy: "trend" },
+    ],
+    now,
+    "24 hours",
+    PANEL_CLOSES_SINCE_MS,
+  );
+  assert.ok(Math.abs(16.43) > 5);
+  assert.equal(stats.windowLabel, null);
+  assert.equal(stats.compare.kind, "dollars");
+  assert.equal(stats.changePct, null);
+  assert.equal(pnlCompareText("24 hours", stats), "+$196.07 vs previous 24 hours");
+});
+
+test("takerAfterEdit pays the taker fee", () => {
+  const parsed = parseFills({
+    fills: [
+      {
+        fill_id: "edited",
+        symbol: "PF_ETHUSD",
+        side: "sell",
+        size: 2,
+        price: 3100,
+        fillTime: "2026-12-15T12:00:00.000Z",
+        fillType: "takerAfterEdit",
+      },
+    ],
+  });
+  assert.equal(parsed[0].fillType, "taker");
+  assert.equal(estimatedFillFee(parsed[0]), 2 * 3100 * 0.0005);
 });
 
 test("the 19:11 Sofia snapshot keeps its nets and replaces the partial comparisons", () => {
