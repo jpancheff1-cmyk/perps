@@ -285,7 +285,7 @@
 .bn-stop button { width: 100%; height: 26px; font-size: 12px; letter-spacing: 0.4px; }
 .bn .g-trades > .fui-panel { border: 0; background: transparent; padding: 2px 6px; }
 .bn .g-trades h2 { display: none; }
-.bn .g-trace td, .bn .g-trace th { height: 20px; }
+.bn .g-trace td, .bn .g-trace th { height: 14px; }
 .bn .g-shell { position: static; width: 22px; height: 22px; min-height: 0; background: transparent; border: 0; overflow: hidden; }
 .bn .fui-panel { background: #181a20; border-color: #2b3139; }
 .bn-top,
@@ -429,7 +429,7 @@
   .bn .g-closes p, .bn .g-closes h2 { font-size: 12px; }
   .bn .g-pipeline { order: 7; background: #181a20; border-radius: 2px; }
   .bn .g-pipeline h2, .bn .g-pipeline .text-\[9px\] { font-size: 12px; line-height: 16px; }
-  .bn .g-trace { order: 8; height: auto !important; flex: none !important; overflow: auto; max-height: 560px; }
+  .bn .g-trace { order: 8; height: auto !important; flex: none !important; overflow: auto; max-height: 720px; }
   .bn .g-trace table { min-width: 0; width: 100%; table-layout: auto; font-size: 12px; }
   .bn .g-trace col { width: auto !important; }
   .bn .g-trace th:nth-child(3),

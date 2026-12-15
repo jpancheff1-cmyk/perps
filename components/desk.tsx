@@ -417,7 +417,7 @@ export function Desk({ allowDemo = false }: { allowDemo?: boolean }) {
           </div>
         </div>
         <div className="bn-col">
-          <section className="g-trace bn-panel min-h-0 overflow-hidden" style={{ flex: "1.15 1 0" }}>
+          <section className="g-trace bn-panel min-h-0 overflow-hidden" style={{ flex: "2.85 1 0" }}>
             <div className="bn-ph"><span><u>Strategies</u></span><span className="sr-only">Strategies & Signal watch</span></div>
             <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-0.5 min-[1180px]:pb-0">
               <div className="grid min-h-0 flex-1 grid-cols-1 min-[1180px]:grid-cols-[minmax(0,1fr)_320px] min-[1180px]:grid-rows-[auto_minmax(0,1fr)]">
