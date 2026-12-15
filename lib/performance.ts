@@ -151,7 +151,10 @@ export type RoundTripBuild = {
 
 type Book = {
   position: number;
+  /** Working average of the current side. */
   avg: number;
+  /** Average of the opening side. A reversal does not replace it. */
+  entry: number;
   openedAt: number;
   touchedAt: number;
   side: PerformanceSide;
@@ -445,8 +448,8 @@ function stripKey(trade: ClosedRoundTrip & { baseKey: string | null }): ClosedRo
 }
 
 /**
- * Same-timestamp buy and sell while flat are one net open. Id order must not turn
- * the LTC 6 Dec tsmom short + cap_long buy into two losses.
+ * Same-timestamp buy and sell while flat are one net open.
+ * A reversal at a different timestamp stays one trade until the symbol is flat: see applyFill.
  * Returns null when the group is one side, or the two sides cancel (that is already one trip).
  */
 function netFlatFills(group: AnnotatedFill[]): AnnotatedFill | null {
@@ -492,7 +495,9 @@ function applyFill(book: Book | null, fill: AnnotatedFill): { book: Book | null;
   if (sameDirection) {
     const absPos = Math.abs(book.position);
     const absDelta = Math.abs(delta);
-    book.avg = (book.avg * absPos + fill.price * absDelta) / (absPos + absDelta);
+    const nextAvg = (book.avg * absPos + fill.price * absDelta) / (absPos + absDelta);
+    book.avg = nextAvg;
+    if ((book.side === "long" ? 1 : -1) === Math.sign(book.position)) book.entry = (book.entry * absPos + fill.price * absDelta) / (absPos + absDelta);
     book.position += delta;
     book.peak = Math.max(book.peak, Math.abs(book.position));
     book.pnl += fill.feeCash + fill.fundingCash + pricePiece(fill);
@@ -510,38 +515,31 @@ function applyFill(book: Book | null, fill: AnnotatedFill): { book: Book | null;
   book.pnl += fill.feeCash * fraction + fill.fundingCash * fraction;
   book.touchedAt = fill.time;
   const newPos = book.position + delta;
-  const closedFlat = isFlat(newPos, Math.max(book.peak, absDelta)) || Math.sign(newPos) !== Math.sign(book.position);
+  const peak = Math.max(book.peak, absDelta);
   if (!book.baseKey) book.baseKey = entryKey(fill);
-  if (!closedFlat) {
+  if (isFlat(newPos, peak)) {
+    const closed = book.unpriceable ? null : toTrade(book, fill);
+    return { book: null, closed, skipped: book.unpriceable };
+  }
+  // A fill that reverses the position does not close the trade. The position
+  // stays one trip until it is flat. 6 Dec LTC sold, then bought 407ms later,
+  // and only went flat at 20:01.
+  if (Math.sign(newPos) !== Math.sign(book.position)) {
     book.position = newPos;
+    book.avg = fill.price;
+    book.peak = Math.max(book.peak, Math.abs(newPos));
+    book.pnl += fill.feeCash * (1 - fraction) + fill.fundingCash * (1 - fraction);
     return { book, closed: null, skipped: false };
   }
-
-  const closed = book.unpriceable ? null : toTrade(book, fill);
-  const skipped = book.unpriceable;
-  if (isFlat(newPos, Math.max(book.peak, absDelta))) return { book: null, closed, skipped };
-  const remainder = Math.abs(newPos);
-  return {
-    book: {
-      position: newPos,
-      avg: fill.price,
-      openedAt: fill.time,
-      touchedAt: fill.time,
-      side: newPos > 0 ? "long" : "short",
-      pnl: fill.feeCash * (1 - fraction) + fill.fundingCash * (1 - fraction),
-      peak: remainder,
-      unpriceable: false,
-      baseKey: entryKey(fill) && entryKey(fill) !== book.baseKey ? entryKey(fill) : null,
-    },
-    closed,
-    skipped,
-  };
+  book.position = newPos;
+  return { book, closed: null, skipped: false };
 }
 
 function openBook(fill: AnnotatedFill, delta: number, pnl: number): Book {
   return {
     position: delta,
     avg: fill.price,
+    entry: fill.price,
     openedAt: fill.time,
     touchedAt: fill.time,
     side: delta > 0 ? "long" : "short",
@@ -576,7 +574,7 @@ function toTrade(book: Book, fill: AnnotatedFill): (ClosedRoundTrip & { baseKey:
     closedAt: fill.time,
     pnlUsd: book.pnl,
     rMultiple: null,
-    entry: book.avg,
+    entry: book.entry,
     exit: fill.price,
     baseKey: book.baseKey,
   };

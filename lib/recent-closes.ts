@@ -26,12 +26,17 @@ export function resetRecentClosesForTests() {
 const NEAR_MS = 120_000;
 
 type OpenTrip = {
+  /** Side the trip was opened on. A later reversal does not change it. */
+  openedSide: "long" | "short";
+  /** Side of the position right now. */
   side: "long" | "short";
   pos: number;
   peak: number;
   openedAt: number;
   openQty: number;
   openNotional: number;
+  /** Working average of the current side. The opening VWAP stays in openNotional. */
+  avg: number;
   closeQty: number;
   closeNotional: number;
   pricePnl: number;
@@ -149,7 +154,7 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
       }
       drafts.push({
         symbol,
-        side: trip.side,
+        side: trip.openedSide,
         openedAt: trip.openedAt,
         closedAt,
         openQty: trip.openQty,
@@ -162,9 +167,8 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
       });
       trip = null;
     };
-    // A buy and a sell that share a timestamp while the symbol is flat were netted by the
-    // exchange (LTC 6 Dec: tsmom short and cap_long buy at 18:00:05 Sofia). Walking them in
-    // id order invents a flip and two losses. Apply the net size as one open.
+    // Buys and sells that share a timestamp while flat are one net open. A reversal
+    // at a different timestamp stays one trade too: see the flip branch in applyOne.
     const netFlat = (group: FillInput[]) => {
       const buys = group.filter((fill) => fill.side === "buy");
       const sells = group.filter((fill) => fill.side === "sell");
@@ -188,12 +192,14 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
         const entry = side === "long" ? buyPx : sellPx;
         const exit = side === "long" ? sellPx : buyPx;
         trip = {
+          openedSide: side,
           side,
           pos: side === "long" ? matched : -matched,
           peak: matched,
           openedAt: time,
           openQty: matched,
           openNotional: entry * matched,
+          avg: entry,
           closeQty: matched,
           closeNotional: exit * matched,
           pricePnl: offsetPnl,
@@ -205,12 +211,14 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
       const side = net > 0 ? "long" as const : "short" as const;
       const qty = Math.abs(net);
       trip = {
+        openedSide: side,
         side,
         pos: net,
         peak: qty,
         openedAt: time,
         openQty: qty,
         openNotional: (side === "long" ? buyPx : sellPx) * qty,
+        avg: side === "long" ? buyPx : sellPx,
         closeQty: 0,
         closeNotional: 0,
         pricePnl: offsetPnl,
@@ -220,13 +228,16 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
     const applyOne = (fill: FillInput) => {
       const delta = fill.side === "buy" ? fill.size : -fill.size;
       if (!trip || atZero(trip.pos)) {
+        const side = delta > 0 ? "long" : "short";
         trip = {
-          side: delta > 0 ? "long" : "short",
+          openedSide: side,
+          side,
           pos: 0,
           peak: 0,
           openedAt: fill.time,
           openQty: 0,
           openNotional: 0,
+          avg: fill.price,
           closeQty: 0,
           closeNotional: 0,
           pricePnl: 0,
@@ -237,16 +248,19 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
       const increasing = Math.sign(delta) === (trip.side === "long" ? 1 : -1) || atZero(trip.pos);
       if (increasing && Math.sign(trip.pos + delta) !== (trip.side === "long" ? -1 : 1)) {
         const qty = Math.abs(delta);
-        trip.openNotional += fill.price * qty;
-        trip.openQty += qty;
+        const absPos = Math.abs(trip.pos);
+        trip.avg = absPos > 0 ? (trip.avg * absPos + fill.price * qty) / (absPos + qty) : fill.price;
+        if (atZero(trip.pos) || trip.side === trip.openedSide) {
+          trip.openNotional += fill.price * qty;
+          trip.openQty += qty;
+        }
         trip.pos += delta;
         trip.peak = Math.max(trip.peak, Math.abs(trip.pos));
         return;
       }
       const closeQty = Math.min(Math.abs(trip.pos), Math.abs(delta));
-      const entry = trip.openQty > 0 ? trip.openNotional / trip.openQty : fill.price;
       const dir = trip.side === "long" ? 1 : -1;
-      trip.pricePnl += dir * (fill.price - entry) * closeQty;
+      trip.pricePnl += dir * (fill.price - trip.avg) * closeQty;
       trip.closeQty += closeQty;
       trip.closeNotional += fill.price * closeQty;
       const nextPos: number = trip.pos + delta;
@@ -254,22 +268,15 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
         emit(fill.time);
         return;
       }
+      // Short to long, or long to short, is still one position until the symbol is flat.
+      // 6 Dec LTC: tsmom sold at 18:00:05.345 Sofia and cap_long bought 407ms later.
+      // The position only went flat at 20:01:54. That is one trade, not two.
       if (Math.sign(nextPos) !== Math.sign(trip.pos)) {
-        const closedAt = fill.time;
-        emit(closedAt);
         const remain = Math.abs(nextPos);
-        trip = {
-          side: nextPos > 0 ? "long" : "short",
-          pos: nextPos,
-          peak: remain,
-          openedAt: fill.time,
-          openQty: remain,
-          openNotional: fill.price * remain,
-          closeQty: 0,
-          closeNotional: 0,
-          pricePnl: 0,
-          fillIds: [fill.id],
-        };
+        trip.side = nextPos > 0 ? "long" : "short";
+        trip.pos = nextPos;
+        trip.avg = fill.price;
+        trip.peak = Math.max(trip.peak, remain);
         return;
       }
       trip.pos = nextPos;

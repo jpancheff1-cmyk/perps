@@ -107,7 +107,7 @@ test("HYPE scale-out uses account-log cash and a volume-weighted exit, not one p
   assert.ok(Math.abs(again[0].pnlUsd - 9.6) < 1e-6);
 });
 
-test("a flip closes one trip and opens the next, and two flats stay separate", () => {
+test("a reversal stays one trade until flat, and two flats stay separate", () => {
   const t0 = CLOSES_SINCE_MS + 86_400_000;
   const flip = recentCloses(
     [
@@ -120,17 +120,14 @@ test("a flip closes one trip and opens the next, and two flats stay separate", (
       log("close-short", "PF_HYPEUSD", t0 + 2_000, 30, 0.2),
     ],
   );
-  assert.equal(flip.length, 2);
-  assert.equal(flip[1].side, "long");
-  assert.equal(flip[1].size, 5);
-  assert.equal(flip[1].entry, 100);
-  assert.equal(flip[1].exit, 110);
-  assert.ok(Math.abs(flip[1].pnlUsd - 49.8) < 1e-6);
-  assert.equal(flip[0].side, "short");
-  assert.equal(flip[0].size, 3);
-  assert.equal(flip[0].entry, 110);
-  assert.equal(flip[0].exit, 100);
-  assert.ok(Math.abs(flip[0].pnlUsd - 29.8) < 1e-6);
+  assert.equal(flip.length, 1);
+  assert.equal(flip[0].side, "long");
+  assert.equal(flip[0].size, 5);
+  assert.equal(flip[0].entry, 100);
+  assert.equal(flip[0].openedAt, t0);
+  assert.equal(flip[0].closedAt, t0 + 2_000);
+  assert.ok(Math.abs(flip[0].exit - (5 * 110 + 3 * 100) / 8) < 1e-6);
+  assert.ok(Math.abs(flip[0].pnlUsd - 79.6) < 1e-6);
   const separate = recentCloses(
     [
       fill("o1", "PF_NEARUSD", "sell", 10, 3, t0),
@@ -450,6 +447,57 @@ test("same-timestamp opposing opens are one flat-to-flat trade, and the ASTER ta
   assert.equal(summary.losses, 1);
   assert.equal(summary.open, 1);
   assert.equal(formatUsd(summary.net), "+$8.65");
+});
+
+test("6 Dec LTC reversal 407ms later is one short until flat, and a later reversal is too", () => {
+  const sellAt = Date.parse("2026-12-06T16:00:05.345Z"); // 18:00:05.345 Sofia
+  const buyAt = Date.parse("2026-12-06T16:00:05.752Z"); // 18:00:05.752 Sofia
+  const flatAt = Date.parse("2026-12-06T18:01:54.823Z"); // 20:01:54.823 Sofia
+  assert.equal(buyAt - sellAt, 407);
+  const fills: FillInput[] = [
+    { id: "ltc-s1", symbol: "PF_LTCUSD", side: "sell", size: 2.25, price: 33.82, time: sellAt, realizedPnl: null, cliOrdId: "te-tm-LTC-20261206180004" },
+    { id: "ltc-s2", symbol: "PF_LTCUSD", side: "sell", size: 1.47, price: 33.82, time: sellAt, realizedPnl: null, cliOrdId: "te-tm-LTC-20261206180004" },
+    { id: "ltc-b", symbol: "PF_LTCUSD", side: "buy", size: 6.8, price: 33.85, time: buyAt, realizedPnl: null, cliOrdId: "te-cl-LTC-20261206180004" },
+    { id: "ltc-x", symbol: "PF_LTCUSD", side: "sell", size: 3.08, price: 33.82, time: flatAt, realizedPnl: null, cliOrdId: "te-cl-LTC-20261206180004-tp3382" },
+  ];
+  const ledger: LedgerInput[] = [
+    { id: "ltc-short", kind: "trade", execution: "ltc-b", contract: "PF_LTCUSD", asset: "USD", time: buyAt, fee: 0, realizedPnl: -0.2896, realizedFunding: 0, liquidationFee: null, tradePrice: 33.85 },
+    { id: "ltc-long", kind: "trade", execution: "ltc-x", contract: "PF_LTCUSD", asset: "USD", time: flatAt, fee: 0, realizedPnl: -0.1132, realizedFunding: 0, liquidationFee: null, tradePrice: 33.82 },
+  ];
+  const book = closedTradeBook(fills, ledger);
+  assert.equal(book.trips.length, 1);
+  assert.equal(book.trips[0].coin, "LTC");
+  assert.equal(book.trips[0].side, "short");
+  assert.equal(book.trips[0].strategy, "tsmom");
+  assert.equal(book.trips[0].openedAt, sellAt);
+  assert.equal(book.trips[0].closedAt, flatAt);
+  assert.ok(Math.abs(book.trips[0].size - 3.72) < 1e-9);
+  assert.ok(Math.abs(book.trips[0].pnlUsd - -0.4028) < 1e-9);
+  const summary = todaySummary({ closes: book.trips, account: { connected: true, positions: [{ symbol: "PF_DASHUSD", side: "short", size: 1, entryPrice: 40, unrealizedPnl: -1, leverage: null, liquidationPrice: null, markPrice: null, openedAt: null }], unrealizedPnl: -1 }, entries: null, entriesCap: null, now: flatAt + 60_000 });
+  assert.equal(summary.closed, 1);
+  assert.equal(summary.wins, 0);
+  assert.equal(summary.losses, 1);
+  assert.equal(summary.open, 1);
+  assert.ok(summary.net != null && Math.abs(summary.net - -0.4028) < 1e-9);
+  const perf = buildRoundTrips(fills, ledger);
+  assert.equal(perf.trades.length, 1);
+  assert.equal(perf.trades[0].side, "short");
+  assert.ok(Math.abs(perf.trades[0].pnlUsd - -0.4028) < 1e-9);
+
+  const later = sellAt + 86_400_000;
+  const gap = recentCloses(
+    [
+      fill("s", "PF_ETHUSD", "sell", 2, 100, later),
+      fill("b", "PF_ETHUSD", "buy", 5, 101, later + 30_000),
+      fill("x", "PF_ETHUSD", "sell", 3, 99, later + 120_000),
+    ],
+    [],
+  );
+  assert.equal(gap.length, 1);
+  assert.equal(gap[0].side, "short");
+  assert.equal(gap[0].openedAt, later);
+  assert.equal(gap[0].closedAt, later + 120_000);
+  assert.ok(gap[0].pnlUsd < 0);
 });
 
 test("the desk no longer renders xStocks or DCA spot", () => {

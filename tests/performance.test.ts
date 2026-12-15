@@ -77,9 +77,19 @@ test("round trips group scale-ins, partials, flips, fees, and funding", () => {
     fill("a", "PF_XBTUSD", "buy", 1, 100, 1_000),
     fill("b", "PF_XBTUSD", "sell", 2, 110, 2_000, 10),
   ]);
-  assert.equal(flipped.trades.length, 1);
-  assert.equal(flipped.trades[0].pnlUsd, 10);
-  assert.equal(flipped.orphans.length, 0);
+  assert.equal(flipped.trades.length, 0);
+  assert.equal(flipped.orphans.length, 1);
+  assert.equal(flipped.orphans[0].pnlUsd, 10);
+  const reversed = buildRoundTrips([
+    fill("a", "PF_XBTUSD", "buy", 1, 100, 1_000, 0),
+    fill("b", "PF_XBTUSD", "sell", 2, 110, 2_000, 10),
+    fill("c", "PF_XBTUSD", "buy", 1, 100, 3_000, 10),
+  ]);
+  assert.equal(reversed.trades.length, 1);
+  assert.equal(reversed.trades[0].side, "long");
+  assert.equal(reversed.trades[0].pnlUsd, 20);
+  assert.equal(reversed.trades[0].entry, 100);
+  assert.equal(reversed.orphans.length, 0);
 
   const short = buildRoundTrips([
     fill("a", "PF_XBTUSD", "sell", 1, 100, 1_000),
