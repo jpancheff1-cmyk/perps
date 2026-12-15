@@ -550,6 +550,14 @@ html:has(.apex-root) body {
   text-align: right;
 }
 
+.close-pnl.up {
+  color: #00d68f;
+}
+
+.close-pnl.down {
+  color: #ff5d6c;
+}
+
 .donut-wrap {
   position: relative;
   width: 168px;

@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { WireGlobe } from "@/components/fui/globe";
+import { liveClosedTrades, type ApexCloseRow } from "@/lib/apex-closes";
 import { formatPrice, formatUsd } from "@/lib/format";
 import { CLIENT_POLL_MS } from "@/lib/poll";
 import { nextBeams } from "@/lib/trade-beam";
-import { formatSofiaStamp } from "@/lib/time";
-import type { DeskPayload, RecentClose } from "@/lib/types";
+import type { DeskPayload } from "@/lib/types";
 
 /**
  * Static figures from the Apex Behance cover (gallery 257397773).
@@ -77,7 +77,7 @@ const WALLETS = [
 
 const PERIODS = ["24 hours", "7 days", "30 days", "90 days"];
 
-export function ApexDashboard({ initialCloses, closesNotice }: { initialCloses: RecentClose[]; closesNotice: string | null }) {
+export function ApexDashboard({ initialCloses, liveCloses }: { initialCloses: ApexCloseRow[]; liveCloses: boolean }) {
   const [section, setSection] = useState<Section>("dashboard");
   const [query, setQuery] = useState("");
   const [theme, setTheme] = useState<"sun" | "moon">("sun");
@@ -86,7 +86,7 @@ export function ApexDashboard({ initialCloses, closesNotice }: { initialCloses: 
   const [reduced, setReduced] = useState(false);
   const [spit, setSpit] = useState(0);
   const [closes, setCloses] = useState(initialCloses);
-  const [notice, setNotice] = useState(closesNotice);
+  const [live, setLive] = useState(liveCloses);
   const bellRef = useRef<HTMLDivElement>(null);
   const beamSeen = useRef(new Set<string>());
   const beamPrimed = useRef(false);
@@ -115,9 +115,9 @@ export function ApexDashboard({ initialCloses, closesNotice }: { initialCloses: 
         const response = await fetch("/api/state", { cache: "no-store" });
         if (!response.ok || stop) return;
         const payload = (await response.json()) as DeskPayload;
-        if (Array.isArray(payload.recentCloses)) {
-          setCloses(payload.recentCloses);
-          setNotice(null);
+        if (Array.isArray(payload.recentCloses) && payload.recentCloses.length) {
+          setCloses(liveClosedTrades(payload.recentCloses));
+          setLive(true);
         }
         const items = payload.items ?? [];
         const positions = (payload.account?.positions ?? []).map((position) => ({
@@ -281,7 +281,7 @@ export function ApexDashboard({ initialCloses, closesNotice }: { initialCloses: 
                 </div>
               </Stat>
             </section>
-            <Board query={query} closes={closes} notice={notice} reduced={reduced} spit={spit} />
+            <Board query={query} closes={closes} live={live} reduced={reduced} spit={spit} />
           </>
         ) : (
           <section className="soon">
@@ -300,13 +300,13 @@ export function ApexDashboard({ initialCloses, closesNotice }: { initialCloses: 
 function Board({
   query,
   closes,
-  notice,
+  live,
   reduced,
   spit,
 }: {
   query: string;
-  closes: RecentClose[];
-  notice: string | null;
+  closes: ApexCloseRow[];
+  live: boolean;
   reduced: boolean;
   spit: number;
 }) {
@@ -344,13 +344,12 @@ function Board({
       <article className="card">
         <div className="card-head">
           <h2 className="card-title">Closed trades</h2>
-          <span className="linkish">{shownCloses.length ? "Live Kraken" : "No data"}</span>
+          <span className="linkish">{live ? "Live Kraken" : `${shownCloses.length}`}</span>
         </div>
-        {notice ? <p className="empty">{notice}</p> : null}
         <div className="closes-scroll">
-          {shownCloses.length === 0 && !notice ? <p className="empty">No closed bot trades.</p> : null}
-          {shownCloses.map((trade) => (
-            <div className="close-row" key={`${trade.closedAt}-${trade.coin}-${trade.side}-${trade.openedAt}`}>
+          {shownCloses.length === 0 ? <p className="empty">No closed bot trades.</p> : null}
+          {shownCloses.map((trade, index) => (
+            <div className="close-row" key={`${trade.closedLabel}-${trade.coin}-${trade.side}-${trade.entry}-${index}`}>
               <div className="close-main">
                 <b>{trade.coin}</b>
                 <span className={trade.side === "long" ? "up" : "down"}>{trade.side}</span>
@@ -361,7 +360,6 @@ function Board({
               <div className={`close-pnl ${trade.pnlUsd >= 0 ? "up" : "down"}`}>
                 {formatUsd(trade.pnlUsd)}
                 {trade.estimate ? " est" : ""}
-                <span className="muted"> {formatSofiaStamp(trade.closedAt)}</span>
               </div>
             </div>
           ))}
