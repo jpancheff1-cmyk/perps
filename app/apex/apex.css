@@ -527,7 +527,29 @@ html:has(.apex-root) body {
 }
 
 .strategies-card {
+  grid-column: 1;
+  grid-row: 1;
   min-width: 0;
+}
+
+.closed-card {
+  grid-column: 2 / span 2;
+  grid-row: 1;
+}
+
+.realized-card {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.open-positions {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.wallets-card {
+  grid-column: 3;
+  grid-row: 2;
 }
 
 .strategies-title {
@@ -667,10 +689,67 @@ html:has(.apex-root) body {
   white-space: nowrap;
 }
 
+.close-meta {
+  flex: none;
+  text-align: right;
+}
+
+.close-when {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .close-pnl {
   flex: none;
   font-weight: 700;
   text-align: right;
+}
+
+.history-screen {
+  flex: 1;
+  min-height: 0;
+}
+
+.history-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-table th {
+  position: sticky;
+  top: 0;
+  background: var(--card);
+  text-align: left;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0 12px 8px 0;
+}
+
+.history-table td {
+  padding: 8px 12px 8px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  white-space: nowrap;
+}
+
+.history-back {
+  margin-top: 12px;
+  color: var(--green);
+  font-weight: 700;
 }
 
 .close-pnl.up {
