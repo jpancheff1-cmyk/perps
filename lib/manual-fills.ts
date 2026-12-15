@@ -1,20 +1,18 @@
 /**
  * Stats-only filter for manual one-off Kraken Futures trades.
  *
- * The user opened the 3 Dec 2026 AAVE and ONDO longs by hand (Trading.exe te-man- cids)
- * and the 4 Dec 2026 HYPE short directly on Kraken (no te-man- cid). Closed trades, the
- * SINCE 3 DEC / TODAY bar, and live Performance share this helper so those trips do not
- * count. A later pipeline trade on the same coin (e.g. te-fade-AAVE-… or te-o3-HYPE-…)
- * still counts: matching is by order id, fill id, or the te-man- cliOrdId prefix, never by coin.
+ * The user opened the 3 Dec 2026 AAVE and ONDO longs by hand (Trading.exe te-man- cids),
+ * the 4 Dec 2026 HYPE short directly on Kraken (no te-man- cid), and the 5 Dec 2026 XRP
+ * short (te-man-XRP-20261205005610). Closed trades, the SINCE 3 DEC strip, and live
+ * Performance share this helper so those trips do not count. A later pipeline trade on
+ * the same coin (e.g. te-fade-AAVE-… or te-o3-HYPE-…) still counts: matching is by order
+ * id, fill id, or the te-man- cliOrdId prefix, never by coin.
  */
 
 export const MANUAL_CIDS = new Set([
   "te-man-AAVE-20261203161058",
   "te-man-ONDO-20261203161241",
 ]);
-
-/** te-man- cids that are real strategy trades, not one-off manuals. */
-export const MANUAL_ALLOW = new Set(["te-man-XRP-20261205005610"]);
 
 export const MANUAL_ORDER_IDS = new Set([
   "a361cabe-1021-4f7d-9a47-9dd5cbe2a4c9", // HYPE 4 Dec short entry
@@ -75,7 +73,6 @@ export function baseCid(cid: string): string {
 export function isManualCid(cid: string | null | undefined): boolean {
   if (!cid) return false;
   const body = baseCid(cid);
-  if (MANUAL_ALLOW.has(body)) return false;
   if (MANUAL_CIDS.has(body) || MANUAL_CIDS.has(cid)) return true;
   return /^te-man-/i.test(cid);
 }

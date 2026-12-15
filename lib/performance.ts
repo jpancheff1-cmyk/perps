@@ -343,7 +343,8 @@ export function buildRoundTrips(fills: FillInput[], ledger: LedgerInput[] = []):
   for (const list of bySymbol.values()) {
     list.sort((a, b) => a.time - b.time || (a.kind === "funding" ? 0 : 1) - (b.kind === "funding" ? 0 : 1) || a.id.localeCompare(b.id));
     let book: Book | null = null;
-    for (const event of list) {
+    for (let index = 0; index < list.length; index += 1) {
+      const event = list[index];
       if (event.kind === "funding") {
         if (!book) {
           if (event.cash !== 0) orphans.push({ ts: event.time, pnlUsd: event.cash });
@@ -352,6 +353,27 @@ export function buildRoundTrips(fills: FillInput[], ledger: LedgerInput[] = []):
         book.pnl += event.cash;
         book.touchedAt = event.time;
         continue;
+      }
+      const flat = !book || isFlat(book.position, book.peak);
+      if (flat) {
+        let end = index + 1;
+        while (end < list.length && list[end].kind === "fill" && list[end].time === event.time) end += 1;
+        if (end > index + 1) {
+          const group: AnnotatedFill[] = [];
+          for (let cursor = index; cursor < end; cursor += 1) {
+            const item = list[cursor];
+            if (item.kind === "fill") group.push(item.fill);
+          }
+          const netted = netFlatFills(group);
+          if (netted) {
+            const step = applyFill(book, netted);
+            book = step.book;
+            if (step.closed) trades.push(step.closed);
+            if (step.skipped) skipped += 1;
+            index = end - 1;
+            continue;
+          }
+        }
       }
       const step = applyFill(book, event.fill);
       book = step.book;
@@ -419,6 +441,41 @@ function stripKey(trade: ClosedRoundTrip & { baseKey: string | null }): ClosedRo
     rMultiple: trade.rMultiple,
     entry: trade.entry,
     exit: trade.exit,
+  };
+}
+
+/**
+ * Same-timestamp buy and sell while flat are one net open. Id order must not turn
+ * the LTC 6 Dec tsmom short + cap_long buy into two losses.
+ * Returns null when the group is one side, or the two sides cancel (that is already one trip).
+ */
+function netFlatFills(group: AnnotatedFill[]): AnnotatedFill | null {
+  const buys = group.filter((fill) => fill.side === "buy");
+  const sells = group.filter((fill) => fill.side === "sell");
+  if (buys.length === 0 || sells.length === 0) return null;
+  const buyQty = buys.reduce((sum, fill) => sum + fill.size, 0);
+  const sellQty = sells.reduce((sum, fill) => sum + fill.size, 0);
+  const net = buyQty - sellQty;
+  if (Math.abs(net) <= 1e-8) return null;
+  const buyPx = buys.reduce((sum, fill) => sum + fill.price * fill.size, 0) / buyQty;
+  const sellPx = sells.reduce((sum, fill) => sum + fill.price * fill.size, 0) / sellQty;
+  const remain = net > 0 ? buys : sells;
+  const entry = remain.find((fill) => fill.cliOrdId) ?? remain[0];
+  const feeCash = group.reduce((sum, fill) => sum + fill.feeCash, 0);
+  const fundingCash = group.reduce((sum, fill) => sum + fill.fundingCash, 0);
+  const realizedParts = group.map((fill) => (fill.realizedPnl != null ? fill.realizedPnl : fill.ledgerRealized)).filter((value): value is number => value != null);
+  const offset = (sellPx - buyPx) * Math.min(buyQty, sellQty);
+  const realized = realizedParts.length > 0 ? realizedParts.reduce((sum, value) => sum + value, 0) : offset;
+  return {
+    ...entry,
+    side: net > 0 ? "buy" : "sell",
+    size: Math.abs(net),
+    price: net > 0 ? buyPx : sellPx,
+    time: group[0].time,
+    realizedPnl: realized,
+    feeCash,
+    fundingCash,
+    ledgerRealized: realized,
   };
 }
 

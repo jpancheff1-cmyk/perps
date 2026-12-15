@@ -197,6 +197,17 @@ function pause(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * Next `lastFillTime` for /api/v3/fills.
+ * The endpoint returns fills strictly before `lastFillTime` minus 1ms, so passing the
+ * oldest fill's own timestamp drops the fill one millisecond earlier (NEAR 16 Nov
+ * 11:50:00.504, and the HYPE fills on 14 Nov and 29 Nov). One millisecond later
+ * includes that fill. The boundary fill itself is a duplicate and is ignored by id.
+ */
+export function nextFillPageCursor(oldestMs: number): string {
+  return new Date(oldestMs + 1).toISOString();
+}
+
 async function readJson(pathAndQuery: string, postData: string, nonce: string | null, retryLimit: boolean) {
   try {
     return await krakenGet(pathAndQuery, postData, nonce);
@@ -220,6 +231,7 @@ async function fetchFills(since: number, pageCap: number, paceMs: number, raw?: 
   const fills: ParsedFill[] = [];
   const seen = new Set<string>();
   let cursor: string | null = null;
+  let cursorMs: number | null = null;
   let truncated = false;
   for (let page = 0; page < pageCap; page += 1) {
     if (page > 0 && paceMs > 0) await pause(paceMs);
@@ -237,9 +249,14 @@ async function fetchFills(since: number, pageCap: number, paceMs: number, raw?: 
       added += 1;
     }
     const oldest = batch[batch.length - 1];
-    const more = batch.length >= 100 && oldest.time >= since && added > 0 && oldest.rawTime !== cursor;
+    // /api/v3/fills treats lastFillTime as exclusive and then steps back another millisecond,
+    // so the fill stamped 1ms before this page's oldest row never comes back.
+    // Ask for 1ms later. The boundary row is returned again and dropped by fill id.
+    const nextCursor = nextFillPageCursor(oldest.time);
+    const more = batch.length >= 100 && oldest.time >= since && added > 0 && nextCursor !== cursor && oldest.time < (cursorMs ?? Number.POSITIVE_INFINITY);
     if (!more) break;
-    cursor = oldest.rawTime;
+    cursor = nextCursor;
+    cursorMs = oldest.time;
     if (page === pageCap - 1) truncated = true;
   }
   return {

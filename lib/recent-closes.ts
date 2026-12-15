@@ -162,7 +162,62 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
       });
       trip = null;
     };
-    for (const fill of list) {
+    // A buy and a sell that share a timestamp while the symbol is flat were netted by the
+    // exchange (LTC 6 Dec: tsmom short and cap_long buy at 18:00:05 Sofia). Walking them in
+    // id order invents a flip and two losses. Apply the net size as one open.
+    const netFlat = (group: FillInput[]) => {
+      const buys = group.filter((fill) => fill.side === "buy");
+      const sells = group.filter((fill) => fill.side === "sell");
+      const buyQty = buys.reduce((sum, fill) => sum + fill.size, 0);
+      const sellQty = sells.reduce((sum, fill) => sum + fill.size, 0);
+      const buyPx = buys.reduce((sum, fill) => sum + fill.price * fill.size, 0) / buyQty;
+      const sellPx = sells.reduce((sum, fill) => sum + fill.price * fill.size, 0) / sellQty;
+      const net = buyQty - sellQty;
+      const matched = Math.min(buyQty, sellQty);
+      const offsetPnl = (sellPx - buyPx) * matched;
+      const time = group[0].time;
+      const remainBuy = net > 0 || (Math.abs(net) <= 1e-8 && buyQty >= sellQty);
+      const ordered = [
+        ...group.filter((fill) => fill.side === (remainBuy ? "buy" : "sell")),
+        ...group.filter((fill) => fill.side !== (remainBuy ? "buy" : "sell")),
+      ];
+      const fillIds = ordered.map((fill) => fill.id);
+      if (Math.abs(net) <= 1e-8) {
+        if (matched <= 1e-8) return;
+        const side = remainBuy ? "long" as const : "short" as const;
+        const entry = side === "long" ? buyPx : sellPx;
+        const exit = side === "long" ? sellPx : buyPx;
+        trip = {
+          side,
+          pos: side === "long" ? matched : -matched,
+          peak: matched,
+          openedAt: time,
+          openQty: matched,
+          openNotional: entry * matched,
+          closeQty: matched,
+          closeNotional: exit * matched,
+          pricePnl: offsetPnl,
+          fillIds,
+        };
+        emit(time);
+        return;
+      }
+      const side = net > 0 ? "long" as const : "short" as const;
+      const qty = Math.abs(net);
+      trip = {
+        side,
+        pos: net,
+        peak: qty,
+        openedAt: time,
+        openQty: qty,
+        openNotional: (side === "long" ? buyPx : sellPx) * qty,
+        closeQty: 0,
+        closeNotional: 0,
+        pricePnl: offsetPnl,
+        fillIds,
+      };
+    };
+    const applyOne = (fill: FillInput) => {
       const delta = fill.side === "buy" ? fill.size : -fill.size;
       if (!trip || atZero(trip.pos)) {
         trip = {
@@ -186,7 +241,7 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
         trip.openQty += qty;
         trip.pos += delta;
         trip.peak = Math.max(trip.peak, Math.abs(trip.pos));
-        continue;
+        return;
       }
       const closeQty = Math.min(Math.abs(trip.pos), Math.abs(delta));
       const entry = trip.openQty > 0 ? trip.openNotional / trip.openQty : fill.price;
@@ -197,7 +252,7 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
       const nextPos: number = trip.pos + delta;
       if (atZero(nextPos)) {
         emit(fill.time);
-        continue;
+        return;
       }
       if (Math.sign(nextPos) !== Math.sign(trip.pos)) {
         const closedAt = fill.time;
@@ -215,11 +270,29 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
           pricePnl: 0,
           fillIds: [fill.id],
         };
-        continue;
+        return;
       }
       trip.pos = nextPos;
+    };
+    const readTrip = (): OpenTrip | null => trip;
+    let index = 0;
+    while (index < list.length) {
+      const time = list[index].time;
+      let end = index + 1;
+      while (end < list.length && list[end].time === time) end += 1;
+      const group = list.slice(index, end);
+      index = end;
+      const live = readTrip();
+      const flat = !live || atZero(live.pos);
+      const bothSides = group.some((fill) => fill.side === "buy") && group.some((fill) => fill.side === "sell");
+      if (flat && bothSides) {
+        netFlat(group);
+        continue;
+      }
+      for (const fill of group) applyOne(fill);
     }
-    const openAt = trip && !atZero(trip.pos) ? trip.openedAt : null;
+    const openTrip = readTrip();
+    const openAt = openTrip && !atZero(openTrip.pos) ? openTrip.openedAt : null;
     const buckets = assignRows(symbol, drafts, ledger, claimed, openAt);
     drafts.forEach((draft, index) => {
       const rows = buckets[index];

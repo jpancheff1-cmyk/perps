@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
-import { fetchKrakenHistory } from "../lib/kraken-history.ts";
+import { formatUsd } from "../lib/format.ts";
+import { fetchKrakenHistory, nextFillPageCursor } from "../lib/kraken-history.ts";
 import { signKrakenRequest } from "../lib/kraken.ts";
 import { lastPaperboyScan } from "../lib/pipeline.ts";
-import type { FillInput, LedgerInput } from "../lib/performance.ts";
+import { buildRoundTrips, type FillInput, type LedgerInput } from "../lib/performance.ts";
 import { closedTradeBook, CLOSES_SINCE_MS, latestFillAt, logCash, recentCloses, reconcileClosedTrades } from "../lib/recent-closes.ts";
+import { todaySummary } from "../lib/today-summary.ts";
 import type { ActivityItem } from "../lib/types.ts";
 
 function fill(id: string, symbol: string, side: "buy" | "sell", size: number, price: number, time: number): FillInput {
@@ -337,6 +339,117 @@ test("the pipeline lib still finds the latest Paperboy brief and Kraken fill, an
   assert.equal(panel.includes("San Holo"), false);
   assert.equal(panel.includes("Last signal"), false);
   assert.equal(panel.includes("Shuriken"), false);
+});
+
+test("fills paging asks 1ms later so the fill just before the page boundary is kept", async () => {
+  const previous = { key: process.env.KRAKEN_FUTURES_API_KEY, secret: process.env.KRAKEN_FUTURES_API_SECRET };
+  const originalFetch = globalThis.fetch;
+  process.env.KRAKEN_FUTURES_API_KEY = "read-key";
+  process.env.KRAKEN_FUTURES_API_SECRET = Buffer.from("history-test-secret").toString("base64");
+  const boundary = Date.parse("2026-11-16T09:50:00.505Z");
+  const missed = boundary - 1;
+  const older = Date.parse("2026-10-15T00:00:00.000Z");
+  assert.equal(nextFillPageCursor(boundary), new Date(boundary + 1).toISOString());
+  const page = Array.from({ length: 100 }, (_, index) => ({
+    fill_id: `page-${index}`,
+    symbol: "PF_ETHUSD",
+    side: "buy" as const,
+    size: 1,
+    price: 100,
+    fillTime: new Date(boundary + (99 - index) * 1000).toISOString(),
+  }));
+  page[page.length - 1].fillTime = new Date(boundary).toISOString();
+  const hidden = [
+    { fill_id: "near-1ms", symbol: "PF_NEARUSD", side: "sell" as const, size: 53, price: 2, fillTime: new Date(missed).toISOString() },
+    { fill_id: "older", symbol: "PF_ETHUSD", side: "sell" as const, size: 1, price: 90, fillTime: new Date(older).toISOString() },
+  ];
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/api/v3/fills") && !url.includes("lastFillTime")) return Response.json({ result: "success", fills: page });
+    if (url.includes("/api/v3/fills")) {
+      const cursor = Date.parse(new URL(url).searchParams.get("lastFillTime") ?? "");
+      // Kraken returns fills strictly before lastFillTime minus 1ms.
+      const fills = [...page, ...hidden]
+        .filter((fill) => Date.parse(fill.fillTime) < cursor - 1)
+        .sort((a, b) => Date.parse(b.fillTime) - Date.parse(a.fillTime));
+      return Response.json({ result: "success", fills });
+    }
+    if (url.includes("/account-log")) return Response.json({ logs: [] });
+    throw new Error(`unexpected ${url}`);
+  };
+  try {
+    const history = await fetchKrakenHistory({ since: CLOSES_SINCE_MS, pageCap: 5, paceMs: 0 });
+    assert.equal(history.ok, true);
+    if (!history.ok) return;
+    assert.equal(history.fills.some((row) => row.id === "near-1ms"), true);
+    assert.equal(history.fills.some((row) => row.id === "older"), true);
+    assert.equal(history.fills.filter((row) => row.id === "page-99").length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previous.key == null) delete process.env.KRAKEN_FUTURES_API_KEY;
+    else process.env.KRAKEN_FUTURES_API_KEY = previous.key;
+    if (previous.secret == null) delete process.env.KRAKEN_FUTURES_API_SECRET;
+    else process.env.KRAKEN_FUTURES_API_SECRET = previous.secret;
+  }
+});
+
+test("same-timestamp opposing opens are one flat-to-flat trade, and the ASTER take-profit is one win", () => {
+  const opened = Date.parse("2026-12-06T16:00:05.000Z"); // 6 Dec 18:00:05 Sofia
+  const flatAt = Date.parse("2026-12-06T18:01:00.000Z"); // 6 Dec 20:01 Sofia
+  const ltc: FillInput[] = [
+    { id: "a-buy", symbol: "PF_LTCUSD", side: "buy", size: 4, price: 80, time: opened, realizedPnl: null, cliOrdId: "te-cl-LTC-20261206180005" },
+    { id: "z-sell", symbol: "PF_LTCUSD", side: "sell", size: 10, price: 80, time: opened, realizedPnl: null, cliOrdId: "te-tm-LTC-20261206180005" },
+    { id: "ltc-flat", symbol: "PF_LTCUSD", side: "buy", size: 6, price: 80.1, time: flatAt, realizedPnl: null, cliOrdId: "te-tm-LTC-20261206180005-close" },
+  ];
+  const ltcLog: LedgerInput[] = [
+    { id: "ltc-buy", kind: "trade", execution: "a-buy", contract: "PF_LTCUSD", asset: "USD", time: opened, fee: 0, realizedPnl: -0.11, realizedFunding: 0, liquidationFee: null, tradePrice: 80 },
+    { id: "ltc-close", kind: "trade", execution: "ltc-flat", contract: "PF_LTCUSD", asset: "USD", time: flatAt, fee: 0, realizedPnl: -0.29, realizedFunding: 0, liquidationFee: null, tradePrice: 80.1 },
+  ];
+  const ltcBook = closedTradeBook(ltc, ltcLog);
+  assert.equal(ltcBook.trips.length, 1);
+  assert.equal(ltcBook.trips[0].coin, "LTC");
+  assert.equal(ltcBook.trips[0].side, "short");
+  assert.equal(ltcBook.trips[0].strategy, "tsmom");
+  assert.equal(ltcBook.trips[0].closedAt, flatAt);
+  assert.ok(Math.abs(ltcBook.trips[0].pnlUsd - -0.4) < 1e-9);
+  const ltcPerf = buildRoundTrips(ltc, ltcLog);
+  assert.equal(ltcPerf.trades.length, 1);
+  assert.equal(ltcPerf.trades[0].side, "short");
+  assert.ok(Math.abs(ltcPerf.trades[0].pnlUsd - -0.4) < 1e-9);
+
+  const asterOpen = Date.parse("2026-12-15T12:00:40.000Z"); // 15 Dec 14:00:40 Sofia
+  const asterClose = Date.parse("2026-12-15T12:33:36.000Z"); // 15 Dec 14:33:36 Sofia
+  const aster: FillInput[] = [
+    { id: "aster-a", symbol: "PF_ASTERUSD", side: "buy", size: 912, price: 0.387, time: asterOpen, realizedPnl: null, cliOrdId: "te-fade-ASTER-20261215140003" },
+    { id: "aster-b", symbol: "PF_ASTERUSD", side: "buy", size: 917, price: 0.387, time: asterOpen + 1, realizedPnl: null, cliOrdId: "te-fade-ASTER-20261215140003" },
+    { id: "aster-tp", symbol: "PF_ASTERUSD", side: "sell", size: 1829, price: 0.3921, time: asterClose, realizedPnl: 9.3279, cliOrdId: "te-fade-ASTER-20261215140003-tp" },
+    { id: "dash-open", symbol: "PF_DASHUSD", side: "sell", size: 1, price: 40, time: asterClose + 60_000, realizedPnl: null, cliOrdId: "te-ichi-DASH-20261215150000" },
+  ];
+  const asterLog: LedgerInput[] = [
+    { id: "aster-fee-a", kind: "trade", execution: "aster-a", contract: "PF_ASTERUSD", asset: "USD", time: asterOpen, fee: 0.14, realizedPnl: 0, realizedFunding: 0, liquidationFee: null, tradePrice: 0.387 },
+    { id: "aster-close", kind: "trade", execution: "aster-tp", contract: "PF_ASTERUSD", asset: "USD", time: asterClose, fee: 0.144995, realizedPnl: 9.3279, realizedFunding: 0.0056, liquidationFee: null, tradePrice: 0.3921 },
+  ];
+  const book = closedTradeBook([...ltc, ...aster], [...ltcLog, ...asterLog]);
+  const asterTrip = book.trips.find((trip) => trip.coin === "ASTER");
+  assert.ok(asterTrip);
+  assert.equal(asterTrip.side, "long");
+  assert.equal(asterTrip.strategy, "bb_fade");
+  assert.equal(asterTrip.closedAt, asterClose);
+  assert.ok(Math.abs(asterTrip.pnlUsd - (9.3279 - 0.284995 + 0.0056)) < 1e-9);
+  assert.equal(formatUsd(asterTrip.pnlUsd), "+$9.05");
+  assert.equal(book.trips.some((trip) => trip.coin === "DASH"), false);
+  const summary = todaySummary({
+    closes: book.trips,
+    account: { connected: true, positions: [{ symbol: "PF_DASHUSD", side: "short", size: 1, unrealizedPnl: -1 }], unrealizedPnl: -1 },
+    entries: null,
+    entriesCap: null,
+    now: asterClose + 120_000,
+  });
+  assert.equal(summary.closed, 2);
+  assert.equal(summary.wins, 1);
+  assert.equal(summary.losses, 1);
+  assert.equal(summary.open, 1);
+  assert.equal(formatUsd(summary.net), "+$8.65");
 });
 
 test("the desk no longer renders xStocks or DCA spot", () => {
