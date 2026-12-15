@@ -78,6 +78,8 @@ test("cliOrdId prefixes map to the live strategies; manuals and unknown tags do 
   assert.equal(strategyFromCliOrdId("te-NEAR-20261129093431"), "trend");
   assert.equal(strategyFromCliOrdId("te-ETH-20261203120000-sl"), "trend");
   assert.equal(strategyFromCliOrdId("te-man-AAVE-20261203161058"), null);
+  assert.equal(strategyFromCliOrdId("te-man-XRP-20261205005610"), null);
+  assert.equal(strategyFromCliOrdId("te-man-XRP-20261205005610-mclose"), null);
   assert.equal(strategyFromCliOrdId("te-man-ONDO-20261203161241-mclose"), null);
   assert.equal(strategyFromCliOrdId("te-eth-scalp-timeexit"), null);
   assert.equal(strategyFromCliOrdId(null), null);

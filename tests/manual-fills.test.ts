@@ -334,15 +334,15 @@ test("the 4 Dec manual HYPE short is excluded by order/fill id, not by coin", ()
   assert.equal(perf.trades.some((trade) => trade.symbol === "PF_HYPEUSD" && trade.openedAt === Date.parse("2026-12-05T10:00:00Z")), true);
 });
 
-test("the allowed XRP te-man- short counts as one trend_off3 trade, and other te-man- cids stay out", () => {
-  assert.equal(isManualCid("te-man-XRP-20261205005610"), false);
-  assert.equal(isManualCid("te-man-XRP-20261205005610-tp1"), false);
-  assert.equal(isManualCid("te-man-XRP-20261205005610-tp2"), false);
-  assert.equal(isManualCid("te-man-XRP-20261205005610-mclose"), false);
+test("the 5 Dec te-man-XRP short is manual and stays out, along with other te-man- cids", () => {
+  assert.equal(isManualCid("te-man-XRP-20261205005610"), true);
+  assert.equal(isManualCid("te-man-XRP-20261205005610-tp1"), true);
+  assert.equal(isManualCid("te-man-XRP-20261205005610-tp2"), true);
+  assert.equal(isManualCid("te-man-XRP-20261205005610-mclose"), true);
   assert.equal(isManualCid("te-man-AAVE-20261203161058"), true);
   assert.equal(isManualCid("te-man-AAVE-20261203161058-tp1"), true);
   assert.equal(isManualCid("te-man-ONDO-20261203161241-mclose"), true);
-  assert.equal(isManualFill({ orderId: "a362473c-6308-4c33-93a9-d6468c7a4d5c", cliOrdId: "te-man-XRP-20261205005610" }), false);
+  assert.equal(isManualFill({ orderId: "a362473c-6308-4c33-93a9-d6468c7a4d5c", cliOrdId: "te-man-XRP-20261205005610" }), true);
   for (const suffix of ["tp", "tp1", "tp2", "tp3", "sl", "slb2", "mclose", "trail", "tstop", "close"]) {
     assert.equal(baseCid(`te-o3-PUMP-20261204180000-${suffix}`), "te-o3-PUMP-20261204180000", suffix);
   }
@@ -363,22 +363,16 @@ test("the allowed XRP te-man- short counts as one trend_off3 trade, and other te
     { id: "lx3", kind: "trade", execution: "xrp-3", contract: "PF_XRPUSD", asset: "USD", time: open + 180_000, fee: 0, realizedPnl: 5.6991, realizedFunding: 0, liquidationFee: 0, tradePrice: 1.7 },
   ];
   const book = closedTradeBook(fills, ledger);
-  const xrpTrips = book.trips.filter((trip) => trip.coin === "XRP");
-  assert.equal(xrpTrips.length, 1);
-  assert.equal(xrpTrips[0].strategy, "trend_off3");
-  assert.equal(xrpTrips[0].side, "short");
-  assert.ok(Math.abs(xrpTrips[0].pnlUsd - 18.997) < 1e-9);
+  assert.equal(book.trips.some((trip) => trip.coin === "XRP"), false);
   assert.equal(book.trips.some((trip) => trip.coin === "AAVE"), false);
 
   const summary = todaySummary({ closes: book.trips, account: null, entries: null, entriesCap: null, now: open + 200_000 });
-  assert.equal(summary.closed, 1);
-  assert.equal(summary.wins, 1);
-  assert.equal(summary.losses, 0);
+  assert.equal(summary.closed, 0);
+  assert.equal(summary.wins, null);
+  assert.equal(summary.losses, null);
 
   const perf = buildRoundTrips(fills, ledger);
-  const xrpPerf = perf.trades.filter((trade) => trade.symbol === "PF_XRPUSD");
-  assert.equal(xrpPerf.length, 1);
-  assert.ok(Math.abs(xrpPerf[0].pnlUsd - 18.997) < 1e-9);
+  assert.equal(perf.trades.some((trade) => trade.symbol === "PF_XRPUSD"), false);
   assert.equal(perf.trades.some((trade) => trade.symbol === "PF_AAVEUSD"), false);
 });
 
