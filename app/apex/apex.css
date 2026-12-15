@@ -537,13 +537,8 @@ html:has(.apex-root) body {
   grid-row: 1;
 }
 
-.realized-card {
-  grid-column: 1;
-  grid-row: 2;
-}
-
 .open-positions {
-  grid-column: 2;
+  grid-column: 1 / span 2;
   grid-row: 2;
 }
 

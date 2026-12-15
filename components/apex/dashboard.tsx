@@ -6,7 +6,7 @@ import { ForceStop } from "@/components/force-stop";
 import { PerformancePanel } from "@/components/performance-panel";
 import { LABEL } from "@/components/strategy-board";
 import { liveClosedTrades, type ApexCloseRow } from "@/lib/apex-closes";
-import { PERIODS, closeWindow, countedTrades, realizedDays, sofiaDateLabel, sparkPath, strategyPanelRows, walletRows, type BarRange, type Period } from "@/lib/apex-live";
+import { PERIODS, closeWindow, countedTrades, sofiaDateLabel, sparkPath, strategyPanelRows, walletRows, type Period } from "@/lib/apex-live";
 import { volumeInPeriod, type VolumeFill } from "@/lib/apex-volume";
 import { formatPct, formatPrice, formatQty, formatUsd } from "@/lib/format";
 import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
@@ -85,7 +85,6 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const [winPeriod, setWinPeriod] = useState<Period>("30 days");
   const [volumePeriod, setVolumePeriod] = useState<Period>("30 days");
   const [openPeriod, setOpenPeriod] = useState<Period>("30 days");
-  const [barRange, setBarRange] = useState<BarRange>("This week");
   const bellRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -144,7 +143,6 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const book = countedTrades(closes);
   const pnl = closeWindow(book, now, pnlPeriod);
   const win = closeWindow(book, now, winPeriod);
-  const bars = realizedDays(book, now, barRange);
   const wallets = walletRows(account, spot, earn);
   const positionBook = account ? withLivePrices(buildOpenFutures(account.positions, account.orders ?? []).rows, prices) : [];
   const positionsKnown = Boolean(account && (account.connected || account.staleAt));
@@ -314,9 +312,6 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
               query={query}
               closes={closes}
               live={live}
-              bars={bars}
-              barRange={barRange}
-              onBarRange={setBarRange}
               positions={positionBook}
               positionsKnown={positionsKnown}
               wallets={wallets}
@@ -345,9 +340,6 @@ function Board({
   query,
   closes,
   live,
-  bars,
-  barRange,
-  onBarRange,
   positions,
   positionsKnown,
   wallets,
@@ -357,9 +349,6 @@ function Board({
   query: string;
   closes: ApexCloseRow[];
   live: boolean;
-  bars: { key: string; label: string; title: string; value: number }[];
-  barRange: BarRange;
-  onBarRange: (value: BarRange) => void;
   positions: ReturnType<typeof buildOpenFutures>["rows"];
   positionsKnown: boolean;
   wallets: ReturnType<typeof walletRows>;
@@ -410,14 +399,6 @@ function Board({
             </div>
           ))}
         </div>
-      </article>
-
-      <article className="card realized-card">
-        <div className="card-head">
-          <h2 className="card-title">Realized PnL</h2>
-          <Menu label={barRange} options={["This week", "Last week", "This month"]} onChange={(value) => onBarRange(value as BarRange)} />
-        </div>
-        <RealizedBars bars={bars} />
       </article>
 
       <article className="card open-positions">
@@ -771,57 +752,6 @@ function Spark({ d, color, id, className = "spark" }: { d: string; color: string
       <path d={`${d} L 100 36 L 0 36 Z`} fill={`url(#${id})`} />
       <path d={d} fill="none" stroke={color} strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
-  );
-}
-
-function RealizedBars({ bars }: { bars: { key: string; label: string; title: string; value: number }[] }) {
-  const positive = Math.max(...bars.map((bar) => bar.value), 0);
-  const negative = Math.max(...bars.map((bar) => Math.abs(Math.min(bar.value, 0))), 0);
-  const posScale = positive || 1;
-  const negScale = negative || 1;
-  const lines = [
-    { label: formatUsd(posScale), top: "0%" },
-    { label: formatUsd(posScale / 2), top: "30%" },
-    { label: "$0", top: "60%" },
-    { label: formatUsd(-negScale / 2), top: "80%" },
-    { label: formatUsd(-negScale), top: "100%" },
-  ];
-  const tipIndex = bars.reduce((best, bar, index) => (Math.abs(bar.value) > Math.abs(bars[best].value) ? index : best), 0);
-  const tip = bars[tipIndex];
-  const columns = `repeat(${Math.max(bars.length, 1)}, minmax(0, 1fr))`;
-  return (
-    <div className="bars">
-      <div className="bars-y">
-        {lines.map((line) => (
-          <span key={line.top} style={{ top: line.top }}>
-            {line.label}
-          </span>
-        ))}
-      </div>
-      <div className="bars-cols" style={{ gridTemplateColumns: columns }}>
-        {["0%", "30%", "60%", "80%"].map((top) => (
-          <i key={top} className="gridline" style={{ top }} />
-        ))}
-        {bars.map((bar) => (
-          <div className="day" key={bar.key}>
-            <div className="day-pos">{bar.value > 0 ? <i className="bar up" style={{ height: `${(bar.value / posScale) * 100}%` }} /> : null}</div>
-            <div className="day-neg">{bar.value < 0 ? <i className="bar down" style={{ height: `${(Math.abs(bar.value) / negScale) * 100}%` }} /> : null}</div>
-          </div>
-        ))}
-        {tip && tip.value !== 0 ? (
-          <div className="bar-tip" style={{ left: `${((tipIndex + 0.5) / bars.length) * 100}%`, transform: "translateX(-50%)" }}>
-            <strong>{tip.title}</strong>
-            <b className={tip.value >= 0 ? "up" : "down"}>{formatUsd(tip.value)}</b>
-            <span className="muted">Daily Profit</span>
-          </div>
-        ) : null}
-      </div>
-      <div className="day-labs" style={{ gridTemplateColumns: columns }}>
-        {bars.map((bar) => (
-          <span key={bar.key}>{bar.label}</span>
-        ))}
-      </div>
-    </div>
   );
 }
 
