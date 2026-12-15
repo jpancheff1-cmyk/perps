@@ -310,7 +310,7 @@ export type RecentClose = {
   /** Max absolute position during the trip. Not the sum of the fills. */
   size: number;
   openedAt: number;
-  /** True when no account-log row fell in the trip, so P&L is a price estimate. */
+  /** True when no account-log row fell in the trip. P&L is price math minus an estimated maker or taker fee, with no funding. */
   estimate: boolean;
   /** Live desk strategy from the trip's te- cliOrdId, or null when untagged / manual. */
   strategy: string | null;

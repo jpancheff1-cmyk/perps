@@ -62,6 +62,16 @@ export function logCash(row: LedgerInput) {
   return (row.realizedPnl ?? 0) + (row.realizedFunding ?? 0) + signedFee(row.fee) + signedFee(row.liquidationFee);
 }
 
+/** This account's Kraken futures schedule. Executions report percentageFee 0.0500 on taker fills. */
+export const TAKER_FEE_RATE = 0.0005;
+export const MAKER_FEE_RATE = 0.0002;
+
+/** |size| * price * rate. A missing fillType uses the taker rate so a failed account-log read cannot show gross. */
+export function estimatedFillFee(fill: FillInput) {
+  const rate = fill.fillType === "maker" ? MAKER_FEE_RATE : TAKER_FEE_RATE;
+  return Math.abs(fill.size) * fill.price * rate;
+}
+
 function atZero(position: number) {
   return Math.abs(position) <= 1e-8;
 }
@@ -124,7 +134,9 @@ export type ClosedTradeBook = { trips: RecentClose[]; matchedIds: string[] };
 
 /**
  * Flat-to-flat trips from a signed position. Entry and exit are volume-weighted.
- * Net P&L is account-log cash for the trip. Price math is only used when that trip has no log rows.
+ * Net P&L is account-log cash for the trip (realized + funding − fees).
+ * A trip with no ledger rows keeps price math, then subtracts an estimated maker/taker fee, and stays estimate:true.
+ * Funding is not invented. Reversals stay one trip until the symbol is flat.
  */
 export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], since = CLOSES_SINCE_MS): ClosedTradeBook {
   const cleaned = excludeManualHistory(fills, ledger);
@@ -143,6 +155,7 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
   const out: RecentClose[] = [];
   const keys: (string | null)[] = [];
   const cidByFill = new Map(cleaned.fills.map((fill) => [fill.id, fill.cliOrdId]));
+  const fillById = new Map(cleaned.fills.map((fill) => [fill.id, fill]));
   for (const [symbol, list] of bySymbol) {
     list.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
     let trip: OpenTrip | null = null;
@@ -304,12 +317,16 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
     drafts.forEach((draft, index) => {
       const rows = buckets[index];
       const estimate = rows.length === 0;
+      const estimatedFee = draft.fillIds.reduce((sum, id) => {
+        const fill = fillById.get(id);
+        return fill ? sum + estimatedFillFee(fill) : sum;
+      }, 0);
       out.push({
         coin: coinFromPerp(symbol),
         side: draft.side,
         entry: draft.openNotional / draft.openQty,
         exit: draft.closeNotional / draft.closeQty,
-        pnlUsd: estimate ? draft.pricePnl : rows.reduce((sum, row) => sum + logCash(row), 0),
+        pnlUsd: estimate ? draft.pricePnl - estimatedFee : rows.reduce((sum, row) => sum + logCash(row), 0),
         closedAt: draft.closedAt,
         openedAt: draft.openedAt,
         size: draft.peak,

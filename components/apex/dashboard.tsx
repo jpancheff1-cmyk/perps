@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { ForceStop } from "@/components/force-stop";
 import { LABEL } from "@/components/strategy-board";
 import { liveClosedTrades, type ApexCloseRow } from "@/lib/apex-closes";
-import { PERIODS, closeWindow, countedTrades, sofiaDateLabel, sparkPath, strategyPanelRows, walletRows, type Period } from "@/lib/apex-live";
+import { PERIODS, closeWindow, countedTrades, pnlCompareText, sofiaDateLabel, sparkPath, strategyPanelRows, walletRows, type CloseWindow, type Period } from "@/lib/apex-live";
+import { PANEL_CLOSES_SINCE_MS } from "@/lib/closed-window";
 import { volumeInPeriod, type VolumeFill } from "@/lib/apex-volume";
 import { formatPct, formatPrice, formatQty, formatUsd } from "@/lib/format";
 import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
@@ -133,8 +134,8 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
 
   const now = serverTime ?? Date.now();
   const book = countedTrades(closes);
-  const pnl = closeWindow(book, now, pnlPeriod);
-  const win = closeWindow(book, now, winPeriod);
+  const pnl = closeWindow(book, now, pnlPeriod, PANEL_CLOSES_SINCE_MS);
+  const win = closeWindow(book, now, winPeriod, PANEL_CLOSES_SINCE_MS);
   const wallets = walletRows(account, spot, earn);
   const positionBook = account ? withLivePrices(buildOpenFutures(account.positions, account.orders ?? []).rows, prices) : [];
   const positionsKnown = Boolean(account && (account.connected || account.staleAt));
@@ -224,27 +225,24 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
           <>
             <section className="stats" aria-label="Summary">
               <Stat icon="dollar" label="Total PnL" value={pnl.net == null ? "Unavailable" : formatUsd(pnl.net)} spark={sparkPath(pnl.cumulative)} sparkColor="#1ad6a0" sparkId="pnl" period={pnlPeriod} onPeriod={setPnlPeriod}>
-                {pnl.changePct == null ? (
-                  <div>vs previous {pnlPeriod}: unavailable</div>
-                ) : (
-                  <div className={`row ${pnl.changePct >= 0 ? "up" : "down"}`}>
-                    <Tri up={pnl.changePct >= 0} /> {formatPct(pnl.changePct, 1)}
-                    <span className="muted"> vs previous {pnlPeriod}</span>
-                  </div>
-                )}
+                <PnlCompare period={pnlPeriod} stats={pnl} />
+                {pnl.windowLabel ? <div className="muted">{pnl.windowLabel}</div> : null}
                 <div>
                   Today: {pnl.today == null ? "Unavailable" : <span className={pnl.today >= 0 ? "up" : "down"}>{formatUsd(pnl.today)}</span>}
                 </div>
                 <div>{sourceLabel}</div>
               </Stat>
               <Stat icon="target" label="Win Rate" value={win.winRate == null ? "Unavailable" : `${win.winRate.toFixed(1)}%`} spark={sparkPath(win.winRateSeries)} sparkColor="#ff8a3c" sparkId="win" period={winPeriod} onPeriod={setWinPeriod}>
-                {win.winRateDelta == null ? (
+                {win.compare.kind === "before-book" ? (
+                  <div>vs previous {winPeriod}: no data before {win.compare.sinceLabel}</div>
+                ) : win.winRateDelta == null ? (
                   <div>vs previous {winPeriod}: unavailable</div>
                 ) : (
                   <div className={`row ${win.winRateDelta >= 0 ? "up" : "down"}`}>
                     <Tri up={win.winRateDelta >= 0} /> {formatPct(win.winRateDelta, 1)}
                   </div>
                 )}
+                {win.windowLabel ? <div className="muted">{win.windowLabel}</div> : null}
                 <div>vs previous {winPeriod}</div>
                 <div>
                   {win.wins == null || win.losses == null ? (
@@ -588,6 +586,28 @@ function openCounts(rows: ReturnType<typeof buildOpenFutures>["rows"]) {
 
 function strategyOn(row: StrategyStat) {
   return (row.open ?? 0) > 0 || (row.closedToday ?? 0) > 0 || (row.trades ?? 0) > 0 || (row.pnlToday ?? 0) !== 0 || (row.pnlAll ?? 0) !== 0 || row.winRate != null || row.lastSignal != null;
+}
+
+function PnlCompare({ period, stats }: { period: Period; stats: CloseWindow }) {
+  if (stats.compare.kind === "dollars") {
+    const up = stats.compare.deltaUsd >= 0;
+    return (
+      <div className={`row ${up ? "up" : "down"}`}>
+        {formatUsd(stats.compare.deltaUsd)}
+        <span className="muted"> vs previous {period}</span>
+      </div>
+    );
+  }
+  if (stats.compare.kind === "percent") {
+    const up = stats.compare.changePct >= 0;
+    return (
+      <div className={`row ${up ? "up" : "down"}`}>
+        <Tri up={up} /> {formatPct(stats.compare.changePct, 1)}
+        <span className="muted"> vs previous {period}</span>
+      </div>
+    );
+  }
+  return <div>{pnlCompareText(period, stats)}</div>;
 }
 
 function countCell(value: number | null) {

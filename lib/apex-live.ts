@@ -1,3 +1,5 @@
+import { PANEL_CLOSES_SINCE_MS } from "@/lib/closed-window";
+import { formatPct, formatUsd } from "@/lib/format";
 import { startOfSofiaDay } from "@/lib/time";
 import type { StrategyStat } from "@/lib/strategy-board";
 import type { AccountPayload, EarnPayload, EquityPoint, SpotPayload } from "@/lib/types";
@@ -83,6 +85,15 @@ export function countedTrades<T extends BookTrade>(trades: readonly T[]): T[] {
   return trades.filter((trade) => trade.strategy != null && trade.strategy.trim() !== "" && Number.isFinite(trade.pnlUsd) && Number.isFinite(trade.closedAt));
 }
 
+/** A previous net smaller than this is shown as dollars. A percent of a few dollars is not a return. */
+const SMALL_PREVIOUS_NET_USD = 5;
+
+export type CloseCompare =
+  | { kind: "percent"; changePct: number }
+  | { kind: "dollars"; deltaUsd: number }
+  | { kind: "before-book"; sinceLabel: string }
+  | { kind: "unavailable" };
+
 export type CloseWindow = {
   net: number | null;
   wins: number | null;
@@ -90,24 +101,42 @@ export type CloseWindow = {
   /** Wins divided by every close in the window, including breakeven. 0–100. */
   winRate: number | null;
   count: number;
-  /** Net versus the previous window of the same length. Null when that window has no trades or a zero net. */
+  /**
+   * Percent change versus the previous window. Null when that window starts before the book,
+   * has no trades, or the dollar difference is the comparison that should be shown.
+   */
   changePct: number | null;
-  /** Win rate minus the previous window's win rate, in percentage points. */
+  /** Dollar difference versus the previous window when a percent would mislead. Null otherwise. */
+  changeUsd: number | null;
+  compare: CloseCompare;
+  /** The selected window starts before the book, so the net is only the live book, not a full 30 or 90 days. */
+  partialWindow: boolean;
+  /** "Live since 3 Dec" when partialWindow, otherwise null. */
+  windowLabel: string | null;
+  /** Win rate minus the previous window's win rate, in percentage points. Null when that window starts before the book. */
   winRateDelta: number | null;
-  /** Sum of closes since 00:00 Sofia. Zero when the book has trades but none today. Null when the book is empty. */
+  /** Sum of closes since 00:00 Sofia, using each trip's net (log cash, or price minus the estimated fee). */
   today: number | null;
   cumulative: number[];
   winRateSeries: number[];
 };
 
-export function closeWindow(trades: readonly BookTrade[], now: number, period: Period): CloseWindow {
+function sofiaDayMonth(ms: number) {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Sofia", day: "numeric", month: "short" }).format(new Date(ms));
+}
+
+export function closeWindow(trades: readonly BookTrade[], now: number, period: Period, bookStart = PANEL_CLOSES_SINCE_MS): CloseWindow {
   const span = PERIOD_MS[period];
   const start = now - span;
+  const previousStart = start - span;
+  const previousCovered = previousStart >= bookStart;
+  const partialWindow = start < bookStart;
+  const sinceLabel = sofiaDayMonth(bookStart);
   const current = trades
     .filter((trade) => trade.closedAt >= start && trade.closedAt <= now)
     .slice()
     .sort((a, b) => a.closedAt - b.closedAt);
-  const previous = trades.filter((trade) => trade.closedAt >= start - span && trade.closedAt < start);
+  const previous = previousCovered ? trades.filter((trade) => trade.closedAt >= previousStart && trade.closedAt < start) : [];
   const rate = (rows: readonly BookTrade[]) => (rows.length ? (rows.filter((trade) => trade.pnlUsd > 0).length / rows.length) * 100 : null);
   const sum = (rows: readonly BookTrade[]) => rows.reduce((total, trade) => total + trade.pnlUsd, 0);
   const net = current.length ? sum(current) : null;
@@ -116,6 +145,20 @@ export function closeWindow(trades: readonly BookTrade[], now: number, period: P
   const prevRate = rate(previous);
   const day = startOfSofiaDay(new Date(now));
   const todayRows = trades.filter((trade) => trade.closedAt >= day && trade.closedAt <= now);
+  let changePct: number | null = null;
+  let changeUsd: number | null = null;
+  let compare: CloseCompare;
+  if (!previousCovered) {
+    compare = { kind: "before-book", sinceLabel };
+  } else if (net == null || prevNet == null) {
+    compare = { kind: "unavailable" };
+  } else if (Math.abs(prevNet) < SMALL_PREVIOUS_NET_USD || Math.sign(net) !== Math.sign(prevNet)) {
+    changeUsd = net - prevNet;
+    compare = { kind: "dollars", deltaUsd: changeUsd };
+  } else {
+    changePct = ((net - prevNet) / Math.abs(prevNet)) * 100;
+    compare = { kind: "percent", changePct };
+  }
   let running = 0;
   let wins = 0;
   return {
@@ -124,8 +167,12 @@ export function closeWindow(trades: readonly BookTrade[], now: number, period: P
     losses: current.length ? current.filter((trade) => trade.pnlUsd < 0).length : null,
     winRate,
     count: current.length,
-    changePct: net != null && prevNet != null && prevNet !== 0 ? ((net - prevNet) / Math.abs(prevNet)) * 100 : null,
-    winRateDelta: winRate != null && prevRate != null ? winRate - prevRate : null,
+    changePct,
+    changeUsd,
+    compare,
+    partialWindow,
+    windowLabel: partialWindow ? `Live since ${sinceLabel}` : null,
+    winRateDelta: previousCovered && winRate != null && prevRate != null ? winRate - prevRate : null,
     today: trades.length ? sum(todayRows) : null,
     cumulative: current.map((trade) => (running += trade.pnlUsd)),
     winRateSeries: current.map((trade, index) => {
@@ -133,6 +180,14 @@ export function closeWindow(trades: readonly BookTrade[], now: number, period: P
       return (wins / (index + 1)) * 100;
     }),
   };
+}
+
+/** The Total PnL comparison line, including the dollar fallback and the book-start note. */
+export function pnlCompareText(period: Period, stats: CloseWindow): string {
+  if (stats.compare.kind === "before-book") return `vs previous ${period}: no data before ${stats.compare.sinceLabel}`;
+  if (stats.compare.kind === "dollars") return `${formatUsd(stats.compare.deltaUsd)} vs previous ${period}`;
+  if (stats.compare.kind === "percent") return `${formatPct(stats.compare.changePct, 1)} vs previous ${period}`;
+  return `vs previous ${period}: unavailable`;
 }
 
 export function sparkPath(values: readonly number[]): string | null {

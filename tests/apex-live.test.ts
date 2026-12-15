@@ -25,6 +25,9 @@ test("a 30 day window of that book is the desk net and win rate", () => {
   assert.equal(stats.losses, 39);
   assert.ok(stats.winRate != null && Math.abs(stats.winRate - (86 / 125) * 100) < 0.01);
   assert.equal(stats.changePct, null);
+  assert.equal(stats.compare.kind, "before-book");
+  assert.equal(stats.windowLabel, "Live since 3 Dec");
+  assert.equal(stats.winRateDelta, null);
   assert.ok(stats.today != null);
 });
 

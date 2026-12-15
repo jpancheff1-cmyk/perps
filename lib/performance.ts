@@ -125,6 +125,8 @@ export type FillInput = {
   cliOrdId?: string | null;
   /** Venue order id, when present. */
   orderId?: string | null;
+  /** Kraken /fills liquidity. Maker is 0.02% and taker is 0.05% when the account log has no fee for the trip. */
+  fillType?: "maker" | "taker" | null;
 };
 
 export type LedgerKind = "trade" | "funding";
