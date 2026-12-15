@@ -539,12 +539,12 @@ function Spark({ d, color, id, className = "spark" }: { d: string; color: string
 }
 
 const PORTFOLIO = [
-  128.2, 129.4, 131.0, 132.8, 134.6, 133.4, 135.2, 137.0, 138.6, 137.4, 139.6, 141.4, 142.8, 141.6, 143.8, 145.6, 147.0, 145.8, 148.0, 149.8,
-  151.2, 149.8, 152.0, 153.8, 155.0, 153.8, 155.6, 157.0, 156.2, 157.4, 158.0, 158.54, 160.5,
+  128.0, 130.2, 133.4, 136.6, 138.2, 135.8, 134.2, 137.0, 140.2, 142.4, 140.6, 142.8, 145.4, 143.6, 146.4, 149.0, 150.4, 147.8, 150.6, 153.2,
+  155.0, 152.2, 149.8, 152.8, 155.6, 157.2, 155.6, 157.4, 158.2, 156.6, 157.8, 158.54, 161.0,
 ];
 const BASELINE = [
-  127.4, 128.4, 129.6, 131.0, 132.4, 131.6, 133.0, 134.4, 135.6, 134.8, 136.6, 138.0, 139.2, 138.4, 140.2, 141.6, 142.8, 142.0, 143.8, 145.2,
-  146.4, 145.4, 147.2, 148.6, 149.6, 148.8, 150.2, 151.2, 150.6, 152.4, 154.8, 157.84, 158.9,
+  127.2, 128.8, 131.2, 133.8, 135.0, 133.2, 132.0, 134.2, 136.8, 138.6, 137.2, 139.0, 141.2, 139.8, 142.0, 144.2, 145.4, 143.4, 145.6, 147.8,
+  149.2, 147.0, 145.2, 147.6, 150.0, 151.4, 150.2, 151.8, 152.4, 151.4, 154.2, 157.84, 159.2,
 ];
 const MARKER = 31;
 
@@ -635,10 +635,10 @@ function smooth(points: readonly (readonly [number, number])[]) {
     const p1 = points[i];
     const p2 = points[i + 1];
     const p3 = points[i + 2] ?? p2;
-    const c1x = p1[0] + (p2[0] - p0[0]) / 6;
-    const c1y = p1[1] + (p2[1] - p0[1]) / 6;
-    const c2x = p2[0] - (p3[0] - p1[0]) / 6;
-    const c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    const c1x = p1[0] + (p2[0] - p0[0]) / 8;
+    const c1y = p1[1] + (p2[1] - p0[1]) / 8;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 8;
+    const c2y = p2[1] - (p3[1] - p1[1]) / 8;
     d += ` C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
   }
   return d;
@@ -729,39 +729,8 @@ function Tri({ up }: { up: boolean }) {
 }
 
 function MoverIcon({ id }: { id: string }) {
-  if (id === "pepe") {
-    return (
-      <svg className="mover-ico" viewBox="0 0 36 36" aria-hidden>
-        <circle cx="18" cy="18" r="18" fill="#3ecf4a" />
-        <ellipse cx="12.2" cy="15.5" rx="5.2" ry="6" fill="#fff" />
-        <ellipse cx="23.8" cy="15.5" rx="5.2" ry="6" fill="#fff" />
-        <ellipse cx="13" cy="16" rx="2.1" ry="2.6" fill="#163018" />
-        <ellipse cx="24.4" cy="16" rx="2.1" ry="2.6" fill="#163018" />
-        <path d="M11 24.5c2.4 3.2 11.2 3.2 14 0" stroke="#163018" strokeWidth="1.7" fill="none" strokeLinecap="round" />
-        <path d="M14.5 24.2c1.2 1.2 5.6 1.2 7 0" fill="#c23b4a" />
-      </svg>
-    );
-  }
-  if (id === "wif") {
-    return <img className="mover-ico" src="/apex-wif.png" alt="" />;
-  }
-  if (id === "tia") {
-    return (
-      <svg className="mover-ico" viewBox="0 0 36 36" aria-hidden>
-        <circle cx="18" cy="18" r="18" fill="#5b4bff" />
-        <ellipse cx="18" cy="18" rx="9" ry="9" fill="none" stroke="#fff" strokeWidth="1.35" />
-        <ellipse cx="18" cy="18" rx="4.2" ry="9" fill="none" stroke="#fff" strokeWidth="1.25" />
-        <ellipse cx="18" cy="18" rx="9" ry="3.4" fill="none" stroke="#fff" strokeWidth="1.25" />
-        <path d="M9 18h18" stroke="#fff" strokeWidth="1.15" />
-      </svg>
-    );
-  }
-  return (
-    <svg className="mover-ico" viewBox="0 0 36 36" aria-hidden>
-      <circle cx="18" cy="18" r="18" fill="#e84142" />
-      <path fill="#fff" d="M6.5 28 14.2 8.5 18.4 18.2 23.2 11.2 31.5 28Z" />
-    </svg>
-  );
+  const src = { pepe: "/apex-pepe.png", wif: "/apex-wif.png", tia: "/apex-tia.png", avax: "/apex-avax.png" }[id];
+  return <img className="mover-ico" src={src} alt="" />;
 }
 
 function CoinMark({ symbol }: { symbol: string }) {
