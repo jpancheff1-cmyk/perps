@@ -1,0 +1,227 @@
+import { startOfSofiaDay } from "@/lib/time";
+import type { AccountPayload, EarnPayload, EquityPoint, SpotPayload } from "@/lib/types";
+
+/**
+ * Figures for the /apex preview. Every number comes from the desk's closed-trade
+ * book, equity series, or account snapshot. Missing reads stay null.
+ */
+
+export const PERIODS = ["24 hours", "7 days", "30 days", "90 days"] as const;
+export type Period = (typeof PERIODS)[number];
+
+const PERIOD_MS: Record<Period, number> = {
+  "24 hours": 24 * 60 * 60 * 1000,
+  "7 days": 7 * 24 * 60 * 60 * 1000,
+  "30 days": 30 * 24 * 60 * 60 * 1000,
+  "90 days": 90 * 24 * 60 * 60 * 1000,
+};
+
+export function periodMs(period: Period) {
+  return PERIOD_MS[period];
+}
+
+export type BookTrade = {
+  closedAt: number;
+  pnlUsd: number;
+  strategy: string | null;
+};
+
+/** Desk rows already drop te-man- trades. Entries with no te- strategy id stay out of these figures. */
+export function countedTrades<T extends BookTrade>(trades: readonly T[]): T[] {
+  return trades.filter((trade) => trade.strategy != null && trade.strategy.trim() !== "" && Number.isFinite(trade.pnlUsd) && Number.isFinite(trade.closedAt));
+}
+
+export type CloseWindow = {
+  net: number | null;
+  wins: number | null;
+  losses: number | null;
+  /** Wins divided by every close in the window, including breakeven. 0–100. */
+  winRate: number | null;
+  count: number;
+  /** Net versus the previous window of the same length. Null when that window has no trades or a zero net. */
+  changePct: number | null;
+  /** Win rate minus the previous window's win rate, in percentage points. */
+  winRateDelta: number | null;
+  /** Sum of closes since 00:00 Sofia. Zero when the book has trades but none today. Null when the book is empty. */
+  today: number | null;
+  cumulative: number[];
+  winRateSeries: number[];
+};
+
+export function closeWindow(trades: readonly BookTrade[], now: number, period: Period): CloseWindow {
+  const span = PERIOD_MS[period];
+  const start = now - span;
+  const current = trades
+    .filter((trade) => trade.closedAt >= start && trade.closedAt <= now)
+    .slice()
+    .sort((a, b) => a.closedAt - b.closedAt);
+  const previous = trades.filter((trade) => trade.closedAt >= start - span && trade.closedAt < start);
+  const rate = (rows: readonly BookTrade[]) => (rows.length ? (rows.filter((trade) => trade.pnlUsd > 0).length / rows.length) * 100 : null);
+  const sum = (rows: readonly BookTrade[]) => rows.reduce((total, trade) => total + trade.pnlUsd, 0);
+  const net = current.length ? sum(current) : null;
+  const prevNet = previous.length ? sum(previous) : null;
+  const winRate = rate(current);
+  const prevRate = rate(previous);
+  const day = startOfSofiaDay(new Date(now));
+  const todayRows = trades.filter((trade) => trade.closedAt >= day && trade.closedAt <= now);
+  let running = 0;
+  let wins = 0;
+  return {
+    net,
+    wins: current.length ? current.filter((trade) => trade.pnlUsd > 0).length : null,
+    losses: current.length ? current.filter((trade) => trade.pnlUsd < 0).length : null,
+    winRate,
+    count: current.length,
+    changePct: net != null && prevNet != null && prevNet !== 0 ? ((net - prevNet) / Math.abs(prevNet)) * 100 : null,
+    winRateDelta: winRate != null && prevRate != null ? winRate - prevRate : null,
+    today: trades.length ? sum(todayRows) : null,
+    cumulative: current.map((trade) => (running += trade.pnlUsd)),
+    winRateSeries: current.map((trade, index) => {
+      if (trade.pnlUsd > 0) wins += 1;
+      return (wins / (index + 1)) * 100;
+    }),
+  };
+}
+
+export function sparkPath(values: readonly number[]): string | null {
+  if (values.length < 2) return null;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  return values
+    .map((value, index) => {
+      const x = (index / (values.length - 1)) * 100;
+      const y = 4 + ((max - value) / span) * 28;
+      return `${index === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`;
+    })
+    .join(" ");
+}
+
+export type BarRange = "This week" | "Last week" | "This month";
+
+export type DayBar = { key: string; label: string; title: string; value: number };
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+export function shiftSofiaDays(dayStart: number, days: number) {
+  const direction = days < 0 ? -1 : 1;
+  let cursor = dayStart;
+  for (let step = 0; step < Math.abs(days); step += 1) {
+    // 28h forward from Sofia midnight is the next Sofia morning. 4h backward is the previous evening.
+    const hop = direction > 0 ? 28 * 60 * 60 * 1000 : 4 * 60 * 60 * 1000;
+    cursor = startOfSofiaDay(new Date(cursor + direction * hop));
+  }
+  return cursor;
+}
+
+function sofiaWeekdayIndex(ms: number) {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Sofia", weekday: "short" }).format(new Date(ms));
+  const index = WEEKDAYS.indexOf(name);
+  return index < 0 ? 0 : index;
+}
+
+/** Realized P&L by Sofia day from the closed-trade book. Days with no close are zero, not a sample bar. */
+export function realizedDays(trades: readonly BookTrade[], now: number, range: BarRange): DayBar[] {
+  const today = startOfSofiaDay(new Date(now));
+  let start = today;
+  let days = 7;
+  if (range === "This month") {
+    const day = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Sofia", day: "numeric" }).format(new Date(now)));
+    start = shiftSofiaDays(today, -(Math.max(day, 1) - 1));
+    days = Math.max(day, 1);
+  } else {
+    const weekday = sofiaWeekdayIndex(today);
+    const mondayOffset = weekday === 0 ? -6 : 1 - weekday;
+    const monday = shiftSofiaDays(today, mondayOffset);
+    start = range === "Last week" ? shiftSofiaDays(monday, -7) : monday;
+    days = 7;
+  }
+  const bars: DayBar[] = [];
+  let cursor = start;
+  for (let index = 0; index < days; index += 1) {
+    const next = shiftSofiaDays(cursor, 1);
+    const value = trades.filter((trade) => trade.closedAt >= cursor && trade.closedAt < next).reduce((total, trade) => total + trade.pnlUsd, 0);
+    const stamp = new Date(cursor + 12 * 60 * 60 * 1000);
+    bars.push({
+      key: String(cursor),
+      label: new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Sofia", weekday: "short" }).format(stamp),
+      title: new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Sofia", weekday: "short", month: "short", day: "numeric" }).format(stamp),
+      value,
+    });
+    cursor = next;
+  }
+  return bars;
+}
+
+export function equityInPeriod(points: readonly EquityPoint[], now: number, period: Period): EquityPoint[] {
+  const start = now - PERIOD_MS[period];
+  return points
+    .filter((point) => Number.isFinite(point.ts) && Number.isFinite(point.equity) && point.ts >= start && point.ts <= now)
+    .slice()
+    .sort((a, b) => a.ts - b.ts || a.equity - b.equity);
+}
+
+export function sofiaDateLabel(now: number) {
+  return new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Sofia", weekday: "long", month: "short", day: "numeric" }).format(new Date(now));
+}
+
+export type WalletRow = {
+  name: string;
+  amount: number | null;
+  note: string | null;
+  color: string;
+  dot: string;
+};
+
+function walletNote(connected: boolean, reason: string | undefined, message: string | undefined) {
+  if (connected) return null;
+  if (reason === "not_configured") return "Unavailable";
+  if (message && /permission|earn query/i.test(message)) return "Unavailable";
+  return "Unavailable";
+}
+
+/** Futures, spot, and Earn, plus available margin. These are the balances the desk already shows. */
+export function walletRows(account: AccountPayload | null, spot: SpotPayload | null, earn: EarnPayload | null): WalletRow[] {
+  const futuresKnown = account != null && account.portfolioValue != null && (account.connected || Boolean(account.staleAt));
+  const availableKnown = account != null && account.connected && account.availableMargin != null;
+  const rows: WalletRow[] = [
+    {
+      name: "Derivatives (Futures)",
+      amount: futuresKnown ? account.portfolioValue : null,
+      note: futuresKnown ? (account.staleAt ? "stale" : null) : "Unavailable",
+      color: "linear-gradient(90deg,#6d78ee,#8d7cf6)",
+      dot: "#7b86ee",
+    },
+    {
+      name: "Spot Wallet",
+      amount: spot?.connected && spot.totalUsd != null ? spot.totalUsd : null,
+      note: spot?.connected && spot.totalUsd != null ? null : walletNote(Boolean(spot?.connected), spot?.reason, spot?.message),
+      color: "#2eb6ff",
+      dot: "#2eb6ff",
+    },
+    {
+      name: "Earn (Staking)",
+      amount: earn?.connected && earn.totalUsd != null ? earn.totalUsd : null,
+      note: earn?.connected && earn.totalUsd != null ? null : walletNote(Boolean(earn?.connected), earn?.reason, earn?.message),
+      color: "#2ee0a2",
+      dot: "#2ee0a2",
+    },
+    {
+      name: "Available margin",
+      amount: availableKnown ? account.availableMargin : null,
+      note: availableKnown ? null : "Unavailable",
+      color: "#ff8a3c",
+      dot: "#ff8a3c",
+    },
+  ];
+  if (account?.usdcWallet != null && (account.connected || account.staleAt)) {
+    rows.push({
+      name: account.usdcSource === "flex" ? "USDC flex" : "USDC wallet",
+      amount: account.usdcWallet,
+      note: null,
+      color: "#c8c9ce",
+      dot: "#c8c9ce",
+    });
+  }
+  return rows;
+}

@@ -1,4 +1,3 @@
-import snapshotFile from "@/lib/apex-closed-trades-snapshot.json";
 import { formatSofiaStamp } from "@/lib/time";
 import type { RecentClose } from "@/lib/types";
 
@@ -9,37 +8,12 @@ export type ApexCloseRow = {
   entry: number;
   exit: number;
   pnlUsd: number;
+  closedAt: number;
   closedLabel: string;
   estimate: boolean;
+  /** Live desk strategy from the te- client id. Null means the entry was not a tagged bot trade. */
+  strategy: string | null;
 };
-
-type SnapshotTrade = {
-  coin: string;
-  side: "long" | "short";
-  entry: number;
-  exit: number;
-  pnlUsd: number;
-  closedAtSofia: string;
-  estimate: boolean;
-};
-
-const snapshotTrades = (snapshotFile as { trades: SnapshotTrade[] }).trades;
-
-/** The 15 Dec 2026 19:11 Sofia copy of Mission Control recentCloses. Not paper, not invented. */
-export function snapshotClosedTrades(): ApexCloseRow[] {
-  return snapshotTrades
-    .slice()
-    .sort((a, b) => b.closedAtSofia.localeCompare(a.closedAtSofia))
-    .map((trade) => ({
-      coin: trade.coin,
-      side: trade.side,
-      entry: trade.entry,
-      exit: trade.exit,
-      pnlUsd: trade.pnlUsd,
-      closedLabel: trade.closedAtSofia,
-      estimate: trade.estimate,
-    }));
-}
 
 export function liveClosedTrades(trades: RecentClose[]): ApexCloseRow[] {
   return trades
@@ -51,7 +25,9 @@ export function liveClosedTrades(trades: RecentClose[]): ApexCloseRow[] {
       entry: trade.entry,
       exit: trade.exit,
       pnlUsd: trade.pnlUsd,
+      closedAt: trade.closedAt,
       closedLabel: formatSofiaStamp(trade.closedAt),
       estimate: trade.estimate,
+      strategy: trade.strategy,
     }));
 }

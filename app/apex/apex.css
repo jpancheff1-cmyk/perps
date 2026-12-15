@@ -281,6 +281,56 @@ html:has(.apex-root) body {
   gap: 8px;
 }
 
+.desk-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.desk-tool {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.apex .desk-tool.performance {
+  background: #fcd535;
+  color: #181a20;
+}
+
+.desk-tool.lock {
+  color: #eaecef;
+}
+
+.force-slot > div {
+  display: inline-flex;
+  width: max-content;
+  gap: 0;
+}
+
+.apex .force-slot button {
+  min-height: 32px;
+  height: 32px;
+  width: auto;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px #ef4444;
+}
+
+.apex .force-slot button:disabled {
+  background: #7f1d1d;
+  color: rgba(255, 255, 255, 0.72);
+  cursor: not-allowed;
+}
+
 .icon-btn {
   width: 34px;
   height: 34px;
@@ -377,6 +427,11 @@ html:has(.apex-root) body {
   line-height: 1;
 }
 
+.stat-value.unavailable {
+  font-size: 22px;
+  color: var(--muted);
+}
+
 .stat-foot {
   margin-top: 8px;
   font-size: 12px;
@@ -466,9 +521,69 @@ html:has(.apex-root) body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(250px, 0.9fr) minmax(460px, 1.62fr) minmax(250px, 0.98fr);
+  grid-template-columns: minmax(560px, 1.45fr) minmax(320px, 1fr) minmax(220px, 0.75fr);
   grid-template-rows: minmax(240px, 1.15fr) minmax(220px, 0.95fr);
   gap: 12px;
+}
+
+.strategies-card {
+  min-width: 0;
+}
+
+.strategies-title {
+  color: #fcd535;
+}
+
+.strategies-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.strategies {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.strategies th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--card);
+  padding: 0 6px 6px 0;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 9px;
+}
+
+.strategies td {
+  padding: 4px 6px 4px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  white-space: nowrap;
+}
+
+.strategies .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.strategies .zero {
+  color: var(--muted);
+}
+
+.strategies .dormant {
+  color: var(--muted);
 }
 
 .card-title {
@@ -498,8 +613,12 @@ html:has(.apex-root) body {
 
 .avatar-stage {
   flex: 1;
-  min-height: 180px;
+  min-height: 0;
   position: relative;
+}
+
+.main {
+  overflow: hidden;
 }
 
 .avatar-stage [data-avatar-orb] {

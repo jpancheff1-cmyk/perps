@@ -1,17 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { WireGlobe } from "@/components/fui/globe";
+import { useRouter } from "next/navigation";
+import { ForceStop } from "@/components/force-stop";
+import { PerformancePanel } from "@/components/performance-panel";
+import { LABEL } from "@/components/strategy-board";
 import { liveClosedTrades, type ApexCloseRow } from "@/lib/apex-closes";
-import { formatPrice, formatUsd } from "@/lib/format";
+import { PERIODS, closeWindow, countedTrades, equityInPeriod, realizedDays, sofiaDateLabel, sparkPath, walletRows, type BarRange, type Period } from "@/lib/apex-live";
+import { volumeInPeriod, type VolumeFill } from "@/lib/apex-volume";
+import { formatPct, formatPrice, formatQty, formatUsd } from "@/lib/format";
+import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
 import { CLIENT_POLL_MS } from "@/lib/poll";
-import { nextBeams } from "@/lib/trade-beam";
-import type { DeskPayload } from "@/lib/types";
-
-/**
- * Static figures from the Apex Behance cover (gallery 257397773).
- * They are the visual reference, not a live account.
- */
+import { applyLiveCloseStats } from "@/lib/strategy-live-stats";
+import { formatStrategySignal, formatWinRate, strategyBoard, type StrategyStat } from "@/lib/strategy-board";
+import { coinFromPerp } from "@/lib/universe";
+import type { AccountPayload, DeskPayload, EarnPayload, EquityPoint, RecentClose, SpotPayload } from "@/lib/types";
 
 type Section =
   | "dashboard"
@@ -27,9 +30,9 @@ type Section =
 const NAV: { id: Section; label: string; icon: IconName; badge?: string; hot?: boolean; ruleBefore?: boolean }[] = [
   { id: "dashboard", label: "Dashboard", icon: "grid" },
   { id: "markets", label: "Markets", icon: "trend" },
-  { id: "trade", label: "Trade", icon: "swap", badge: "2", hot: true },
+  { id: "trade", label: "Trade", icon: "swap", hot: true },
   { id: "copy", label: "Copy Trading", icon: "copy" },
-  { id: "wallet", label: "Wallet", icon: "wallet", badge: "34" },
+  { id: "wallet", label: "Wallet", icon: "wallet" },
   { id: "analytics", label: "Analytics", icon: "bars", ruleBefore: true },
   { id: "history", label: "History", icon: "clock" },
   { id: "settings", label: "Settings", icon: "crosshair", ruleBefore: true },
@@ -57,39 +60,33 @@ type IconName =
   | "caret"
   | "dots";
 
-const POSITIONS = [
-  { asset: "BTC/USDT", side: "LONG" as const, size: "0.50", sizeNum: 0.5, entry: "$62,631.00", mark: "$64,231.00", pnl: "+$800.00 (+2.55%)", pnlNum: 800 },
-  { asset: "ETH/USDT", side: "LONG" as const, size: "3.00", sizeNum: 3, entry: "$3,478.00", mark: "$3,578.00", pnl: "+$300.00 (+2.88%)", pnlNum: 300 },
-  { asset: "SOL/USDT", side: "SHORT" as const, size: "50.00", sizeNum: 50, entry: "$152.00", mark: "$149.00", pnl: "+$150.00 (+1.97%)", pnlNum: 150.2 },
-  { asset: "MATIC/USDT", side: "LONG" as const, size: "5,000", sizeNum: 5000, entry: "$0.69", mark: "$0.72", pnl: "+$150.00 (+4.35%)", pnlNum: 150.1 },
-  { asset: "DOGE/USDT", side: "SHORT" as const, size: "25,000", sizeNum: 25000, entry: "$0.158", mark: "$0.154", pnl: "+$100.00 (+2.53%)", pnlNum: 100 },
-  { asset: "ARB/USDT", side: "LONG" as const, size: "2,500", sizeNum: 2500, entry: "$1.17", mark: "$1.15", pnl: "-$50.00 (-1.71%)", pnlNum: -50 },
-  { asset: "BNB/USDT", side: "SHORT" as const, size: "10.00", sizeNum: 10, entry: "$590.00", mark: "$610.00", pnl: "-$200.00 (-3.39%)", pnlNum: -200 },
-];
-
-const WALLETS = [
-  { name: "Derivatives (Futures)", amount: 98240, color: "linear-gradient(90deg,#6d78ee,#8d7cf6)", dot: "#7b86ee" },
-  { name: "Spot Wallet", amount: 35100, color: "#2eb6ff", dot: "#2eb6ff" },
-  { name: "Earn (Staking)", amount: 15500, color: "#2ee0a2", dot: "#2ee0a2" },
-  { name: "Margin Wallet", amount: 7200, color: "#ff8a3c", dot: "#ff8a3c" },
-  { name: "Funding", amount: 2500, color: "#c8c9ce", dot: "#c8c9ce" },
-];
-
-const PERIODS = ["24 hours", "7 days", "30 days", "90 days"];
-
-export function ApexDashboard({ initialCloses, liveCloses }: { initialCloses: ApexCloseRow[]; liveCloses: boolean }) {
+export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { initialCloses: ApexCloseRow[]; liveCloses: boolean; initialFills: VolumeFill[] | null }) {
+  const router = useRouter();
   const [section, setSection] = useState<Section>("dashboard");
   const [query, setQuery] = useState("");
   const [theme, setTheme] = useState<"sun" | "moon">("sun");
   const [ring, setRing] = useState(false);
   const [bell, setBell] = useState(false);
-  const [reduced, setReduced] = useState(false);
-  const [spit, setSpit] = useState(0);
   const [closes, setCloses] = useState(initialCloses);
   const [live, setLive] = useState(liveCloses);
+  const fills = initialFills;
+  const [armed, setArmed] = useState(false);
+  const [performanceOpen, setPerformanceOpen] = useState(false);
+  const [account, setAccount] = useState<AccountPayload | null>(null);
+  const [spot, setSpot] = useState<SpotPayload | null>(null);
+  const [earn, setEarn] = useState<EarnPayload | null>(null);
+  const [equity, setEquity] = useState<EquityPoint[]>([]);
+  const [strategyRows, setStrategyRows] = useState<StrategyStat[] | null>(null);
+  const [prices, setPrices] = useState<DeskPayload["tickerPrices"]>([]);
+  const [serverTime, setServerTime] = useState<number | null>(null);
+  const [deskReady, setDeskReady] = useState(false);
+  const [pnlPeriod, setPnlPeriod] = useState<Period>("30 days");
+  const [winPeriod, setWinPeriod] = useState<Period>("30 days");
+  const [volumePeriod, setVolumePeriod] = useState<Period>("30 days");
+  const [openPeriod, setOpenPeriod] = useState<Period>("30 days");
+  const [chartPeriod, setChartPeriod] = useState<Period>("30 days");
+  const [barRange, setBarRange] = useState<BarRange>("This week");
   const bellRef = useRef<HTMLDivElement>(null);
-  const beamSeen = useRef(new Set<string>());
-  const beamPrimed = useRef(false);
 
   useEffect(() => {
     if (!bell) return;
@@ -101,42 +98,33 @@ export function ApexDashboard({ initialCloses, liveCloses }: { initialCloses: Ap
   }, [bell]);
 
   useEffect(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const apply = () => setReduced(media.matches);
-    apply();
-    media.addEventListener("change", apply);
-    return () => media.removeEventListener("change", apply);
-  }, []);
-
-  useEffect(() => {
     let stop = false;
     async function pull() {
       try {
         const response = await fetch("/api/state", { cache: "no-store" });
-        if (!response.ok || stop) return;
+        if (stop) return;
+        if (response.status === 401) {
+          router.replace("/login");
+          return;
+        }
+        if (!response.ok) return;
         const payload = (await response.json()) as DeskPayload;
+        setAccount(payload.account);
+        setSpot(payload.spot);
+        setEarn(payload.earn);
+        setEquity(payload.equity ?? []);
+        setStrategyRows(payload.strategyBoard?.rows ?? null);
+        setPrices(payload.tickerPrices ?? []);
+        setServerTime(payload.serverTime);
+        setArmed(Boolean(payload.forceStopArmed));
         if (Array.isArray(payload.recentCloses) && payload.recentCloses.length) {
           setCloses(liveClosedTrades(payload.recentCloses));
           setLive(true);
         }
-        const items = payload.items ?? [];
-        const positions = (payload.account?.positions ?? []).map((position) => ({
-          symbol: position.symbol,
-          side: position.side,
-          size: position.size,
-        }));
-        const liveItems = items.filter((item) => !item.id.startsWith("paper-"));
-        if (!beamPrimed.current) {
-          for (const beam of nextBeams(liveItems, positions, new Set())) beamSeen.current.add(beam.id);
-          beamPrimed.current = true;
-          return;
-        }
-        const fresh = nextBeams(liveItems, positions, beamSeen.current).filter((beam) => !beam.paper);
-        if (!fresh.length) return;
-        for (const beam of fresh) beamSeen.current.add(beam.id);
-        setSpit((value) => value + 1);
       } catch {
-        // Keep the server-provided closed-trades list.
+        // Keep the last closed-trade book. Do not fill the cards with sample figures.
+      } finally {
+        if (!stop) setDeskReady(true);
       }
     }
     void pull();
@@ -145,10 +133,33 @@ export function ApexDashboard({ initialCloses, liveCloses }: { initialCloses: Ap
       stop = true;
       window.clearInterval(id);
     };
-  }, []);
+  }, [router]);
+
+  async function lock() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.replace("/login");
+    router.refresh();
+  }
+
+  const now = serverTime ?? Date.now();
+  const book = countedTrades(closes);
+  const pnl = closeWindow(book, now, pnlPeriod);
+  const win = closeWindow(book, now, winPeriod);
+  const bars = realizedDays(book, now, barRange);
+  const equityLine = equityInPeriod(equity, now, chartPeriod);
+  const wallets = walletRows(account, spot, earn);
+  const positionBook = account ? withLivePrices(buildOpenFutures(account.positions, account.orders ?? []).rows, prices) : [];
+  const positionsKnown = Boolean(account && (account.connected || account.staleAt));
+  const openCount = positionsKnown ? positionBook.length : null;
+  const longCount = positionBook.filter((row) => row.side === "long").length;
+  const shortCount = positionBook.filter((row) => row.side === "short").length;
+  const unrealized = positionsKnown && account?.unrealizedPnl != null ? account.unrealizedPnl : null;
+  const sourceLabel = live ? "Live Kraken" : book.length ? "Kraken snapshot" : "Unavailable";
+  const volume = fills == null ? null : volumeInPeriod(fills, now, volumePeriod);
+  const strategies = applyLiveCloseStats(strategyRows ?? strategyBoard(null), book.map(asRecentClose));
 
   return (
-    <div className="apex">
+    <div className="apex" data-desk-ready={deskReady ? "true" : "false"} data-close-source={live ? "live" : "snapshot"}>
       <aside className="sidebar">
         <div className="brand">
           <Logo />
@@ -167,6 +178,7 @@ export function ApexDashboard({ initialCloses, liveCloses }: { initialCloses: Ap
               >
                 <Icon name={item.icon} />
                 {item.label}
+                {item.id === "trade" && openCount != null ? <span className="badge">{openCount}</span> : null}
                 {item.badge ? <span className="badge">{item.badge}</span> : null}
                 {item.id === "trade" && section === "dashboard" ? <Hand /> : null}
               </button>
@@ -191,7 +203,7 @@ export function ApexDashboard({ initialCloses, liveCloses }: { initialCloses: Ap
         <header className="topbar">
           <div className="greet">
             <h1>Good morning!</h1>
-            <p>Friday, May 1</p>
+            <p suppressHydrationWarning>{sofiaDateLabel(now)}</p>
           </div>
           <label className="search">
             <Icon name="search" />
@@ -203,6 +215,17 @@ export function ApexDashboard({ initialCloses, liveCloses }: { initialCloses: Ap
             />
           </label>
           <div className="top-actions">
+            <div className="desk-tools">
+              <button type="button" className="desk-tool performance" onClick={() => setPerformanceOpen(true)}>
+                Performance
+              </button>
+              <button type="button" className="desk-tool lock" onClick={() => void lock()}>
+                Lock
+              </button>
+              <div className="force-slot">
+                <ForceStop armed={armed} onDone={() => undefined} />
+              </div>
+            </div>
             <div className="menu" ref={bellRef}>
               <button type="button" className="icon-btn" aria-label="Notifications" aria-expanded={bell} onClick={() => setBell((open) => !open)}>
                 <Icon name="bell" />
@@ -218,70 +241,91 @@ export function ApexDashboard({ initialCloses, liveCloses }: { initialCloses: Ap
         {section === "dashboard" ? (
           <>
             <section className="stats" aria-label="Summary">
-              <Stat
-                icon="dollar"
-                label="Total PnL"
-                value="+$4,340"
-                spark="M0 24 L8 18 L16 8 L24 6 L32 18 L40 12 L48 4 L56 8 L64 20 L72 14 L82 8 L90 14 L100 10"
-                sparkColor="#1ad6a0"
-                sparkId="pnl"
-              >
-                <div className="row up">
-                  <Tri up /> +18.4%
-                </div>
-                <div>vs previous 30 days</div>
+              <Stat icon="dollar" label="Total PnL" value={pnl.net == null ? "Unavailable" : formatUsd(pnl.net)} spark={sparkPath(pnl.cumulative)} sparkColor="#1ad6a0" sparkId="pnl" period={pnlPeriod} onPeriod={setPnlPeriod}>
+                {pnl.changePct == null ? (
+                  <div>vs previous {pnlPeriod}: unavailable</div>
+                ) : (
+                  <div className={`row ${pnl.changePct >= 0 ? "up" : "down"}`}>
+                    <Tri up={pnl.changePct >= 0} /> {formatPct(pnl.changePct, 1)}
+                    <span className="muted"> vs previous {pnlPeriod}</span>
+                  </div>
+                )}
                 <div>
-                  Today: <span className="up">+$589</span>
+                  Today: {pnl.today == null ? "Unavailable" : <span className={pnl.today >= 0 ? "up" : "down"}>{formatUsd(pnl.today)}</span>}
                 </div>
+                <div>{sourceLabel}</div>
               </Stat>
-              <Stat
-                icon="target"
-                label="Win Rate"
-                value="68.4%"
-                spark="M0 28 L10 26 L18 16 L28 20 L36 12 L46 16 L56 10 L66 12 L76 6 L86 4 L100 2"
-                sparkColor="#ff8a3c"
-                sparkId="win"
-              >
-                <div className="row up">
-                  <Tri up /> +3.3%
-                </div>
-                <div>vs previous 30 days</div>
+              <Stat icon="target" label="Win Rate" value={win.winRate == null ? "Unavailable" : `${win.winRate.toFixed(1)}%`} spark={sparkPath(win.winRateSeries)} sparkColor="#ff8a3c" sparkId="win" period={winPeriod} onPeriod={setWinPeriod}>
+                {win.winRateDelta == null ? (
+                  <div>vs previous {winPeriod}: unavailable</div>
+                ) : (
+                  <div className={`row ${win.winRateDelta >= 0 ? "up" : "down"}`}>
+                    <Tri up={win.winRateDelta >= 0} /> {formatPct(win.winRateDelta, 1)}
+                  </div>
+                )}
+                <div>vs previous {winPeriod}</div>
                 <div>
-                  <span className="up">142 Won</span> <span className="muted">/</span> <span className="down">66 Lost</span>
+                  {win.wins == null || win.losses == null ? (
+                    "Unavailable"
+                  ) : (
+                    <>
+                      <span className="up">{win.wins} Won</span> <span className="muted">/</span> <span className="down">{win.losses} Lost</span>
+                    </>
+                  )}
                 </div>
               </Stat>
               <Stat
                 icon="bolt"
                 label="Trading Volume"
-                value="$3.41M"
-                spark="M0 20 L10 12 L18 16 L28 8 L36 18 L46 24 L56 12 L66 5 L76 12 L86 8 L100 14"
+                value={volume == null ? "Unavailable" : formatUsd(volume.volume).replace(/^\+/, "")}
+                spark={volume ? sparkPath(volume.cumulative) : null}
                 sparkColor="#3b8cff"
                 sparkId="vol"
+                period={volumePeriod}
+                onPeriod={setVolumePeriod}
               >
-                <div className="row down">
-                  <Tri up={false} /> -5.2%
-                </div>
-                <div>vs previous 30 days</div>
-                <div>Fees paid: $420</div>
+                {volume?.changePct == null ? (
+                  <div>vs previous {volumePeriod}: unavailable</div>
+                ) : (
+                  <div className={`row ${volume.changePct >= 0 ? "up" : "down"}`}>
+                    <Tri up={volume.changePct >= 0} /> {formatPct(volume.changePct, 1)}
+                    <span className="muted"> vs previous {volumePeriod}</span>
+                  </div>
+                )}
+                <div>Fees paid: {volume == null ? "unavailable" : formatUsd(volume.fees).replace(/^\+/, "")}</div>
+                <div>{fills == null ? "Kraken fills could not be read" : "Kraken fills"}</div>
               </Stat>
-              <Stat
-                icon="case"
-                label="Active Positions"
-                value="7"
-                spark="M0 30 L8 26 L16 16 L24 18 L34 22 L44 10 L54 4 L64 14 L74 8 L84 5 L94 16 L100 18"
-                sparkColor="#7b86e6"
-                sparkId="active"
-              >
-                <div className="row up">
-                  <Tri up /> +$1,250
+              <Stat icon="case" label="Active Positions" value={openCount == null ? "Unavailable" : String(openCount)} spark={null} sparkColor="#7b86e6" sparkId="active" period={openPeriod} onPeriod={setOpenPeriod}>
+                <div className={unrealized == null ? "" : unrealized >= 0 ? "row up" : "row down"}>
+                  {unrealized == null ? "Unrealized PnL unavailable" : <>Unrealized {formatUsd(unrealized)}</>}
                 </div>
-                <div>Unrealized PnL</div>
                 <div>
-                  <span className="up">4 Long</span> <span className="muted">/</span> <span className="down">3 Short</span>
+                  {openCount == null ? (
+                    "Open now"
+                  ) : (
+                    <>
+                      <span className="up">{longCount} Long</span> <span className="muted">/</span> <span className="down">{shortCount} Short</span>
+                    </>
+                  )}
                 </div>
               </Stat>
             </section>
-            <Board query={query} closes={closes} live={live} reduced={reduced} spit={spit} />
+            <Board
+              query={query}
+              closes={book}
+              live={live}
+              bars={bars}
+              barRange={barRange}
+              onBarRange={setBarRange}
+              equity={equityLine}
+              chartPeriod={chartPeriod}
+              onChartPeriod={setChartPeriod}
+              positions={positionBook}
+              positionsKnown={positionsKnown}
+              wallets={wallets}
+              strategies={strategies}
+              now={now}
+            />
           </>
         ) : (
           <section className="soon">
@@ -293,6 +337,7 @@ export function ApexDashboard({ initialCloses, liveCloses }: { initialCloses: Ap
           </section>
         )}
       </div>
+      {performanceOpen ? <PerformancePanel onClose={() => setPerformanceOpen(false)} /> : null}
     </div>
   );
 }
@@ -301,50 +346,66 @@ function Board({
   query,
   closes,
   live,
-  reduced,
-  spit,
+  bars,
+  barRange,
+  onBarRange,
+  equity,
+  chartPeriod,
+  onChartPeriod,
+  positions,
+  positionsKnown,
+  wallets,
+  strategies,
+  now,
 }: {
   query: string;
   closes: ApexCloseRow[];
   live: boolean;
-  reduced: boolean;
-  spit: number;
+  bars: { key: string; label: string; title: string; value: number }[];
+  barRange: BarRange;
+  onBarRange: (value: BarRange) => void;
+  equity: EquityPoint[];
+  chartPeriod: Period;
+  onChartPeriod: (value: Period) => void;
+  positions: ReturnType<typeof buildOpenFutures>["rows"];
+  positionsKnown: boolean;
+  wallets: ReturnType<typeof walletRows>;
+  strategies: StrategyStat[];
+  now: number;
 }) {
   const [sort, setSort] = useState("PnL");
   const q = query.trim().toLowerCase();
-  const rows = POSITIONS.filter((row) => !q || row.asset.toLowerCase().includes(q) || row.side.toLowerCase().includes(q)).sort((a, b) => {
-    if (sort === "Size") return b.sizeNum - a.sizeNum;
-    if (sort === "Asset") return a.asset.localeCompare(b.asset);
-    return b.pnlNum - a.pnlNum;
-  });
+  const rows = positions
+    .filter((row) => !q || coinFromPerp(row.symbol).toLowerCase().includes(q) || row.side.includes(q))
+    .slice()
+    .sort((a, b) => {
+      if (sort === "Size") return Math.abs(b.size ?? 0) - Math.abs(a.size ?? 0);
+      if (sort === "Asset") return coinFromPerp(a.symbol).localeCompare(coinFromPerp(b.symbol));
+      return (b.pnlUsd ?? 0) - (a.pnlUsd ?? 0);
+    });
   const shownCloses = closes.filter((trade) => !q || trade.coin.toLowerCase().includes(q) || trade.side.includes(q));
 
   return (
     <div className="board">
-      <article className="card avatar-card">
-        <div className="avatar-stage">
-          <WireGlobe reduced={reduced} spit={spit} />
-        </div>
-      </article>
+      <StrategiesCard rows={strategies} now={now} />
 
       <article className="card">
         <div className="card-head">
           <h2 className="card-title">Portfolio Performance</h2>
-          <Menu label="30 days" options={PERIODS} />
+          <Menu label={chartPeriod} options={[...PERIODS]} onChange={(value) => onChartPeriod(value as Period)} />
         </div>
         <div className="perf-legend">
-          <span><i className="lg-line" /> My portfolio</span>
-          <span><i className="lg-dash" /> BTC Baseline</span>
+          <span><i className="lg-line" /> Futures equity</span>
         </div>
         <div className="chart-wrap">
-          <PerformanceChart />
+          {equity.length < 2 ? <p className="empty">Equity history is unavailable.</p> : <PerformanceChart points={equity} />}
         </div>
       </article>
 
       <article className="card">
         <div className="card-head">
           <h2 className="card-title">Closed trades</h2>
-          <span className="linkish">{live ? "Live Kraken" : `${shownCloses.length}`}</span>
+          <span className="linkish">{live ? "Live Kraken" : shownCloses.length ? "Kraken snapshot" : "Unavailable"}</span>
         </div>
         <div className="closes-scroll">
           {shownCloses.length === 0 ? <p className="empty">No closed bot trades.</p> : null}
@@ -369,9 +430,9 @@ function Board({
       <article className="card">
         <div className="card-head">
           <h2 className="card-title">Realized PnL</h2>
-          <Menu label="This week" options={["This week", "Last week", "This month"]} />
+          <Menu label={barRange} options={["This week", "Last week", "This month"]} onChange={(value) => onBarRange(value as BarRange)} />
         </div>
-        <RealizedBars />
+        <RealizedBars bars={bars} />
       </article>
 
       <article className="card">
@@ -392,30 +453,38 @@ function Board({
               </tr>
             </thead>
             <tbody>
-              {rows.length === 0 ? (
+              {!positionsKnown ? (
                 <tr>
                   <td className="l" colSpan={6}>
-                    <span className="empty">No positions match “{query.trim()}”.</span>
+                    <span className="empty">Open positions are unavailable.</span>
+                  </td>
+                </tr>
+              ) : rows.length === 0 ? (
+                <tr>
+                  <td className="l" colSpan={6}>
+                    <span className="empty">{query.trim() ? `No positions match “${query.trim()}”.` : "No open Kraken positions."}</span>
                   </td>
                 </tr>
               ) : (
                 rows.map((row) => {
-                  const symbol = row.asset.split("/")[0];
+                  const symbol = coinFromPerp(row.symbol);
+                  const pnl = row.pnlUsd;
+                  const pnlText = pnl == null ? "—" : `${formatUsd(pnl)}${row.pnlPct == null ? "" : ` (${formatPct(row.pnlPct)})`}`;
                   return (
-                    <tr key={row.asset}>
+                    <tr key={row.id}>
                       <td className="l">
                         <span className="asset">
                           <CoinMark symbol={symbol} />
-                          {row.asset}
+                          {symbol}/USD
                         </span>
                       </td>
                       <td className="l">
-                        <span className={`side ${row.side === "LONG" ? "long" : "short"}`}>{row.side}</span>
+                        <span className={`side ${row.side === "long" ? "long" : "short"}`}>{row.side.toUpperCase()}</span>
                       </td>
-                      <td>{row.size}</td>
-                      <td>{row.entry}</td>
-                      <td>{row.mark}</td>
-                      <td className={`pnl ${row.pnlNum >= 0 ? "up" : "down"}`}>{row.pnl}</td>
+                      <td>{formatQty(row.size)}</td>
+                      <td>{formatPrice(row.entry)}</td>
+                      <td>{formatPrice(row.mark)}</td>
+                      <td className={`pnl ${pnl == null ? "" : pnl >= 0 ? "up" : "down"}`}>{pnlText}</td>
                     </tr>
                   );
                 })
@@ -428,27 +497,112 @@ function Board({
       <article className="card">
         <div className="card-head">
           <h2 className="card-title">Assets by Wallet</h2>
-          <Menu label="USD" options={["USD", "USDC", "BTC"]} />
+          <span className="linkish">USD</span>
         </div>
         <div className="wallets">
-          {WALLETS.map((wallet) => (
-            <div key={wallet.name}>
-              <div className="wrow-top">
-                <span className="wname">
-                  <i style={{ background: wallet.dot }} />
-                  {wallet.name}
-                </span>
-                <span className="wamt">${wallet.amount.toLocaleString("en-US")}</span>
+          {wallets.map((wallet) => {
+            const known = wallets.map((row) => row.amount).filter((amount): amount is number => amount != null && amount > 0);
+            const scale = known.length ? Math.max(...known) : 1;
+            return (
+              <div key={wallet.name}>
+                <div className="wrow-top">
+                  <span className="wname">
+                    <i style={{ background: wallet.dot }} />
+                    {wallet.name}
+                  </span>
+                  <span className="wamt">{wallet.amount == null ? (wallet.note ?? "Unavailable") : formatUsd(wallet.amount).replace(/^\+/, "")}{wallet.amount != null && wallet.note ? ` ${wallet.note}` : ""}</span>
+                </div>
+                <div className="wbar">
+                  <span style={{ width: wallet.amount != null && wallet.amount > 0 ? `${Math.max(5.5, (wallet.amount / scale) * 92)}%` : "0%", background: wallet.color }} />
+                </div>
               </div>
-              <div className="wbar">
-                <span style={{ width: `${Math.max(5.5, (wallet.amount / 98240) * 92)}%`, background: wallet.color }} />
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </article>
     </div>
   );
+}
+
+function StrategiesCard({ rows, now }: { rows: StrategyStat[]; now: number }) {
+  return (
+    <article className="card strategies-card">
+      <div className="card-head">
+        <h2 className="card-title strategies-title">Strategies</h2>
+        <span className="linkish">{rows.length}</span>
+      </div>
+      <div className="strategies-scroll">
+        <table className="strategies">
+          <colgroup>
+            <col style={{ width: "30%" }} />
+            <col style={{ width: "8%" }} />
+            <col style={{ width: "8%" }} />
+            <col style={{ width: "9%" }} />
+            <col style={{ width: "8%" }} />
+            <col style={{ width: "13%" }} />
+            <col style={{ width: "12%" }} />
+            <col style={{ width: "12%" }} />
+          </colgroup>
+          <thead>
+            <tr>
+              <th>Strategy</th>
+              <th className="num">Open</th>
+              <th className="num">Today</th>
+              <th className="num">Trades</th>
+              <th className="num">Win</th>
+              <th className="num">P&L today</th>
+              <th className="num">P&L all</th>
+              <th className="num">Last signal</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id} data-strategy={row.id}>
+                <td className={row.id === "rs_rot_h5" ? "dormant" : ""} title={row.id === "rs_rot_h5" ? "Dormant — bull mode only, not live yet" : (LABEL[row.id] ?? row.name)}>
+                  {LABEL[row.id] ?? row.name}
+                </td>
+                <td className="num">{countCell(row.open)}</td>
+                <td className="num">{countCell(row.closedToday)}</td>
+                <td className="num">{countCell(row.trades)}</td>
+                <td className="num">{formatWinRate(row.winRate)}</td>
+                <td className={`num ${moneyClass(row.pnlToday)}`}>{moneyText(row.pnlToday)}</td>
+                <td className={`num ${moneyClass(row.pnlAll)}`}>{moneyText(row.pnlAll)}</td>
+                <td className="num muted">{formatStrategySignal(row.lastSignal, now)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </article>
+  );
+}
+
+function asRecentClose(trade: ApexCloseRow): RecentClose {
+  return {
+    coin: trade.coin,
+    side: trade.side,
+    entry: trade.entry,
+    exit: trade.exit,
+    pnlUsd: trade.pnlUsd,
+    closedAt: trade.closedAt,
+    size: 0,
+    openedAt: trade.closedAt,
+    estimate: trade.estimate,
+    strategy: trade.strategy,
+  };
+}
+
+function countCell(value: number | null) {
+  return value == null ? "—" : String(value);
+}
+
+function moneyText(value: number | null) {
+  return value == null ? "—" : formatUsd(value);
+}
+
+function moneyClass(value: number | null) {
+  if (value == null || value === 0) return "zero";
+  return value > 0 ? "up" : "down";
 }
 
 function Stat({
@@ -458,16 +612,21 @@ function Stat({
   spark,
   sparkColor,
   sparkId,
+  period,
+  onPeriod,
   children,
 }: {
   icon: IconName;
   label: string;
   value: string;
-  spark: string;
+  spark: string | null;
   sparkColor: string;
   sparkId: string;
+  period: Period;
+  onPeriod: (value: Period) => void;
   children: React.ReactNode;
 }) {
+  const unavailable = value === "Unavailable";
   return (
     <article className="card stat">
       <div className="stat-top">
@@ -475,14 +634,14 @@ function Stat({
           <Icon name={icon} />
           {label}
         </span>
-        <Menu label="30 days" options={PERIODS} />
+        <Menu label={period} options={[...PERIODS]} onChange={(next) => onPeriod(next as Period)} />
       </div>
       <div className="stat-main">
         <div>
-          <div className="stat-value">{value}</div>
+          <div className={`stat-value${unavailable ? " unavailable" : ""}`}>{value}</div>
           <div className="stat-foot">{children}</div>
         </div>
-        <Spark d={spark} color={sparkColor} id={sparkId} />
+        {spark ? <Spark d={spark} color={sparkColor} id={sparkId} /> : null}
       </div>
     </article>
   );
@@ -581,51 +740,40 @@ function Spark({ d, color, id, className = "spark" }: { d: string; color: string
   );
 }
 
-const PORTFOLIO = [
-  128.0, 130.2, 133.4, 136.6, 138.2, 135.8, 134.2, 137.0, 140.2, 142.4, 140.6, 142.8, 145.4, 143.6, 146.4, 149.0, 150.4, 147.8, 150.6, 153.2,
-  155.0, 152.2, 149.8, 152.8, 155.6, 157.2, 155.6, 157.4, 158.2, 156.6, 157.8, 158.54, 161.0,
-];
-const BASELINE = [
-  127.2, 128.8, 131.2, 133.8, 135.0, 133.2, 132.0, 134.2, 136.8, 138.6, 137.2, 139.0, 141.2, 139.8, 142.0, 144.2, 145.4, 143.4, 145.6, 147.8,
-  149.2, 147.0, 145.2, 147.6, 150.0, 151.4, 150.2, 151.8, 152.4, 151.4, 154.2, 157.84, 159.2,
-];
-const MARKER = 31;
-
-function PerformanceChart() {
+function PerformanceChart({ points }: { points: EquityPoint[] }) {
   const width = 640;
   const height = 280;
-  const pad = { l: 48, r: 14, t: 58, b: 26 };
-  const yMax = 160;
-  const yMin = 120;
-  const toPoints = (values: number[]) => {
-    const innerW = width - pad.l - pad.r;
-    const innerH = height - pad.t - pad.b;
-    return values.map((value, index) => {
-      const x = pad.l + (index / (values.length - 1)) * innerW;
-      const y = pad.t + ((yMax - value) / (yMax - yMin)) * innerH;
-      return [x, y] as const;
-    });
-  };
-  const portfolio = toPoints(PORTFOLIO);
-  const baseline = toPoints(BASELINE);
-  const portfolioPath = smooth(portfolio);
-  const baselinePath = smooth(baseline);
+  const pad = { l: 64, r: 14, t: 58, b: 26 };
+  const values = points.map((point) => point.equity);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || Math.abs(max) * 0.02 || 1;
+  const yMax = max + span * 0.08;
+  const yMin = min - span * 0.08;
+  const innerW = width - pad.l - pad.r;
+  const innerH = height - pad.t - pad.b;
+  const coords = points.map((point, index) => {
+    const x = pad.l + (points.length === 1 ? innerW / 2 : (index / (points.length - 1)) * innerW);
+    const y = pad.t + ((yMax - point.equity) / (yMax - yMin)) * innerH;
+    return [x, y] as const;
+  });
+  const portfolioPath = smooth(coords);
   const bottom = height - pad.b;
-  const area = `${portfolioPath} L ${portfolio[portfolio.length - 1][0].toFixed(1)} ${bottom} L ${portfolio[0][0].toFixed(1)} ${bottom} Z`;
-  const mx = portfolio[MARKER][0];
-  const my = portfolio[MARKER][1];
-  const by = baseline[MARKER][1];
-  const yTicks = [160, 150, 140, 130, 120];
-  const xTicks = [
-    { i: 0, label: "Apr 1" },
-    { i: 6, label: "Apr 7" },
-    { i: 13, label: "Apr 14" },
-    { i: 20, label: "Apr 21" },
-    { i: MARKER, label: "May 1" },
-  ];
+  const area = `${portfolioPath} L ${coords[coords.length - 1][0].toFixed(1)} ${bottom} L ${coords[0][0].toFixed(1)} ${bottom} Z`;
+  const last = points[points.length - 1];
+  const mx = coords[coords.length - 1][0];
+  const my = coords[coords.length - 1][1];
+  const yTicks = [yMax, (yMax + yMin) / 2, yMin];
+  const xTicks = [0, Math.floor((points.length - 1) / 2), points.length - 1]
+    .filter((index, place, list) => list.indexOf(index) === place)
+    .map((index) => ({
+      x: coords[index][0],
+      label: new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Sofia", month: "short", day: "numeric" }).format(new Date(points[index].ts)),
+    }));
+  const tip = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Sofia", month: "short", day: "numeric" }).format(new Date(last.ts));
 
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Portfolio versus BTC baseline from April 1 to May 1. Portfolio ends at $158,540.">
+    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Futures equity. Latest ${formatUsd(last.equity).replace(/^\+/, "")}.`}>
       <defs>
         <linearGradient id="perfFill" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#1ad6a0" stopOpacity="0.5" />
@@ -633,40 +781,34 @@ function PerformanceChart() {
         </linearGradient>
       </defs>
       {yTicks.map((tick) => {
-        const y = pad.t + ((yMax - tick) / (yMax - yMin)) * (height - pad.t - pad.b);
+        const y = pad.t + ((yMax - tick) / (yMax - yMin)) * innerH;
         return (
           <g key={tick}>
             <line x1={pad.l} x2={width - pad.r} y1={y} y2={y} stroke="rgba(255,255,255,0.06)" />
             <text x={pad.l - 8} y={y + 3} textAnchor="end" fill="#8e9098" fontSize="11">
-              ${tick}k
+              {formatUsd(tick).replace(/^\+/, "")}
             </text>
           </g>
         );
       })}
       {xTicks.map((tick) => (
-        <text key={tick.label} x={portfolio[tick.i][0]} y={height - 6} textAnchor="middle" fill="#8e9098" fontSize="11">
+        <text key={`${tick.label}-${tick.x}`} x={tick.x} y={height - 6} textAnchor="middle" fill="#8e9098" fontSize="11">
           {tick.label}
         </text>
       ))}
       <path d={area} fill="url(#perfFill)" />
-      <path d={baselinePath} fill="none" stroke="#ff8a3c" strokeWidth="2" strokeDasharray="4 4" />
       <path d={portfolioPath} fill="none" stroke="#1ad6a0" strokeWidth="2.2" />
       <line x1={mx} x2={mx} y1={my} y2={bottom} stroke="rgba(255,255,255,0.45)" />
       <circle cx={mx} cy={my} r="4.5" fill="#1ad6a0" />
-      <circle cx={mx} cy={by} r="4" fill="#ff8a3c" />
-      <g transform={`translate(${Math.max(8, mx - 186)}, ${Math.max(4, my - 66)})`}>
-        <rect width="176" height="58" rx="8" fill="#2a2b30" stroke="#3e3f45" />
+      <g transform={`translate(${Math.max(pad.l, Math.min(mx - 150, width - 180))}, ${Math.max(4, my - 52)})`}>
+        <rect width="168" height="42" rx="8" fill="#2a2b30" stroke="#3e3f45" />
         <text x="10" y="16" fill="#f4f5f6" fontSize="11">
-          May 1
+          {tip}
         </text>
-        <text x="10" y="33" fill="#1ad6a0" fontSize="11">
-          Portfolio: $158,540
-        </text>
-        <text x="10" y="48" fill="#ff8a3c" fontSize="11">
-          BTC Baseline: $157,842
+        <text x="10" y="32" fill="#1ad6a0" fontSize="11">
+          Equity: {formatUsd(last.equity).replace(/^\+/, "")}
         </text>
       </g>
-      <path d={`M${mx + 10} ${by + 2} l10 6 -7 1 3 8 -3 1 -3 -7 -4 4 z`} fill="#fff" stroke="#111" strokeWidth="0.6" />
     </svg>
   );
 }
@@ -687,53 +829,51 @@ function smooth(points: readonly (readonly [number, number])[]) {
   return d;
 }
 
-const BARS = [
-  { day: "Mon", value: 96 },
-  { day: "Tue", value: -100 },
-  { day: "Wed", value: 288 },
-  { day: "Thu", value: 168 },
-  { day: "Fri", value: -100 },
-  { day: "Sat", value: 300 },
-  { day: "Sun", value: 78 },
-];
-
-function RealizedBars() {
+function RealizedBars({ bars }: { bars: { key: string; label: string; title: string; value: number }[] }) {
+  const positive = Math.max(...bars.map((bar) => bar.value), 0);
+  const negative = Math.max(...bars.map((bar) => Math.abs(Math.min(bar.value, 0))), 0);
+  const posScale = positive || 1;
+  const negScale = negative || 1;
   const lines = [
-    { label: "+$300", top: "0%" },
-    { label: "+$200", top: "20%" },
-    { label: "+$100", top: "40%" },
-    { label: "-$100", top: "80%" },
-    { label: "-$200", top: "100%" },
+    { label: formatUsd(posScale), top: "0%" },
+    { label: formatUsd(posScale / 2), top: "30%" },
+    { label: "$0", top: "60%" },
+    { label: formatUsd(-negScale / 2), top: "80%" },
+    { label: formatUsd(-negScale), top: "100%" },
   ];
+  const tipIndex = bars.reduce((best, bar, index) => (Math.abs(bar.value) > Math.abs(bars[best].value) ? index : best), 0);
+  const tip = bars[tipIndex];
+  const columns = `repeat(${Math.max(bars.length, 1)}, minmax(0, 1fr))`;
   return (
     <div className="bars">
       <div className="bars-y">
         {lines.map((line) => (
-          <span key={line.label} style={{ top: line.top }}>
+          <span key={line.top} style={{ top: line.top }}>
             {line.label}
           </span>
         ))}
       </div>
-      <div className="bars-cols">
-        {["0%", "20%", "40%", "60%", "80%"].map((top) => (
+      <div className="bars-cols" style={{ gridTemplateColumns: columns }}>
+        {["0%", "30%", "60%", "80%"].map((top) => (
           <i key={top} className="gridline" style={{ top }} />
         ))}
-        {BARS.map((bar) => (
-          <div className="day" key={bar.day}>
-            <div className="day-pos">{bar.value > 0 ? <i className="bar up" style={{ height: `${(bar.value / 300) * 100}%` }} /> : null}</div>
-            <div className="day-neg">{bar.value < 0 ? <i className="bar down" style={{ height: `${(Math.abs(bar.value) / 200) * 100}%` }} /> : null}</div>
+        {bars.map((bar) => (
+          <div className="day" key={bar.key}>
+            <div className="day-pos">{bar.value > 0 ? <i className="bar up" style={{ height: `${(bar.value / posScale) * 100}%` }} /> : null}</div>
+            <div className="day-neg">{bar.value < 0 ? <i className="bar down" style={{ height: `${(Math.abs(bar.value) / negScale) * 100}%` }} /> : null}</div>
           </div>
         ))}
-        <div className="bar-tip">
-          <strong>Wed, Apr 29</strong>
-          <b className="up">+$293</b>
-          <span className="muted">Daily Profit</span>
-          <Hand className="tip-cursor" />
-        </div>
+        {tip && tip.value !== 0 ? (
+          <div className="bar-tip" style={{ left: `${((tipIndex + 0.5) / bars.length) * 100}%`, transform: "translateX(-50%)" }}>
+            <strong>{tip.title}</strong>
+            <b className={tip.value >= 0 ? "up" : "down"}>{formatUsd(tip.value)}</b>
+            <span className="muted">Daily Profit</span>
+          </div>
+        ) : null}
       </div>
-      <div className="day-labs">
-        {BARS.map((bar) => (
-          <span key={bar.day}>{bar.day}</span>
+      <div className="day-labs" style={{ gridTemplateColumns: columns }}>
+        {bars.map((bar) => (
+          <span key={bar.key}>{bar.label}</span>
         ))}
       </div>
     </div>
@@ -833,8 +973,10 @@ function CoinMark({ symbol }: { symbol: string }) {
   }
   return (
     <svg className="coin" viewBox="0 0 18 18" aria-hidden>
-      <circle cx="9" cy="9" r="9" fill="#f3ba2f" />
-      <path fill="#fff" d="M9 3.3 10.7 5 9 6.7 7.3 5zM3.3 9 5 7.3 6.7 9 5 10.7zM9 11.3 10.7 13 9 14.7 7.3 13zM12.3 9 14 7.3 15.7 9 14 10.7zM9 6.15 10.85 8 9 9.85 7.15 8z" />
+      <circle cx="9" cy="9" r="9" fill="#2a2d34" />
+      <text x="9" y="12" textAnchor="middle" fill="#f4f5f6" fontSize="8" fontWeight="700">
+        {symbol.slice(0, 1)}
+      </text>
     </svg>
   );
 }
