@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
-import { Desk } from "@/components/desk";
+import { MissionDashboard } from "@/components/apex/screen";
 import { isAuthed } from "@/lib/auth";
+import "./apex/apex.css";
 
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
   if (!(await isAuthed())) redirect("/login");
-  return <Desk allowDemo={!process.env.RAILWAY_ENVIRONMENT} />;
+  return <MissionDashboard />;
 }
