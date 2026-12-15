@@ -521,7 +521,7 @@ function StrategiesCard({ rows, now }: { rows: StrategyStat[]; now: number }) {
   return (
     <article className="card strategies-card">
       <div className="card-head">
-        <h2 className="card-title strategies-title">Strategies</h2>
+        <h2 className="card-title">Strategies</h2>
         <span className="linkish">{rows.length}</span>
       </div>
       <div className="strategies-scroll">

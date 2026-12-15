@@ -1,5 +1,12 @@
+import { Plus_Jakarta_Sans } from "next/font/google";
 import { redirect } from "next/navigation";
 import { isAuthed, passwordConfigured } from "@/lib/auth";
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+});
 
 export default async function LoginPage({
   searchParams,
@@ -12,7 +19,7 @@ export default async function LoginPage({
   const configured = passwordConfigured();
 
   return (
-    <main className="relative z-10 flex min-h-screen items-center justify-center px-4 py-[max(1rem,env(safe-area-inset-bottom))]">
+    <main className={`${jakarta.className} relative z-10 flex min-h-screen items-center justify-center px-4 py-[max(1rem,env(safe-area-inset-bottom))]`}>
       <form action="/api/auth/login" method="post" className="surface w-full max-w-sm rounded-2xl p-5">
         <p className="text-[12px] tracking-[0.16em] text-[#f5d547] uppercase">Live</p>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight">MISSION CONTROL</h1>

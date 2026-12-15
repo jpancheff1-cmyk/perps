@@ -550,10 +550,6 @@ html:has(.apex-root) body {
   grid-row: 2;
 }
 
-.strategies-title {
-  color: #fcd535;
-}
-
 .strategies-scroll {
   flex: 1;
   min-height: 0;
