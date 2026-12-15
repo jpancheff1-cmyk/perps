@@ -17,14 +17,10 @@ function paid(fee: number | null | undefined) {
 /**
  * USD notional of real futures fills. Opening and closing fills both count.
  * Paper ids are left out. Fees come from the account-log row whose execution id is the fill.
+ * The match ignores case. A missing row stays 0 until the caller supplies an estimate.
  */
 export function volumeFills(fills: readonly FillInput[], ledger: readonly LedgerInput[] = []): VolumeFill[] {
-  const fees = new Map<string, number>();
-  for (const row of ledger) {
-    if (row.kind !== "trade" || !row.execution) continue;
-    const key = row.execution.trim();
-    fees.set(key, (fees.get(key) ?? 0) + paid(row.fee) + paid(row.liquidationFee));
-  }
+  const fees = ledgerFees(ledger);
   const out: VolumeFill[] = [];
   for (const fill of fills) {
     if (fill.id.startsWith("paper-")) continue;
@@ -34,32 +30,84 @@ export function volumeFills(fills: readonly FillInput[], ledger: readonly Ledger
       id: fill.id,
       time: fill.time,
       notional: Math.abs(fill.size * fill.price),
-      feePaid: fees.get(fill.id) ?? 0,
+      feePaid: fees.get(fill.id.toLowerCase()) ?? 0,
     });
   }
   return out.sort((a, b) => a.time - b.time || a.id.localeCompare(b.id));
 }
 
 /**
- * When the account log failed, put back the last fees we actually read for these fill ids.
- * Notional is copied through unchanged. Fills with no remembered fee stay at the value they have.
+ * When the account log failed, keep a positive fee from the last successful read.
+ * A fill with no remembered fee uses `estimated` (maker 0.02%, taker 0.05%) so the card is not zero.
+ * Notional is copied through unchanged. A log that was read is left as the account-log fee, including 0.
  */
-export function retainKnownFees(fills: readonly VolumeFill[], logFailed: boolean, remembered: Readonly<Record<string, number>> | null): VolumeFill[] {
-  if (!logFailed || !remembered) return fills.map((fill) => ({ ...fill }));
+export function retainKnownFees(
+  fills: readonly VolumeFill[],
+  logFailed: boolean,
+  remembered: Readonly<Record<string, number>> | null,
+  estimated: Readonly<Record<string, number>> | null = null,
+): VolumeFill[] {
+  if (!logFailed) return fills.map((fill) => ({ ...fill }));
   return fills.map((fill) => {
-    const known = remembered[fill.id];
-    return {
-      ...fill,
-      notional: fill.notional,
-      feePaid: known != null && Number.isFinite(known) ? known : fill.feePaid,
-    };
+    const known = remembered?.[fill.id];
+    const estimate = estimated?.[fill.id];
+    const feePaid =
+      fill.feePaid > 0
+        ? fill.feePaid
+        : known != null && Number.isFinite(known) && known > 0
+          ? known
+          : estimate != null && Number.isFinite(estimate)
+            ? estimate
+            : known != null && Number.isFinite(known)
+              ? known
+              : fill.feePaid;
+    return { ...fill, notional: fill.notional, feePaid };
   });
 }
 
-/** Fee paid per fill id from a successful account-log match. Not written when the log failed. */
-export function rememberedFees(fills: readonly VolumeFill[]): Record<string, number> {
+function ledgerFees(ledger: readonly LedgerInput[]) {
+  const fees = new Map<string, number>();
+  for (const row of ledger) {
+    if (row.kind !== "trade" || !row.execution) continue;
+    const key = row.execution.trim().toLowerCase();
+    fees.set(key, (fees.get(key) ?? 0) + paid(row.fee) + paid(row.liquidationFee));
+  }
+  return fees;
+}
+
+/**
+ * Fees for the Trading Volume card.
+ * A matched account-log row wins, including a real 0. A positive fee remembered from an earlier
+ * match is next. Anything still unknown uses `estimate` (maker 0.02%, taker 0.05%), so a missed
+ * or truncated log cannot leave the card at zero. Notional stays abs(size * price).
+ */
+export function volumeFeesForCard(
+  fills: readonly FillInput[],
+  ledger: readonly LedgerInput[],
+  remembered: Readonly<Record<string, number>> | null,
+  estimate: (fill: FillInput) => number,
+): VolumeFill[] {
+  const actual = ledgerFees(ledger);
+  const priced = volumeFills(fills, ledger);
+  const byId = new Map(fills.map((fill) => [fill.id, fill]));
+  return priced.map((row) => {
+    if (actual.has(row.id.toLowerCase())) return { ...row, notional: row.notional };
+    const known = remembered?.[row.id];
+    if (known != null && Number.isFinite(known) && known > 0) return { ...row, notional: row.notional, feePaid: known };
+    const source = byId.get(row.id);
+    return source ? { ...row, notional: row.notional, feePaid: estimate(source) } : { ...row };
+  });
+}
+
+/** Actual account-log fee per fill id. Fills with no matching execution are left out, so a 0 here is a real zero. */
+export function matchedFeeRecord(fills: readonly FillInput[], ledger: readonly LedgerInput[]): Record<string, number> {
+  const actual = ledgerFees(ledger);
   const fees: Record<string, number> = {};
-  for (const fill of fills) fees[fill.id] = fill.feePaid;
+  for (const fill of fills) {
+    const amount = actual.get(fill.id.toLowerCase());
+    if (amount == null) continue;
+    fees[fill.id] = amount;
+  }
   return fees;
 }
 
