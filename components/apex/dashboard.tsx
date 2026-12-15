@@ -1,6 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { WireGlobe } from "@/components/fui/globe";
+import { formatPrice, formatUsd } from "@/lib/format";
+import { CLIENT_POLL_MS } from "@/lib/poll";
+import { nextBeams } from "@/lib/trade-beam";
+import { formatSofiaStamp } from "@/lib/time";
+import type { DeskPayload, RecentClose } from "@/lib/types";
 
 /**
  * Static figures from the Apex Behance cover (gallery 257397773).
@@ -61,13 +67,6 @@ const POSITIONS = [
   { asset: "BNB/USDT", side: "SHORT" as const, size: "10.00", sizeNum: 10, entry: "$590.00", mark: "$610.00", pnl: "-$200.00 (-3.39%)", pnlNum: -200 },
 ];
 
-const MOVERS = [
-  { id: "pepe", pair: "PEPE/USDT", name: "Pepe", price: "$0.00000841", change: "+24.51%", up: true, d: "M0 22 L14 20 L26 24 L38 16 L48 20 L58 12 L70 16 L80 8 L90 3 L100 1" },
-  { id: "wif", pair: "WIF/USDT", name: "dogwifhat", price: "$2.64", change: "+18.24%", up: true, d: "M0 26 L12 20 L22 8 L32 3 L42 10 L54 22 L66 14 L78 8 L90 5 L100 3" },
-  { id: "tia", pair: "TIA/USDT", name: "Celestia", price: "$12.40", change: "-2.15%", up: false, d: "M0 10 L10 16 L18 6 L28 3 L40 12 L50 22 L60 10 L70 4 L82 14 L92 24 L100 28" },
-  { id: "avax", pair: "AVAX/USDT", name: "Avalanche", price: "$34.10", change: "-8.45%", up: false, d: "M0 6 L12 12 L22 8 L32 18 L42 12 L54 20 L66 14 L78 24 L90 18 L100 28" },
-];
-
 const WALLETS = [
   { name: "Derivatives (Futures)", amount: 98240, color: "linear-gradient(90deg,#6d78ee,#8d7cf6)", dot: "#7b86ee" },
   { name: "Spot Wallet", amount: 35100, color: "#2eb6ff", dot: "#2eb6ff" },
@@ -78,13 +77,19 @@ const WALLETS = [
 
 const PERIODS = ["24 hours", "7 days", "30 days", "90 days"];
 
-export function ApexDashboard() {
+export function ApexDashboard({ initialCloses, closesNotice }: { initialCloses: RecentClose[]; closesNotice: string | null }) {
   const [section, setSection] = useState<Section>("dashboard");
   const [query, setQuery] = useState("");
   const [theme, setTheme] = useState<"sun" | "moon">("sun");
   const [ring, setRing] = useState(false);
   const [bell, setBell] = useState(false);
+  const [reduced, setReduced] = useState(false);
+  const [spit, setSpit] = useState(0);
+  const [closes, setCloses] = useState(initialCloses);
+  const [notice, setNotice] = useState(closesNotice);
   const bellRef = useRef<HTMLDivElement>(null);
+  const beamSeen = useRef(new Set<string>());
+  const beamPrimed = useRef(false);
 
   useEffect(() => {
     if (!bell) return;
@@ -95,18 +100,61 @@ export function ApexDashboard() {
     return () => document.removeEventListener("mousedown", close);
   }, [bell]);
 
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const apply = () => setReduced(media.matches);
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
+
+  useEffect(() => {
+    let stop = false;
+    async function pull() {
+      try {
+        const response = await fetch("/api/state", { cache: "no-store" });
+        if (!response.ok || stop) return;
+        const payload = (await response.json()) as DeskPayload;
+        if (Array.isArray(payload.recentCloses)) {
+          setCloses(payload.recentCloses);
+          setNotice(null);
+        }
+        const items = payload.items ?? [];
+        const positions = (payload.account?.positions ?? []).map((position) => ({
+          symbol: position.symbol,
+          side: position.side,
+          size: position.size,
+        }));
+        const liveItems = items.filter((item) => !item.id.startsWith("paper-"));
+        if (!beamPrimed.current) {
+          for (const beam of nextBeams(liveItems, positions, new Set())) beamSeen.current.add(beam.id);
+          beamPrimed.current = true;
+          return;
+        }
+        const fresh = nextBeams(liveItems, positions, beamSeen.current).filter((beam) => !beam.paper);
+        if (!fresh.length) return;
+        for (const beam of fresh) beamSeen.current.add(beam.id);
+        setSpit((value) => value + 1);
+      } catch {
+        // Keep the server-provided closed-trades list.
+      }
+    }
+    void pull();
+    const id = window.setInterval(() => void pull(), CLIENT_POLL_MS);
+    return () => {
+      stop = true;
+      window.clearInterval(id);
+    };
+  }, []);
+
   return (
     <div className="apex">
       <aside className="sidebar">
         <div className="brand">
           <Logo />
-          Apex
+          <span>Mission Control</span>
         </div>
-        <div className="profile">
-          <img src="/apex-martin.png" alt="" width={40} height={40} />
-          <strong>Martin Mole</strong>
-        </div>
-        <nav className="nav" aria-label="Apex">
+        <nav className="nav" aria-label="Mission Control">
           {NAV.map((item) => (
             <span key={item.id} style={{ display: "contents" }}>
               {item.id === "settings" ? <span className="nav-spacer" /> : null}
@@ -142,7 +190,7 @@ export function ApexDashboard() {
       <div className="main">
         <header className="topbar">
           <div className="greet">
-            <h1>Good morning, Martin!</h1>
+            <h1>Good morning!</h1>
             <p>Friday, May 1</p>
           </div>
           <label className="search">
@@ -233,12 +281,12 @@ export function ApexDashboard() {
                 </div>
               </Stat>
             </section>
-            <Board query={query} />
+            <Board query={query} closes={closes} notice={notice} reduced={reduced} spit={spit} />
           </>
         ) : (
           <section className="soon">
             <h2>{NAV.find((item) => item.id === section)?.label}</h2>
-            <p>This preview replicates the Dashboard screen from the Apex reference. Trading is not connected here.</p>
+            <p>This preview only includes the dashboard screen. Trading is not connected here.</p>
             <button type="button" onClick={() => setSection("dashboard")}>
               Back to Dashboard
             </button>
@@ -249,36 +297,33 @@ export function ApexDashboard() {
   );
 }
 
-function Board({ query }: { query: string }) {
+function Board({
+  query,
+  closes,
+  notice,
+  reduced,
+  spit,
+}: {
+  query: string;
+  closes: RecentClose[];
+  notice: string | null;
+  reduced: boolean;
+  spit: number;
+}) {
   const [sort, setSort] = useState("PnL");
-  const [viewAll, setViewAll] = useState(false);
   const q = query.trim().toLowerCase();
   const rows = POSITIONS.filter((row) => !q || row.asset.toLowerCase().includes(q) || row.side.toLowerCase().includes(q)).sort((a, b) => {
     if (sort === "Size") return b.sizeNum - a.sizeNum;
     if (sort === "Asset") return a.asset.localeCompare(b.asset);
     return b.pnlNum - a.pnlNum;
   });
-  const movers = MOVERS.filter((row) => !q || row.pair.toLowerCase().includes(q) || row.name.toLowerCase().includes(q));
+  const shownCloses = closes.filter((trade) => !q || trade.coin.toLowerCase().includes(q) || trade.side.includes(q));
 
   return (
     <div className="board">
-      <article className="card">
-        <div className="card-head">
-          <h2 className="card-title">Assets Allocation</h2>
-          <Menu label="More" options={["Refresh", "Hide legend"]} iconOnly />
-        </div>
-        <div className="donut-wrap">
-          <div className="donut" role="img" aria-label="Allocation: BTC 42 percent, ETH 28 percent, SOL 18 percent, Others 12 percent" />
-          <div className="donut-label">
-            <span>Total</span>
-            <strong>$158,540</strong>
-          </div>
-        </div>
-        <div className="legend">
-          <span><i className="swatch" style={{ background: "#ff7a32" }} /> BTC (42%)</span>
-          <span><i className="swatch" style={{ background: "#2eb7ff" }} /> SOL (18%)</span>
-          <span><i className="swatch" style={{ background: "#6c75d8" }} /> ETH (28%)</span>
-          <span><i className="swatch" style={{ background: "#d5d6dc" }} /> Others (12%)</span>
+      <article className="card avatar-card">
+        <div className="avatar-stage">
+          <WireGlobe reduced={reduced} spit={spit} />
         </div>
       </article>
 
@@ -298,29 +343,29 @@ function Board({ query }: { query: string }) {
 
       <article className="card">
         <div className="card-head">
-          <h2 className="card-title">Top Movers</h2>
-          <div className="menu">
-            <button type="button" className="linkish" aria-expanded={viewAll} onClick={() => setViewAll((open) => !open)}>
-              View all
-            </button>
-            {viewAll ? <div className="menu-pop bell-pop">Showing the 4 movers from the reference screen.</div> : null}
-          </div>
+          <h2 className="card-title">Closed trades</h2>
+          <span className="linkish">{shownCloses.length ? "Live Kraken" : "No data"}</span>
         </div>
-        {movers.length === 0 ? <p className="empty">No movers match “{query.trim()}”.</p> : null}
-        {movers.map((mover) => (
-          <div className="mover" key={mover.id}>
-            <MoverIcon id={mover.id} />
-            <div>
-              <div className="mover-name">{mover.pair}</div>
-              <div className="mover-sub">{mover.name}</div>
+        {notice ? <p className="empty">{notice}</p> : null}
+        <div className="closes-scroll">
+          {shownCloses.length === 0 && !notice ? <p className="empty">No closed bot trades.</p> : null}
+          {shownCloses.map((trade) => (
+            <div className="close-row" key={`${trade.closedAt}-${trade.coin}-${trade.side}-${trade.openedAt}`}>
+              <div className="close-main">
+                <b>{trade.coin}</b>
+                <span className={trade.side === "long" ? "up" : "down"}>{trade.side}</span>
+                <span className="muted">
+                  {formatPrice(trade.entry)} → {formatPrice(trade.exit)}
+                </span>
+              </div>
+              <div className={`close-pnl ${trade.pnlUsd >= 0 ? "up" : "down"}`}>
+                {formatUsd(trade.pnlUsd)}
+                {trade.estimate ? " est" : ""}
+                <span className="muted"> {formatSofiaStamp(trade.closedAt)}</span>
+              </div>
             </div>
-            <Spark d={mover.d} color={mover.up ? "#1ad6a0" : "#ff5c6c"} id={`mv-${mover.id}`} className="mover-spark" />
-            <div className="mover-px">
-              <b>{mover.price}</b>
-              <span className={`chg ${mover.up ? "up" : "down"}`}>{mover.change}</span>
-            </div>
-          </div>
-        ))}
+          ))}
+        </div>
       </article>
 
       <article className="card">
@@ -726,11 +771,6 @@ function Tri({ up }: { up: boolean }) {
       {up ? <path d="M4 0.8 7.2 7.2H0.8Z" fill="currentColor" /> : <path d="M0.8 0.8h6.4L4 7.2Z" fill="currentColor" />}
     </svg>
   );
-}
-
-function MoverIcon({ id }: { id: string }) {
-  const src = { pepe: "/apex-pepe.png", wif: "/apex-wif.png", tia: "/apex-tia.png", avax: "/apex-avax.png" }[id];
-  return <img className="mover-ico" src={src} alt="" />;
 }
 
 function CoinMark({ symbol }: { symbol: string }) {

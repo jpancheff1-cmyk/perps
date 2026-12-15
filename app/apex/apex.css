@@ -59,10 +59,13 @@ html:has(.apex-root) body {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 2px 16px 0;
-  font-size: 16px;
+  padding: 2px 16px 14px;
+  margin: 0 14px 8px;
+  border-bottom: 1px solid #2e2e2e;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: -0.03em;
+  line-height: 1.15;
 }
 
 .profile {
@@ -487,6 +490,64 @@ html:has(.apex-root) body {
 
 .linkish:hover {
   color: #fff;
+}
+
+.avatar-card {
+  align-items: stretch;
+}
+
+.avatar-stage {
+  flex: 1;
+  min-height: 180px;
+  position: relative;
+}
+
+.avatar-stage [data-avatar-orb] {
+  width: 168px;
+  height: 168px;
+}
+
+.closes-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.close-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 12px;
+}
+
+.close-row:last-child {
+  border-bottom: 0;
+}
+
+.close-main {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.close-main b {
+  font-weight: 700;
+}
+
+.close-main .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.close-pnl {
+  flex: none;
+  font-weight: 700;
+  text-align: right;
 }
 
 .donut-wrap {

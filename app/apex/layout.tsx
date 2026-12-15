@@ -9,8 +9,8 @@ const jakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Apex — Crypto Trading Dashboard",
-  description: "Preview replica of the Apex cryptocurrency trading dashboard.",
+  title: "Mission Control",
+  description: "Preview of the Mission Control dashboard.",
   robots: { index: false, follow: false },
 };
 
