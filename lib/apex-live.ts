@@ -1,4 +1,5 @@
 import { startOfSofiaDay } from "@/lib/time";
+import type { StrategyStat } from "@/lib/strategy-board";
 import type { AccountPayload, EarnPayload, EquityPoint, SpotPayload } from "@/lib/types";
 
 /**
@@ -25,6 +26,36 @@ export type BookTrade = {
   pnlUsd: number;
   strategy: string | null;
 };
+
+/**
+ * TODAY and P&L TODAY from the closed-trade book for the current Sofia day.
+ * OPEN is replaced only when the live position book was read. LAST SIGNAL stays whatever the posted board sent.
+ */
+export function withSofiaDayStats(
+  rows: readonly StrategyStat[],
+  closes: readonly BookTrade[],
+  now: number,
+  openByStrategy: ReadonlyMap<string, number> | null,
+): StrategyStat[] {
+  const day = startOfSofiaDay(new Date(now));
+  const today = new Map<string, { count: number; pnl: number }>();
+  for (const trade of closes) {
+    if (!trade.strategy || trade.closedAt < day || trade.closedAt > now) continue;
+    const row = today.get(trade.strategy) ?? { count: 0, pnl: 0 };
+    row.count += 1;
+    row.pnl += trade.pnlUsd;
+    today.set(trade.strategy, row);
+  }
+  return rows.map((row) => {
+    const stats = today.get(row.id) ?? { count: 0, pnl: 0 };
+    return {
+      ...row,
+      closedToday: stats.count,
+      pnlToday: stats.pnl,
+      open: openByStrategy == null ? row.open : (openByStrategy.get(row.id) ?? 0),
+    };
+  });
+}
 
 /** Desk rows already drop te-man- trades. Entries with no te- strategy id stay out of these figures. */
 export function countedTrades<T extends BookTrade>(trades: readonly T[]): T[] {

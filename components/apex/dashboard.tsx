@@ -6,12 +6,13 @@ import { ForceStop } from "@/components/force-stop";
 import { PerformancePanel } from "@/components/performance-panel";
 import { LABEL } from "@/components/strategy-board";
 import { liveClosedTrades, type ApexCloseRow } from "@/lib/apex-closes";
-import { PERIODS, closeWindow, countedTrades, equityInPeriod, realizedDays, sofiaDateLabel, sparkPath, walletRows, type BarRange, type Period } from "@/lib/apex-live";
+import { PERIODS, closeWindow, countedTrades, equityInPeriod, realizedDays, sofiaDateLabel, sparkPath, walletRows, withSofiaDayStats, type BarRange, type Period } from "@/lib/apex-live";
 import { volumeInPeriod, type VolumeFill } from "@/lib/apex-volume";
 import { formatPct, formatPrice, formatQty, formatUsd } from "@/lib/format";
 import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
 import { CLIENT_POLL_MS } from "@/lib/poll";
 import { applyLiveCloseStats } from "@/lib/strategy-live-stats";
+import { strategyFromCliOrdIds } from "@/lib/strategy-cid";
 import { formatStrategySignal, formatWinRate, strategyBoard, type StrategyStat } from "@/lib/strategy-board";
 import { coinFromPerp } from "@/lib/universe";
 import type { AccountPayload, DeskPayload, EarnPayload, EquityPoint, RecentClose, SpotPayload } from "@/lib/types";
@@ -156,7 +157,8 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const unrealized = positionsKnown && account?.unrealizedPnl != null ? account.unrealizedPnl : null;
   const sourceLabel = live ? "Live Kraken" : book.length ? "Kraken snapshot" : "Unavailable";
   const volume = fills == null ? null : volumeInPeriod(fills, now, volumePeriod);
-  const strategies = applyLiveCloseStats(strategyRows ?? strategyBoard(null), book.map(asRecentClose));
+  const openByStrategy = positionsKnown ? openCounts(positionBook) : null;
+  const strategies = withSofiaDayStats(applyLiveCloseStats(strategyRows ?? strategyBoard(null), book.map(asRecentClose)), book, now, openByStrategy);
 
   return (
     <div className="apex" data-desk-ready={deskReady ? "true" : "false"} data-close-source={live ? "live" : "snapshot"}>
@@ -533,16 +535,6 @@ function StrategiesCard({ rows, now }: { rows: StrategyStat[]; now: number }) {
       </div>
       <div className="strategies-scroll">
         <table className="strategies">
-          <colgroup>
-            <col style={{ width: "30%" }} />
-            <col style={{ width: "8%" }} />
-            <col style={{ width: "8%" }} />
-            <col style={{ width: "9%" }} />
-            <col style={{ width: "8%" }} />
-            <col style={{ width: "13%" }} />
-            <col style={{ width: "12%" }} />
-            <col style={{ width: "12%" }} />
-          </colgroup>
           <thead>
             <tr>
               <th>Strategy</th>
@@ -558,7 +550,7 @@ function StrategiesCard({ rows, now }: { rows: StrategyStat[]; now: number }) {
           <tbody>
             {rows.map((row) => (
               <tr key={row.id} data-strategy={row.id}>
-                <td className={row.id === "rs_rot_h5" ? "dormant" : ""} title={row.id === "rs_rot_h5" ? "Dormant — bull mode only, not live yet" : (LABEL[row.id] ?? row.name)}>
+                <td className={`name${row.id === "rs_rot_h5" ? " dormant" : strategyOn(row) ? " on" : ""}`} title={row.id === "rs_rot_h5" ? "Dormant — bull mode only, not live yet" : (LABEL[row.id] ?? row.name)}>
                   {LABEL[row.id] ?? row.name}
                 </td>
                 <td className="num">{countCell(row.open)}</td>
@@ -590,6 +582,21 @@ function asRecentClose(trade: ApexCloseRow): RecentClose {
     estimate: trade.estimate,
     strategy: trade.strategy,
   };
+}
+
+function openCounts(rows: ReturnType<typeof buildOpenFutures>["rows"]) {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    if (row.pending || row.size == null || row.size === 0) continue;
+    const strategy = strategyFromCliOrdIds(row.cids);
+    if (!strategy) continue;
+    counts.set(strategy, (counts.get(strategy) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function strategyOn(row: StrategyStat) {
+  return (row.open ?? 0) > 0 || (row.closedToday ?? 0) > 0 || (row.trades ?? 0) > 0 || (row.pnlToday ?? 0) !== 0 || (row.pnlAll ?? 0) !== 0 || row.winRate != null || row.lastSignal != null;
 }
 
 function countCell(value: number | null) {

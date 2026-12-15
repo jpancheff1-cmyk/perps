@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closeWindow, countedTrades, realizedDays } from "../lib/apex-live.ts";
+import { closeWindow, countedTrades, realizedDays, withSofiaDayStats } from "../lib/apex-live.ts";
+import { strategyBoard } from "../lib/strategy-board.ts";
 import { snapshotClosedTrades } from "../lib/apex-snapshot.ts";
 import { volumeFills, volumeInPeriod } from "../lib/apex-volume.ts";
 import type { FillInput, LedgerInput } from "../lib/performance.ts";
@@ -44,6 +45,24 @@ test("traded volume sums both sides of a fill and the fee on that fill", () => {
   const week = volumeInPeriod(fills, now, "7 days");
   assert.equal(week.volume, 2 * 3000 + 2 * 3100);
   assert.equal(week.fees, 1.5 + 1.25 + 0.25);
+});
+
+test("Sofia-day strategy stats count today's closes and leave last signal posted", () => {
+  const rows = strategyBoard(null);
+  const book = countedTrades(snapshotClosedTrades());
+  const filled = withSofiaDayStats(rows, book, AS_OF, null);
+  const fade = filled.find((row) => row.id === "bb_fade");
+  assert.ok(fade);
+  assert.equal(fade.open, null);
+  assert.equal(fade.lastSignal, null);
+  assert.equal(typeof fade.closedToday, "number");
+  assert.equal(typeof fade.pnlToday, "number");
+  const today = book.filter((trade) => trade.strategy === "bb_fade" && trade.closedAt >= Date.parse("2026-12-15T00:00:00+02:00") && trade.closedAt <= AS_OF);
+  assert.equal(fade.closedToday, today.length);
+  assert.ok(Math.abs((fade.pnlToday ?? 0) - today.reduce((sum, trade) => sum + trade.pnlUsd, 0)) < 0.001);
+  const withOpen = withSofiaDayStats(rows, book, AS_OF, new Map([["bb_fade", 2]]));
+  assert.equal(withOpen.find((row) => row.id === "bb_fade")?.open, 2);
+  assert.equal(withOpen.find((row) => row.id === "trend")?.open, 0);
 });
 
 test("realized bars for this week are seven Sofia days and use the book", () => {
