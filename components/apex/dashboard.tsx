@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ForceStop } from "@/components/force-stop";
-import { PerformancePanel } from "@/components/performance-panel";
 import { LABEL } from "@/components/strategy-board";
 import { liveClosedTrades, type ApexCloseRow } from "@/lib/apex-closes";
 import { PERIODS, closeWindow, countedTrades, sofiaDateLabel, sparkPath, strategyPanelRows, walletRows, type Period } from "@/lib/apex-live";
@@ -73,7 +72,6 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const [live, setLive] = useState(liveCloses);
   const fills = initialFills;
   const [armed, setArmed] = useState(false);
-  const [performanceOpen, setPerformanceOpen] = useState(false);
   const [account, setAccount] = useState<AccountPayload | null>(null);
   const [spot, setSpot] = useState<SpotPayload | null>(null);
   const [earn, setEarn] = useState<EarnPayload | null>(null);
@@ -132,12 +130,6 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
       window.clearInterval(id);
     };
   }, [router]);
-
-  async function lock() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.replace("/login");
-    router.refresh();
-  }
 
   const now = serverTime ?? Date.now();
   const book = countedTrades(closes);
@@ -213,16 +205,8 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
             />
           </label>
           <div className="top-actions">
-            <div className="desk-tools">
-              <button type="button" className="desk-tool performance" onClick={() => setPerformanceOpen(true)}>
-                Performance
-              </button>
-              <button type="button" className="desk-tool lock" onClick={() => void lock()}>
-                Lock
-              </button>
-              <div className="force-slot">
-                <ForceStop armed={armed} onDone={() => undefined} />
-              </div>
+            <div className="force-slot">
+              <ForceStop armed={armed} onDone={() => undefined} />
             </div>
             <div className="menu" ref={bellRef}>
               <button type="button" className="icon-btn" aria-label="Notifications" aria-expanded={bell} onClick={() => setBell((open) => !open)}>
@@ -331,7 +315,6 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
           </section>
         )}
       </div>
-      {performanceOpen ? <PerformancePanel onClose={() => setPerformanceOpen(false)} /> : null}
     </div>
   );
 }
