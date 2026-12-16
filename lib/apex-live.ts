@@ -193,6 +193,11 @@ export function pnlCompareText(period: Period, stats: CloseWindow): string {
   return `vs previous ${period}: unavailable`;
 }
 
+/** Counted closes in the selected window, the same total the win rate divides by. One position from open until flat is one trade, including breakeven. */
+export function winTradeTotalText(stats: CloseWindow): string {
+  return stats.count === 1 ? "1 trade" : `${stats.count} trades`;
+}
+
 export function sparkPath(values: readonly number[]): string | null {
   if (values.length < 2) return null;
   const min = Math.min(...values);

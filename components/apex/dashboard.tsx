@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ForceStop } from "@/components/force-stop";
 import { LABEL } from "@/components/strategy-board";
 import { liveClosedTrades, type ApexCloseRow } from "@/lib/apex-closes";
-import { PERIODS, closeWindow, countedTrades, pnlCompareText, sofiaDateLabel, sparkPath, strategyPanelRows, walletRows, type CloseWindow, type Period } from "@/lib/apex-live";
+import { PERIODS, closeWindow, countedTrades, pnlCompareText, sofiaDateLabel, sparkPath, strategyPanelRows, walletRows, winTradeTotalText, type CloseWindow, type Period } from "@/lib/apex-live";
 import { PANEL_CLOSES_SINCE_MS } from "@/lib/closed-window";
 import { volumeInPeriod, type VolumeFill } from "@/lib/apex-volume";
 import { formatPct, formatPrice, formatQty, formatUsd } from "@/lib/format";
@@ -278,7 +278,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
               </Stat>
               <Stat icon="target" label="Win Rate" value={win.winRate == null ? "Unavailable" : `${win.winRate.toFixed(1)}%`} spark={sparkPath(win.winRateSeries)} sparkColor="#ff8a3c" sparkId="win" period={winPeriod} onPeriod={setWinPeriod}>
                 {win.compare.kind === "before-book" ? (
-                  <div>vs previous {winPeriod}: no data before {win.compare.sinceLabel}</div>
+                  <div>{winTradeTotalText(win)}</div>
                 ) : win.winRateDelta == null ? (
                   <div>vs previous {winPeriod}: unavailable</div>
                 ) : (
