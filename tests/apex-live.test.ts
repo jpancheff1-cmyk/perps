@@ -58,10 +58,13 @@ test("the win rate total is the selected window's counted closes, including brea
   assert.equal(winTradeTotalText(one), "1 trade");
   const dash = fs.readFileSync(new URL("../components/apex/dashboard.tsx", import.meta.url), "utf8");
   const winCard = dash.slice(dash.indexOf('label="Win Rate"'), dash.indexOf('label="Trading Volume"'));
-  assert.equal(winCard.includes("no data before"), false);
+  const pnlCard = dash.slice(dash.indexOf('label="Total PnL"'), dash.indexOf('label="Win Rate"'));
+  assert.equal(dash.includes("no data before"), false);
   assert.match(winCard, /winTradeTotalText\(win\)/);
+  assert.match(pnlCard, /<PnlCompare period=\{pnlPeriod\} stats=\{pnl\} \/>/);
   const pnl = fs.readFileSync(new URL("../lib/apex-live.ts", import.meta.url), "utf8");
-  assert.match(pnl, /no data before \$\{stats\.compare\.sinceLabel\}/);
+  assert.equal(pnl.includes("no data before"), false);
+  assert.match(pnl, /if \(stats\.compare\.kind === "before-book"\) return winTradeTotalText\(stats\);/);
 });
 
 test("traded volume sums both sides of a fill and the fee on that fill", () => {
