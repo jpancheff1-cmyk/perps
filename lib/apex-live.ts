@@ -185,12 +185,17 @@ export function closeWindow(trades: readonly BookTrade[], now: number, period: P
   };
 }
 
-/** The Total PnL comparison line, including the dollar fallback and the book-start note. */
+/** The Total PnL comparison line. A previous window that starts before the book shows the counted trade total. */
 export function pnlCompareText(period: Period, stats: CloseWindow): string {
-  if (stats.compare.kind === "before-book") return `vs previous ${period}: no data before ${stats.compare.sinceLabel}`;
+  if (stats.compare.kind === "before-book") return winTradeTotalText(stats);
   if (stats.compare.kind === "dollars") return `${formatUsd(stats.compare.deltaUsd)} vs previous ${period}`;
   if (stats.compare.kind === "percent") return `${formatPct(stats.compare.changePct, 1)} vs previous ${period}`;
   return `vs previous ${period}: unavailable`;
+}
+
+/** Counted closes in the selected window, the same total the win rate divides by. One position from open until flat is one trade, including breakeven. */
+export function winTradeTotalText(stats: CloseWindow): string {
+  return stats.count === 1 ? "1 trade" : `${stats.count} trades`;
 }
 
 export function sparkPath(values: readonly number[]): string | null {

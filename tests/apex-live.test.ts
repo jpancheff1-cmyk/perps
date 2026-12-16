@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { resetRememberedFeesForTests } from "../lib/apex-fee-store.ts";
-import { closeWindow, countedTrades, realizedDays, strategyPanelRows, withSofiaDayStats } from "../lib/apex-live.ts";
+import { closeWindow, countedTrades, realizedDays, strategyPanelRows, winTradeTotalText, withSofiaDayStats, type BookTrade } from "../lib/apex-live.ts";
 import { strategyBoard } from "../lib/strategy-board.ts";
 import { snapshotClosedTrades } from "../lib/apex-snapshot.ts";
 import { retainKnownFees, volumeFeesForCard, volumeFills, volumeInPeriod } from "../lib/apex-volume.ts";
@@ -34,6 +34,37 @@ test("a 30 day window of that book is the desk net and win rate", () => {
   assert.equal(stats.windowLabel, "Live since 3 Dec");
   assert.equal(stats.winRateDelta, null);
   assert.ok(stats.today != null);
+  assert.equal(winTradeTotalText(stats), "125 trades");
+});
+
+test("the win rate total is the selected window's counted closes, including breakeven", () => {
+  const now = AS_OF;
+  const trades: BookTrade[] = [
+    { closedAt: now - 2 * 60 * 60 * 1000, pnlUsd: 10, strategy: "trend" },
+    { closedAt: now - 3 * 60 * 60 * 1000, pnlUsd: -4, strategy: "bb_fade" },
+    { closedAt: now - 4 * 60 * 60 * 1000, pnlUsd: 0, strategy: "tsmom" },
+    { closedAt: now - 5 * 60 * 60 * 1000, pnlUsd: 8, strategy: null },
+    { closedAt: now - 20 * 24 * 60 * 60 * 1000, pnlUsd: 50, strategy: "trend" },
+  ];
+  const day = closeWindow(countedTrades(trades), now, "24 hours");
+  const month = closeWindow(countedTrades(trades), now, "30 days");
+  assert.equal(day.count, 3);
+  assert.equal(day.wins, 1);
+  assert.equal(day.losses, 1);
+  assert.equal(winTradeTotalText(day), "3 trades");
+  assert.equal(month.count, 4);
+  assert.equal(winTradeTotalText(month), "4 trades");
+  const one = closeWindow(countedTrades(trades).slice(0, 1), now, "24 hours");
+  assert.equal(winTradeTotalText(one), "1 trade");
+  const dash = fs.readFileSync(new URL("../components/apex/dashboard.tsx", import.meta.url), "utf8");
+  const winCard = dash.slice(dash.indexOf('label="Win Rate"'), dash.indexOf('label="Trading Volume"'));
+  const pnlCard = dash.slice(dash.indexOf('label="Total PnL"'), dash.indexOf('label="Win Rate"'));
+  assert.equal(dash.includes("no data before"), false);
+  assert.match(winCard, /winTradeTotalText\(win\)/);
+  assert.match(pnlCard, /<PnlCompare period=\{pnlPeriod\} stats=\{pnl\} \/>/);
+  const pnl = fs.readFileSync(new URL("../lib/apex-live.ts", import.meta.url), "utf8");
+  assert.equal(pnl.includes("no data before"), false);
+  assert.match(pnl, /if \(stats\.compare\.kind === "before-book"\) return winTradeTotalText\(stats\);/);
 });
 
 test("traded volume sums both sides of a fill and the fee on that fill", () => {

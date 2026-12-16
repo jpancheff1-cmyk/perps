@@ -142,7 +142,7 @@ test("changePct is null when the previous window starts before the book", () => 
   assert.equal(cut.changeUsd, null);
   assert.equal(cut.compare.kind, "before-book");
   assert.equal(cut.winRateDelta, null);
-  assert.equal(pnlCompareText("7 days", cut), "vs previous 7 days: no data before 3 Dec");
+  assert.equal(pnlCompareText("7 days", cut), "1 trade");
   const covered = closeWindow(trades, AS_OF, "7 days", Date.parse("2026-12-01T00:00:00+02:00"));
   assert.equal(covered.compare.kind, "percent");
   assert.ok(covered.changePct != null && Math.abs(covered.changePct - 50) < 1e-9);
@@ -158,8 +158,8 @@ test("a window that starts before the book is labeled since 3 Dec", () => {
   assert.equal(month.partialWindow, true);
   assert.equal(month.windowLabel, "Live since 3 Dec");
   assert.equal(quarter.windowLabel, "Live since 3 Dec");
-  assert.equal(pnlCompareText("30 days", month), "vs previous 30 days: no data before 3 Dec");
-  assert.equal(pnlCompareText("90 days", quarter), "vs previous 90 days: no data before 3 Dec");
+  assert.equal(pnlCompareText("30 days", month), "125 trades");
+  assert.equal(pnlCompareText("90 days", quarter), "125 trades");
   assert.equal(week.partialWindow, false);
   assert.equal(week.windowLabel, null);
   assert.equal(day.windowLabel, null);
@@ -269,9 +269,9 @@ test("the 19:11 Sofia snapshot keeps its nets and replaces the partial compariso
   assert.equal(formatUsd(quarter.net), "+$233.41");
   assert.equal(formatUsd(day.today), "+$124.64");
   assert.equal(pnlCompareText("24 hours", day), "+$226.59 vs previous 24 hours");
-  assert.equal(pnlCompareText("7 days", week), "vs previous 7 days: no data before 3 Dec");
-  assert.equal(pnlCompareText("30 days", month), "vs previous 30 days: no data before 3 Dec");
-  assert.equal(pnlCompareText("90 days", quarter), "vs previous 90 days: no data before 3 Dec");
+  assert.equal(pnlCompareText("7 days", week), "89 trades");
+  assert.equal(pnlCompareText("30 days", month), "125 trades");
+  assert.equal(pnlCompareText("90 days", quarter), "125 trades");
   assert.equal(day.winRateDelta != null, true);
   assert.equal(week.winRateDelta, null);
   assert.equal(month.winRateDelta, null);
