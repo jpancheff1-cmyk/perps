@@ -1221,3 +1221,464 @@ html:has(.apex-root) body {
   padding: 8px 12px;
   font-weight: 700;
 }
+
+/* The menu button is display:none on the desktop grid so 1440x900 stays put.
+   It shows for a phone portrait (under 768px) and for a short landscape phone
+   such as 915x412, which is wider than 768 but shorter than the 1280px desk. */
+.nav-toggle,
+.nav-backdrop {
+  display: none;
+}
+
+@media (max-width: 767px), (max-width: 1279px) and (max-height: 560px) {
+  .apex-root {
+    min-height: 100dvh;
+    overflow-x: clip;
+  }
+
+  .apex {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-height: 100dvh;
+    display: block;
+    overflow: visible;
+  }
+
+  .apex.nav-open {
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .sidebar {
+    position: fixed;
+    z-index: 50;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(288px, calc(100vw - 48px));
+    background: #1f1f1f;
+    transform: translateX(-105%);
+    transition: transform 160ms ease;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding-top: max(16px, env(safe-area-inset-top));
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    padding-left: env(safe-area-inset-left);
+    box-shadow: none;
+    visibility: hidden;
+  }
+
+  .apex.nav-open .sidebar {
+    transform: none;
+    visibility: visible;
+    box-shadow: 16px 0 36px rgba(0, 0, 0, 0.45);
+  }
+
+  .nav-backdrop {
+    display: block;
+    position: fixed;
+    z-index: 40;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    cursor: pointer;
+  }
+
+  .nav-btn {
+    min-height: 44px;
+    font-size: 15px;
+  }
+
+  .mini-circle,
+  .theme-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .nav-toggle {
+    position: relative;
+    z-index: 60;
+    display: inline-grid;
+    grid-auto-flow: row;
+    align-content: center;
+    justify-items: center;
+    gap: 4px;
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border-radius: 10px;
+    background: #2a2a2a;
+  }
+
+  .nav-toggle span {
+    display: block;
+    width: 16px;
+    height: 2px;
+    border-radius: 1px;
+    background: #f4f5f6;
+    transition: transform 160ms ease, opacity 160ms ease;
+  }
+
+  .apex.nav-open .nav-toggle span:nth-child(1) {
+    transform: translateY(6px) rotate(45deg);
+  }
+
+  .apex.nav-open .nav-toggle span:nth-child(2) {
+    opacity: 0;
+  }
+
+  .apex.nav-open .nav-toggle span:nth-child(3) {
+    transform: translateY(-6px) rotate(-45deg);
+  }
+
+  .main {
+    overflow: visible;
+    gap: 12px;
+    padding: 12px 12px max(16px, env(safe-area-inset-bottom));
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    min-height: 0;
+    min-width: 0;
+  }
+
+  .greet {
+    flex: 1 1 128px;
+    min-width: 0;
+  }
+
+  .greet h1 {
+    font-size: 18px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .greet p {
+    font-size: 12px;
+  }
+
+  .search {
+    flex: 1 1 180px;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    height: 40px;
+  }
+
+  .apex .search input {
+    height: 100%;
+    font-size: 16px;
+  }
+
+  .top-actions {
+    margin-left: 0;
+    flex: none;
+    gap: 6px;
+  }
+
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .apex .force-slot button {
+    min-height: 40px;
+    height: 40px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+
+  .menu-btn {
+    min-height: 40px;
+    padding: 8px 2px;
+    font-size: 12px;
+  }
+
+  .menu-pop {
+    max-width: calc(100vw - 24px);
+  }
+
+  .menu-pop button {
+    min-height: 40px;
+    padding: 8px 10px;
+    font-size: 14px;
+  }
+
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .stat-top,
+  .card-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    row-gap: 4px;
+  }
+
+  .stat-main {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .stat-value {
+    font-size: 22px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .stat-value.unavailable {
+    font-size: 18px;
+  }
+
+  .spark {
+    width: 100%;
+    max-width: 148px;
+    height: 36px;
+  }
+
+  .linkish {
+    white-space: normal;
+    line-height: 1.35;
+  }
+
+  .board {
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    gap: 12px;
+    min-width: 0;
+    min-height: 0;
+    max-width: 100%;
+  }
+
+  .strategies-card,
+  .closed-card,
+  .open-positions,
+  .wallets-card {
+    grid-column: auto;
+    grid-row: auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .card {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .strategies-scroll,
+  .closes-scroll,
+  .table-wrap,
+  .history-scroll {
+    flex: none;
+    min-width: 0;
+    max-width: 100%;
+    overscroll-behavior-x: contain;
+  }
+
+  .strategies-scroll,
+  .table-wrap,
+  .history-scroll {
+    overflow-x: auto;
+  }
+
+  .strategies-scroll,
+  .closes-scroll {
+    max-height: min(280px, 46dvh);
+    overflow-y: auto;
+  }
+
+  .strategies {
+    width: max-content;
+    min-width: 100%;
+    font-size: 12px;
+  }
+
+  .strategies th,
+  .strategies td {
+    padding-top: 6px;
+    padding-bottom: 6px;
+    padding-right: 6px;
+    font-size: 12px;
+  }
+
+  .strategies th:first-child,
+  .strategies td.name {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--card);
+  }
+
+  .strategies thead th:first-child {
+    z-index: 2;
+  }
+
+  .close-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .close-main {
+    flex: 1 1 150px;
+  }
+
+  .close-main .muted {
+    white-space: normal;
+  }
+
+  .close-when {
+    font-size: 12px;
+  }
+
+  .table,
+  .history-table {
+    width: max-content;
+    min-width: 100%;
+    font-size: 12px;
+  }
+
+  .history-table th,
+  .history-table td,
+  .table th,
+  .table td {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  .history-table th:first-child,
+  .history-table td:first-child,
+  .table th:first-child,
+  .table td:first-child {
+    padding-left: 0;
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--card);
+  }
+
+  .table thead th:first-child,
+  .history-table thead th:first-child {
+    z-index: 2;
+  }
+
+  .history-table th {
+    font-size: 12px;
+  }
+
+  .side {
+    font-size: 12px;
+    min-height: 24px;
+  }
+
+  .wrow-top {
+    flex-wrap: wrap;
+  }
+
+  .history-back,
+  .soon button {
+    min-height: 40px;
+    padding: 8px 12px;
+  }
+}
+
+@media (max-width: 767px) {
+  .main {
+    padding: 10px 10px max(16px, env(safe-area-inset-bottom));
+  }
+
+  .topbar {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "toggle greet stop bell"
+      "search search search live";
+    column-gap: 8px;
+    row-gap: 8px;
+    align-items: center;
+  }
+
+  .nav-toggle {
+    grid-area: toggle;
+  }
+
+  .greet {
+    grid-area: greet;
+  }
+
+  .greet h1 {
+    font-size: 16px;
+  }
+
+  .search {
+    grid-area: search;
+    width: auto;
+    height: 40px;
+  }
+
+  .top-actions {
+    display: contents;
+  }
+
+  .force-slot {
+    grid-area: stop;
+  }
+
+  .top-actions > .menu,
+  .topbar > .top-actions > .menu {
+    grid-area: bell;
+  }
+
+  .live {
+    grid-area: live;
+    justify-self: end;
+    margin-left: 0;
+  }
+
+  .card {
+    padding: 12px;
+  }
+
+  .strategies th:first-child,
+  .strategies td.name {
+    min-width: 88px;
+    max-width: 108px;
+    white-space: normal;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1279px) and (max-height: 560px) {
+  .stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .stat-value {
+    font-size: 18px;
+  }
+
+  .stat-value.unavailable {
+    font-size: 16px;
+  }
+
+  .spark {
+    height: 28px;
+  }
+
+  .card {
+    padding: 10px 12px;
+  }
+
+  .strategies-scroll,
+  .closes-scroll {
+    max-height: min(168px, 38dvh);
+  }
+}

@@ -41,6 +41,9 @@ const NAV: { id: Section; label: string; icon: IconName; badge?: string; hot?: b
   { id: "logout", label: "Logout", icon: "power" },
 ];
 
+/** Phone portrait, plus a short landscape viewport such as 915x412. Desktop widths stay on the Apex grid. */
+const PHONE_LAYOUT = "(max-width: 767px), (max-width: 1279px) and (max-height: 560px)";
+
 type IconName =
   | "grid"
   | "trend"
@@ -69,6 +72,8 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const [theme, setTheme] = useState<"sun" | "moon">("sun");
   const [ring, setRing] = useState(false);
   const [bell, setBell] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
+  const [phoneLayout, setPhoneLayout] = useState(false);
   const [closes, setCloses] = useState(initialCloses);
   const [live, setLive] = useState(liveCloses);
   const [fills, setFills] = useState<VolumeFill[] | null>(initialFills);
@@ -85,6 +90,26 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const [volumePeriod, setVolumePeriod] = useState<Period>("30 days");
   const [openPeriod, setOpenPeriod] = useState<Period>("30 days");
   const bellRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const media = window.matchMedia(PHONE_LAYOUT);
+    const apply = () => {
+      setPhoneLayout(media.matches);
+      if (!media.matches) setNavOpen(false);
+    };
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
+
+  useEffect(() => {
+    if (!navOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setNavOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [navOpen]);
 
   useEffect(() => {
     if (!bell) return;
@@ -151,8 +176,8 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const strategies = strategyPanelRows(strategyRows, closeStats, book, now, openByStrategy);
 
   return (
-    <div className="apex" data-desk-ready={deskReady ? "true" : "false"} data-close-source={live ? "live" : "snapshot"}>
-      <aside className="sidebar">
+    <div className={navOpen ? "apex nav-open" : "apex"} data-desk-ready={deskReady ? "true" : "false"} data-close-source={live ? "live" : "snapshot"}>
+      <aside className="sidebar" id="mission-nav" inert={phoneLayout && !navOpen ? true : undefined} aria-hidden={phoneLayout && !navOpen ? true : undefined}>
         <div className="brand">
           <Logo />
           <span>Mission Control</span>
@@ -166,7 +191,10 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
                 type="button"
                 className={`nav-btn${section === item.id ? " active" : ""}${item.hot ? " hot" : ""}`}
                 aria-current={section === item.id ? "page" : undefined}
-                onClick={() => setSection(item.id)}
+                onClick={() => {
+                  setSection(item.id);
+                  setNavOpen(false);
+                }}
               >
                 <Icon name={item.icon} />
                 {item.label}
@@ -191,8 +219,23 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
           </div>
         </nav>
       </aside>
+      {phoneLayout && navOpen ? (
+        <button type="button" className="nav-backdrop" aria-label="Close menu" onClick={() => setNavOpen(false)} />
+      ) : null}
       <div className="main">
         <header className="topbar">
+          <button
+            type="button"
+            className="nav-toggle"
+            aria-label={navOpen ? "Close menu" : "Open menu"}
+            aria-expanded={navOpen}
+            aria-controls="mission-nav"
+            onClick={() => setNavOpen((open) => !open)}
+          >
+            <span />
+            <span />
+            <span />
+          </button>
           <div className="greet">
             <h1>Crypto Matrix</h1>
             <p suppressHydrationWarning>{sofiaDateLabel(now)}</p>
