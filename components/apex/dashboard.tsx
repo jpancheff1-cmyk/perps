@@ -7,7 +7,7 @@ import { LABEL } from "@/components/strategy-board";
 import { liveClosedTrades, type ApexCloseRow } from "@/lib/apex-closes";
 import { PERIODS, closeWindow, countedTrades, pnlCompareText, sofiaDateLabel, sparkPath, strategyPanelRows, walletRows, winTradeTotalText, type CloseWindow, type Period } from "@/lib/apex-live";
 import { PANEL_CLOSES_SINCE_MS } from "@/lib/closed-window";
-import { volumeInPeriod, type VolumeFill } from "@/lib/apex-volume";
+import { volumeInPeriod, volumeToday, type VolumeFill } from "@/lib/apex-volume";
 import { formatPct, formatPrice, formatQty, formatUsd } from "@/lib/format";
 import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
 import { CLIENT_POLL_MS } from "@/lib/poll";
@@ -171,6 +171,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const unrealized = positionsKnown && account?.unrealizedPnl != null ? account.unrealizedPnl : null;
   const sourceLabel = live ? "Live Kraken" : book.length ? "Kraken snapshot" : "Unavailable";
   const volume = fills == null ? null : volumeInPeriod(fills, now, volumePeriod);
+  const volumeTodayUsd = fills == null ? null : volumeToday(fills, now);
   const openByStrategy = positionsKnown ? openCounts(positionBook) : null;
   const closeStats = applyLiveCloseStats(strategyRows ?? strategyBoard(null), book.map(asRecentClose));
   const strategies = strategyPanelRows(strategyRows, closeStats, book, now, openByStrategy);
@@ -309,7 +310,9 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
                 onPeriod={setVolumePeriod}
               >
                 {volume?.changePct == null ? (
-                  <div>vs previous {volumePeriod}: unavailable</div>
+                  <div>
+                    Today: {volumeTodayUsd == null ? "Unavailable" : <span className={volumeTodayUsd >= 0 ? "up" : "down"}>{formatUsd(volumeTodayUsd)}</span>}
+                  </div>
                 ) : (
                   <div className={`row ${volume.changePct >= 0 ? "up" : "down"}`}>
                     <Tri up={volume.changePct >= 0} /> {formatPct(volume.changePct, 1)}

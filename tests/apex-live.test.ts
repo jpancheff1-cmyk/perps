@@ -7,9 +7,10 @@ import { resetRememberedFeesForTests } from "../lib/apex-fee-store.ts";
 import { closeWindow, countedTrades, realizedDays, strategyPanelRows, winTradeTotalText, withSofiaDayStats, type BookTrade } from "../lib/apex-live.ts";
 import { strategyBoard } from "../lib/strategy-board.ts";
 import { snapshotClosedTrades } from "../lib/apex-snapshot.ts";
-import { retainKnownFees, volumeFeesForCard, volumeFills, volumeInPeriod } from "../lib/apex-volume.ts";
+import { retainKnownFees, volumeFeesForCard, volumeFills, volumeInPeriod, volumeToday } from "../lib/apex-volume.ts";
 import type { FillInput, LedgerInput } from "../lib/performance.ts";
 import { estimatedFillFee, FILLS_CACHE_MS, loadRecentCloses, resetRecentClosesForTests } from "../lib/recent-closes.ts";
+import { startOfSofiaDay } from "../lib/time.ts";
 
 const AS_OF = Date.parse("2026-12-15T19:11:00+02:00");
 
@@ -62,9 +63,31 @@ test("the win rate total is the selected window's counted closes, including brea
   assert.equal(dash.includes("no data before"), false);
   assert.match(winCard, /winTradeTotalText\(win\)/);
   assert.match(pnlCard, /<PnlCompare period=\{pnlPeriod\} stats=\{pnl\} \/>/);
+  const volumeCard = dash.slice(dash.indexOf('label="Trading Volume"'), dash.indexOf('label="Active Positions"'));
+  assert.equal(volumeCard.includes("winTradeTotalText"), false);
+  assert.equal(volumeCard.includes("vs previous {volumePeriod}: unavailable"), false);
+  assert.match(volumeCard, /Today: \{volumeTodayUsd == null \? "Unavailable"/);
   const pnl = fs.readFileSync(new URL("../lib/apex-live.ts", import.meta.url), "utf8");
   assert.equal(pnl.includes("no data before"), false);
   assert.match(pnl, /if \(stats\.compare\.kind === "before-book"\) return winTradeTotalText\(stats\);/);
+});
+
+test("volume today uses Sofia midnight and the card's notional, with paper left out", () => {
+  const now = Date.parse("2026-12-16T18:30:00+02:00");
+  const day = startOfSofiaDay(new Date(now));
+  assert.equal(day, Date.parse("2026-12-16T00:00:00+02:00"));
+  const fills = volumeFills(
+    [
+      { id: "before", symbol: "PF_ETHUSD", side: "sell", size: 2, price: 1000, time: day - 1, realizedPnl: null },
+      { id: "open", symbol: "PF_ETHUSD", side: "buy", size: 2, price: 3000, time: day, realizedPnl: null },
+      { id: "close", symbol: "PF_ETHUSD", side: "sell", size: 2, price: 3100, time: now, realizedPnl: 200 },
+      { id: "paper-1", symbol: "PF_ETHUSD", side: "buy", size: 9, price: 3000, time: now - 1000, realizedPnl: null },
+      { id: "later", symbol: "PF_ETHUSD", side: "buy", size: 1, price: 5000, time: now + 1, realizedPnl: null },
+    ],
+    [],
+  );
+  assert.equal(volumeToday(fills, now), 2 * 3000 + 2 * 3100);
+  assert.equal(volumeToday([], now), 0);
 });
 
 test("traded volume sums both sides of a fill and the fee on that fill", () => {
