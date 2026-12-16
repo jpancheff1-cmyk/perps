@@ -1,6 +1,7 @@
 import { periodMs, type Period } from "@/lib/apex-live";
 import { PANEL_CLOSES_SINCE_MS } from "@/lib/closed-window";
 import type { FillInput, LedgerInput } from "@/lib/performance";
+import { startOfSofiaDay } from "@/lib/time";
 
 /** One real Kraken futures fill. Notional is abs(size * price). Fee is the positive amount paid on that fill. */
 export type VolumeFill = {
@@ -141,4 +142,10 @@ export function volumeInPeriod(fills: readonly VolumeFill[], now: number, period
     changePct: previousCovered && previousVolume !== 0 ? ((volume - previousVolume) / Math.abs(previousVolume)) * 100 : null,
     cumulative: current.map((fill) => (running += fill.notional)),
   };
+}
+
+/** Notional since 00:00 Europe/Sofia. Same day boundary as Total PnL's Today line. Fills are already real futures notionals, paper excluded. */
+export function volumeToday(fills: readonly VolumeFill[], now: number): number {
+  const day = startOfSofiaDay(new Date(now));
+  return fills.reduce((sum, fill) => (fill.time >= day && fill.time <= now ? sum + fill.notional : sum), 0);
 }
