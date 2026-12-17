@@ -82,6 +82,10 @@ test("cliOrdId prefixes map to the live strategies; manuals and unknown tags do 
     ["e5", "ema50_rej"],
     ["lhd", "lh_daily"],
     ["rr", "rs_rot_h5"],
+    ["bc", "bounce_catch"],
+    ["w2", "btc_w2b"],
+    ["b2", "bounce_catch_v2"],
+    ["er", "ema20_reclaim"],
   ] as const) {
     assert.equal(strategyFromCliOrdId(`te-${tag}-ETH-20261215103214`), id);
     for (const suffix of ["tp", "sl", "trail", "tstop", "mclose", "close", "slb2"]) {
@@ -90,6 +94,11 @@ test("cliOrdId prefixes map to the live strategies; manuals and unknown tags do 
   }
   assert.equal(strategyFromCliOrdId("te-lh-ETH-20261215103214-close"), "short_lh");
   assert.equal(strategyFromCliOrdId("te-lhd-ETH-20261215110631"), "lh_daily");
+  assert.equal(strategyFromCliOrdId("te-bc-ETH-20261216170600"), "bounce_catch");
+  assert.equal(strategyFromCliOrdId("te-w2-BTC-20261217061500"), "btc_w2b");
+  assert.equal(strategyFromCliOrdId("te-b2-SOL-20261217061500-tp"), "bounce_catch_v2");
+  assert.equal(strategyFromCliOrdId("te-er-AVAX-20261217061500-sl"), "ema20_reclaim");
+  assert.equal(strategyFromCliOrdId("te-cb-ETH-20261208180200"), "cap_bounce");
   assert.equal(strategyFromCliOrdId("te-NEAR-20261129093431"), "trend");
   assert.equal(strategyFromCliOrdId("te-ETH-20261203120000-sl"), "trend");
   assert.equal(strategyFromCliOrdId("te-man-AAVE-20261203161058"), null);
@@ -128,7 +137,7 @@ test("TRADES, WIN % and P&L ALL use the same 11 live Kraken closes since 3 Dec 0
   assert.equal(formatWinRate(by.btc_catchup.winRate), "67%");
   assert.equal(formatUsd(by.btc_catchup.pnlAll), "+$3.38");
 
-  for (const id of ["trend", "trend_8h", "trend_off1", "trend_off2", "trend_off3", "cap_long", "adx_brk", "ichi_tk", "div_hbear", "ema50_rej", "lh_daily", "rs_rot_h5"]) {
+  for (const id of ["trend", "trend_8h", "trend_off1", "trend_off2", "trend_off3", "cap_long", "adx_brk", "ichi_tk", "div_hbear", "ema50_rej", "lh_daily", "bounce_catch", "btc_w2b", "bounce_catch_v2", "ema20_reclaim", "rs_rot_h5"]) {
     assert.equal(by[id].trades, 0);
     assert.equal(by[id].wins, 0);
     assert.equal(by[id].losses, 0);
@@ -157,6 +166,36 @@ test("TRADES, WIN % and P&L ALL use the same 11 live Kraken closes since 3 Dec 0
   assert.equal(trend.trades, 0);
   assert.equal(trend.winRate, null);
   assert.equal(trend.pnlAll, 0);
+});
+
+test("1h bounce client order ids attribute closed trades, win rate, and all-time P&L", () => {
+  const closes = [
+    close({ coin: "ETH", side: "long", pnlUsd: 4.5, closedAt: Date.parse("2026-12-16T20:00:00+02:00"), strategy: strategyFromCliOrdId("te-bc-ETH-20261216170600") }),
+    close({ coin: "BTC", side: "long", pnlUsd: 1.25, closedAt: Date.parse("2026-12-17T09:00:00+02:00"), strategy: strategyFromCliOrdId("te-bc-BTC-20261217070000-tstop") }),
+    close({ coin: "BTC", side: "long", pnlUsd: -2, closedAt: Date.parse("2026-12-17T10:00:00+02:00"), strategy: strategyFromCliOrdId("te-w2-BTC-20261217061500-trail") }),
+    close({ coin: "SOL", side: "long", pnlUsd: 3, closedAt: Date.parse("2026-12-17T10:00:00+02:00"), strategy: strategyFromCliOrdId("te-b2-SOL-20261217061500-tp") }),
+    close({ coin: "AVAX", side: "long", pnlUsd: -0.5, closedAt: Date.parse("2026-12-17T10:00:00+02:00"), strategy: strategyFromCliOrdId("te-er-AVAX-20261217061500-sl") }),
+    close({ coin: "LINK", side: "long", pnlUsd: 1.5, closedAt: Date.parse("2026-12-17T11:00:00+02:00"), strategy: strategyFromCliOrdId("te-er-LINK-20261217080000-close") }),
+    close({ coin: "XRP", side: "long", pnlUsd: 9, closedAt: Date.parse("2026-12-17T11:00:00+02:00"), strategy: strategyFromCliOrdId("te-man-XRP-20261217080000") }),
+  ];
+  const rows = applyLiveCloseStats(strategyBoard(null), closes);
+  const by = Object.fromEntries(rows.map((row) => [row.id, row]));
+  assert.equal(by.bounce_catch.trades, 2);
+  assert.equal(by.bounce_catch.winRate, 1);
+  assert.equal(by.bounce_catch.pnlAll, 5.75);
+  assert.equal(by.bounce_catch.open, null);
+  assert.equal(by.btc_w2b.trades, 1);
+  assert.equal(by.btc_w2b.winRate, 0);
+  assert.equal(by.btc_w2b.pnlAll, -2);
+  assert.equal(by.bounce_catch_v2.trades, 1);
+  assert.equal(by.bounce_catch_v2.winRate, 1);
+  assert.equal(by.bounce_catch_v2.pnlAll, 3);
+  assert.equal(by.ema20_reclaim.trades, 2);
+  assert.equal(by.ema20_reclaim.winRate, 0.5);
+  assert.equal(by.ema20_reclaim.pnlAll, 1);
+  assert.equal(by.cap_bounce.trades, 0);
+  assert.equal(by.cap_bounce.pnlAll, 0);
+  assert.equal(rows.some((row) => row.trades === 9), false);
 });
 
 function fill(partial: Partial<FillInput> & Pick<FillInput, "id" | "symbol" | "side">): FillInput {
@@ -188,4 +227,43 @@ test("closedTradeBook tags each live trip from its te- cliOrdId and leaves manua
   assert.equal(byCoin.SUI.strategy, "bb_fade");
   assert.equal(byCoin.ETH.strategy, "btc_catchup");
   assert.equal(book.trips.some((trip) => trip.coin === "AAVE"), false);
+});
+
+test("closedTradeBook attributes te-bc, te-w2, te-b2, and te-er trips to the 1h bounce strategies", () => {
+  const open = Date.parse("2026-12-17T06:15:00Z");
+  const closeAt = Date.parse("2026-12-17T08:00:00Z");
+  const specs = [
+    ["bc", "ETH", "PF_ETHUSD", "bounce_catch", 4.5],
+    ["w2", "BTC", "PF_XBTUSD", "btc_w2b", -2],
+    ["b2", "SOL", "PF_SOLUSD", "bounce_catch_v2", 3],
+    ["er", "AVAX", "PF_AVAXUSD", "ema20_reclaim", 1.5],
+  ] as const;
+  const fills: FillInput[] = [];
+  const ledger: LedgerInput[] = [];
+  for (const [tag, coin, symbol, , pnl] of specs) {
+    const cid = `te-${tag}-${coin}-20261217061500`;
+    fills.push(fill({ id: `${tag}-o`, symbol, side: "buy", size: 1, price: 100, time: open, cliOrdId: cid }));
+    fills.push(fill({ id: `${tag}-c`, symbol, side: "sell", size: 1, price: 100 + pnl, time: closeAt, cliOrdId: `${cid}-tstop` }));
+    ledger.push({ id: `l-${tag}`, kind: "trade", execution: `${tag}-c`, contract: symbol, asset: "USD", time: closeAt, fee: 0, realizedPnl: pnl, realizedFunding: 0, liquidationFee: null, tradePrice: 100 + pnl });
+  }
+  fills.push(fill({ id: "man-o", symbol: "PF_XRPUSD", side: "buy", size: 1, price: 1, time: open, cliOrdId: "te-man-XRP-20261217061500" }));
+  fills.push(fill({ id: "man-c", symbol: "PF_XRPUSD", side: "sell", size: 1, price: 1.1, time: closeAt, cliOrdId: "te-man-XRP-20261217061500-mclose" }));
+  const book = closedTradeBook(fills, ledger);
+  const byCoin = Object.fromEntries(book.trips.map((trip) => [trip.coin, trip]));
+  assert.equal(book.trips.length, 4);
+  for (const [, coin, , id] of specs) assert.equal(byCoin[coin].strategy, id, coin);
+  assert.equal(book.trips.some((trip) => trip.coin === "XRP"), false);
+  const rows = applyLiveCloseStats(strategyBoard(null), book.trips);
+  const by = Object.fromEntries(rows.map((row) => [row.id, row]));
+  assert.equal(by.bounce_catch.trades, 1);
+  assert.equal(by.bounce_catch.winRate, 1);
+  assert.equal(by.bounce_catch.pnlAll, 4.5);
+  assert.equal(by.btc_w2b.trades, 1);
+  assert.equal(by.btc_w2b.winRate, 0);
+  assert.equal(by.btc_w2b.pnlAll, -2);
+  assert.equal(by.bounce_catch_v2.trades, 1);
+  assert.equal(by.bounce_catch_v2.pnlAll, 3);
+  assert.equal(by.ema20_reclaim.trades, 1);
+  assert.equal(by.ema20_reclaim.pnlAll, 1.5);
+  assert.equal(by.cap_bounce.trades, 0);
 });

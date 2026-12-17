@@ -194,6 +194,16 @@ test("the last-close column is the most recent past close, never the next one", 
   assert.equal(lastPastClose("lh_daily", Date.parse("2026-12-15T20:00:00Z"), null), null);
   assert.equal(lastPastClose("lh_daily", Date.parse("2026-12-15T20:00:00Z"), Date.parse("2026-12-15T00:00:00Z")), null);
   assert.equal(lastPastClose("lh_daily", Date.parse("2026-12-16T00:30:00Z"), null), Date.parse("2026-12-16T00:00:00Z"));
+  // Bounce catch went live at 19:06 Sofia (17:06Z) on 16 Dec 2026. The 17:00Z hour is before go-live.
+  assert.equal(lastPastClose("bounce_catch", Date.parse("2026-12-16T17:30:00Z"), null), null);
+  assert.equal(lastPastClose("bounce_catch", Date.parse("2026-12-16T17:30:00Z"), Date.parse("2026-12-16T17:00:00Z")), null);
+  assert.equal(lastPastClose("bounce_catch", Date.parse("2026-12-16T18:10:00Z"), null), Date.parse("2026-12-16T18:00:00Z"));
+  // BTC w2b, bounce catch v2, and EMA20 reclaim went live at 08:15 Sofia (06:15Z) on 17 Dec 2026.
+  for (const id of ["btc_w2b", "bounce_catch_v2", "ema20_reclaim"]) {
+    assert.equal(lastPastClose(id, Date.parse("2026-12-17T06:20:00Z"), null), null, id);
+    assert.equal(lastPastClose(id, Date.parse("2026-12-17T06:20:00Z"), Date.parse("2026-12-17T06:00:00Z")), null, id);
+    assert.equal(lastPastClose(id, Date.parse("2026-12-17T07:10:00Z"), null), Date.parse("2026-12-17T07:00:00Z"), id);
+  }
   // RS rotation is dormant until 2099-01-01, so a close is never a miss before then.
   assert.equal(lastPastClose("rs_rot_h5", Date.parse("2026-12-15T12:00:00Z"), null), null);
   assert.equal(lastPastClose("rs_rot_h5", Date.parse("2026-12-15T12:00:00Z"), Date.parse("2026-12-15T00:00:00Z")), null);
@@ -203,19 +213,21 @@ test("the last-close column is the most recent past close, never the next one", 
   assert.equal(lastPastClose("trend_8h", Date.parse("2026-12-03T16:00:00Z"), Date.parse("2026-12-03T16:00:00Z")), Date.parse("2026-12-03T16:00:00Z"));
 });
 
-test("every desk strategy has a feed grid, including the six added tags", () => {
+test("every desk strategy has a feed grid, including the 1h bounce strategies", () => {
   assert.deepEqual([...Object.keys(FEED_GRID)].sort(), STRATEGIES.map((strategy) => strategy.id).sort());
   for (const id of ["adx_brk", "ichi_tk", "div_hbear", "ema50_rej"]) assert.deepEqual(FEED_GRID[id], { mod: 4, off: 0 });
+  for (const id of ["bounce_catch", "btc_w2b", "bounce_catch_v2", "ema20_reclaim"]) assert.deepEqual(FEED_GRID[id], { mod: 1, off: 0 });
   assert.deepEqual(FEED_GRID.lh_daily, { mod: 24, off: 0 });
   assert.deepEqual(FEED_GRID.rs_rot_h5, { mod: 24, off: 0 });
   const health = parseHealth({
     feeds: [
       { key: "adx_brk", close: "2026-12-05T04:00:00Z", printed: "2026-12-05T04:00:04Z", late_s: 4, status: "ok" },
+      { key: "bounce_catch", close: "2026-12-16T18:00:00Z", printed: "2026-12-16T18:00:03Z", late_s: 3, status: "ok" },
       { key: "rs_rot_h5", close: "2026-12-15T00:00:00Z", status: "missed" },
       { key: "not_a_strategy", status: "ok" },
     ],
   });
-  assert.deepEqual(health?.feeds.map((feed) => feed.key), ["adx_brk", "rs_rot_h5"]);
+  assert.deepEqual(health?.feeds.map((feed) => feed.key), ["adx_brk", "bounce_catch", "rs_rot_h5"]);
 });
 
 test("the strip sits beside the strategy table and the page stays fixed", () => {

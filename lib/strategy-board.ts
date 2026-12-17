@@ -23,6 +23,12 @@ export const STRATEGIES = [
   { id: "div_hbear", name: "Div hidden bear" },
   { id: "ema50_rej", name: "EMA50 rejection" },
   { id: "lh_daily", name: "LH daily" },
+  // 1h long-only. Live 19:06 Sofia on 16 Dec 2026. Client order tag bc.
+  { id: "bounce_catch", name: "Bounce catch" },
+  // 1h long-only. Live 08:15 Sofia on 17 Dec 2026. Client order tags w2, b2, er.
+  { id: "btc_w2b", name: "BTC w2b" },
+  { id: "bounce_catch_v2", name: "Bounce catch v2" },
+  { id: "ema20_reclaim", name: "EMA20 reclaim" },
   // Built, but only trades in bull mode. Not live yet.
   { id: "rs_rot_h5", name: "RS rotation (dormant)" },
 ] as const;

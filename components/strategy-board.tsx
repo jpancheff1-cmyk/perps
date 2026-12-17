@@ -26,6 +26,10 @@ export const LABEL: Record<string, string> = {
   div_hbear: "Div hidden bear",
   ema50_rej: "EMA50 rejection",
   lh_daily: "LH daily",
+  bounce_catch: "Bounce catch",
+  btc_w2b: "BTC w2b",
+  bounce_catch_v2: "Bounce catch v2",
+  ema20_reclaim: "EMA20 reclaim",
   rs_rot_h5: "RS rotation (dormant)",
 };
 
