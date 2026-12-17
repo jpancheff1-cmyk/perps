@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { resetRememberedFeesForTests } from "../lib/apex-fee-store.ts";
-import { closeWindow, countedTrades, realizedDays, strategyPanelRows, winTradeTotalText, withSofiaDayStats, type BookTrade } from "../lib/apex-live.ts";
+import { closeWindow, countedTrades, equityTodayPnl, realizedDays, strategyPanelRows, winTradeTotalText, withSofiaDayStats, type BookTrade } from "../lib/apex-live.ts";
 import { strategyBoard } from "../lib/strategy-board.ts";
 import { snapshotClosedTrades } from "../lib/apex-snapshot.ts";
 import { retainKnownFees, volumeFeesForCard, volumeFills, volumeInPeriod, volumeToday } from "../lib/apex-volume.ts";
@@ -63,6 +63,8 @@ test("the win rate total is the selected window's counted closes, including brea
   assert.equal(dash.includes("no data before"), false);
   assert.match(winCard, /winTradeTotalText\(win\)/);
   assert.match(pnlCard, /<PnlCompare period=\{pnlPeriod\} stats=\{pnl\} \/>/);
+  assert.match(pnlCard, /Today: \{todayFigure == null \? "Unavailable"/);
+  assert.match(dash, /const todayFigure = equityTodayPnl\(strategyToday, now\) \?\? pnl\.today;/);
   const volumeCard = dash.slice(dash.indexOf('label="Trading Volume"'), dash.indexOf('label="Active Positions"'));
   assert.equal(volumeCard.includes("winTradeTotalText"), false);
   assert.equal(volumeCard.includes("vs previous {volumePeriod}: unavailable"), false);
@@ -70,6 +72,24 @@ test("the win rate total is the selected window's counted closes, including brea
   const pnl = fs.readFileSync(new URL("../lib/apex-live.ts", import.meta.url), "utf8");
   assert.equal(pnl.includes("no data before"), false);
   assert.match(pnl, /if \(stats\.compare\.kind === "before-book"\) return winTradeTotalText\(stats\);/);
+});
+
+test("Total PnL Today uses the posted futures equity change for this Sofia day", () => {
+  const now = Date.parse("2026-12-17T08:31:00+02:00");
+  const midnight = Date.parse("2026-12-17T00:00:00+02:00");
+  const justBefore = Date.parse("2026-12-16T23:59:59+02:00");
+  assert.equal(equityTodayPnl({ pnl: -120.11, pnlDay: "2026-12-17" }, now), -120.11);
+  assert.equal(equityTodayPnl({ pnl: -120.11, pnlDay: "2026-12-17" }, midnight), -120.11);
+  assert.equal(equityTodayPnl({ pnl: -120.11, pnlDay: null }, now), -120.11);
+  assert.equal(equityTodayPnl({ pnl: 0, pnlDay: "2026-12-17" }, now), 0);
+  assert.equal(equityTodayPnl({ pnl: -120.11, pnlDay: "2026-12-16" }, now), null);
+  assert.equal(equityTodayPnl({ pnl: -1, pnlDay: "2026-12-17" }, justBefore), null);
+  assert.equal(equityTodayPnl({ pnl: Number.NaN, pnlDay: "2026-12-17" }, now), null);
+  assert.equal(equityTodayPnl(null, now), null);
+  const closed = closeWindow([{ closedAt: now - 60_000, pnlUsd: -28.26, strategy: "tsmom" }], now, "24 hours").today;
+  assert.equal(equityTodayPnl({ pnl: -120.11, pnlDay: "2026-12-17" }, now) ?? closed, -120.11);
+  assert.equal(equityTodayPnl({ pnl: null, pnlDay: "2026-12-17" }, now) ?? closed, closed);
+  assert.equal(equityTodayPnl({ pnl: -120.11, pnlDay: "2026-12-16" }, now) ?? closed, closed);
 });
 
 test("volume today uses Sofia midnight and the card's notional, with paper left out", () => {

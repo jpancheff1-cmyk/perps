@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ForceStop } from "@/components/force-stop";
 import { LABEL } from "@/components/strategy-board";
 import { liveClosedTrades, type ApexCloseRow } from "@/lib/apex-closes";
-import { PERIODS, closeWindow, countedTrades, pnlCompareText, sofiaDateLabel, sparkPath, strategyPanelRows, walletRows, winTradeTotalText, type CloseWindow, type Period } from "@/lib/apex-live";
+import { PERIODS, closeWindow, countedTrades, equityTodayPnl, pnlCompareText, sofiaDateLabel, sparkPath, strategyPanelRows, walletRows, winTradeTotalText, type CloseWindow, type Period } from "@/lib/apex-live";
 import { PANEL_CLOSES_SINCE_MS } from "@/lib/closed-window";
 import { volumeInPeriod, volumeToday, type VolumeFill } from "@/lib/apex-volume";
 import { formatPct, formatPrice, formatQty, formatUsd } from "@/lib/format";
@@ -13,7 +13,7 @@ import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
 import { CLIENT_POLL_MS } from "@/lib/poll";
 import { applyLiveCloseStats } from "@/lib/strategy-live-stats";
 import { strategyFromCliOrdIds } from "@/lib/strategy-cid";
-import { formatStrategySignal, formatWinRate, strategyBoard, type StrategyStat } from "@/lib/strategy-board";
+import { formatStrategySignal, formatWinRate, strategyBoard, type StrategyBoardView, type StrategyStat } from "@/lib/strategy-board";
 import { coinFromPerp } from "@/lib/universe";
 import { formatSofiaStamp } from "@/lib/time";
 import type { AccountPayload, DeskPayload, EarnPayload, RecentClose, SpotPayload } from "@/lib/types";
@@ -82,6 +82,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const [spot, setSpot] = useState<SpotPayload | null>(null);
   const [earn, setEarn] = useState<EarnPayload | null>(null);
   const [strategyRows, setStrategyRows] = useState<StrategyStat[] | null>(null);
+  const [strategyToday, setStrategyToday] = useState<StrategyBoardView["today"]>(null);
   const [prices, setPrices] = useState<DeskPayload["tickerPrices"]>([]);
   const [serverTime, setServerTime] = useState<number | null>(null);
   const [deskReady, setDeskReady] = useState(false);
@@ -136,6 +137,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
         setSpot(payload.spot);
         setEarn(payload.earn);
         setStrategyRows(payload.strategyBoard?.rows ?? null);
+        setStrategyToday(payload.strategyBoard?.today ?? null);
         setPrices(payload.tickerPrices ?? []);
         setServerTime(payload.serverTime);
         setArmed(Boolean(payload.forceStopArmed));
@@ -161,6 +163,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const now = serverTime ?? Date.now();
   const book = countedTrades(closes);
   const pnl = closeWindow(book, now, pnlPeriod, PANEL_CLOSES_SINCE_MS);
+  const todayFigure = equityTodayPnl(strategyToday, now) ?? pnl.today;
   const win = closeWindow(book, now, winPeriod, PANEL_CLOSES_SINCE_MS);
   const wallets = walletRows(account, spot, earn);
   const positionBook = account ? withLivePrices(buildOpenFutures(account.positions, account.orders ?? []).rows, prices) : [];
@@ -273,7 +276,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
                 <PnlCompare period={pnlPeriod} stats={pnl} />
                 {pnl.windowLabel ? <div className="muted">{pnl.windowLabel}</div> : null}
                 <div>
-                  Today: {pnl.today == null ? "Unavailable" : <span className={pnl.today >= 0 ? "up" : "down"}>{formatUsd(pnl.today)}</span>}
+                  Today: {todayFigure == null ? "Unavailable" : <span className={todayFigure >= 0 ? "up" : "down"}>{formatUsd(todayFigure)}</span>}
                 </div>
                 <div>{sourceLabel}</div>
               </Stat>

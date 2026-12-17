@@ -52,6 +52,30 @@ export type StoredStrategy = {
   openList: string[];
 };
 
+/** Entries used today, plus the futures equity change since 00:00 Sofia when the box posts it. */
+export type StoredStrategyToday = {
+  entries: number | null;
+  entries_cap: number | null;
+  /** Futures equity now minus equity at 00:00 Sofia. The box also sends this as pnl_equity. */
+  pnl: number | null;
+  equity_now: number | null;
+  equity_midnight: number | null;
+  baseline_source: string | null;
+  /** Sofia calendar day of `pnl`, `YYYY-MM-DD`, when the box sent one. */
+  pnl_day: string | null;
+};
+
+/** Same today block as the desk serves it, with camelCase names. */
+export type StrategyTodayView = {
+  entries: number | null;
+  entriesCap: number | null;
+  pnl: number | null;
+  equityNow: number | null;
+  equityMidnight: number | null;
+  baselineSource: string | null;
+  pnlDay: string | null;
+};
+
 /** Normalized board. generated_at is the ISO string the box sent, when it parsed. */
 export type StoredStrategyBoard = {
   generated_at: string | null;
@@ -59,8 +83,8 @@ export type StoredStrategyBoard = {
   strategies: StoredStrategy[];
   /** Box system-health snapshot. Optional: older posts do not carry it. */
   health?: StrategyHealth | null;
-  /** Entries used today (box rule) and the daily cap. Optional. */
-  today?: { entries: number | null; entries_cap: number | null } | null;
+  /** Entries used today (box rule), the daily cap, and today's equity change. Optional. */
+  today?: StoredStrategyToday | null;
   /** Open box positions with their time stops. Optional. */
   positions?: BoxPosition[];
   /** When the desk received this post (ms, desk clock). Drives "box offline". */
@@ -71,7 +95,7 @@ export type StrategyBoardView = {
   generated_at: string | null;
   rows: StrategyStat[];
   health: StrategyHealth | null;
-  today: { entries: number | null; entriesCap: number | null } | null;
+  today: StrategyTodayView | null;
   receivedAt: number | null;
   /** Open box positions. Optional: older posts do not carry them. */
   positions: BoxPosition[];
@@ -136,11 +160,44 @@ function strategyId(row: Record<string, unknown>) {
   return STRATEGIES.find((strategy) => strategy.id === text || strategy.name.toLowerCase() === text)?.id ?? null;
 }
 
-function parseToday(value: unknown): { entries: number | null; entries_cap: number | null } | null {
+function finiteNumber(raw: unknown): number | null {
+  return typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+}
+
+function optionalText(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const text = raw.trim();
+  return text ? text : null;
+}
+
+function parseToday(value: unknown): StoredStrategyToday | null {
   const row = asRecord(value);
   if (!row) return null;
   const whole = (raw: unknown) => (typeof raw === "number" && Number.isFinite(raw) && raw >= 0 ? Math.round(raw) : null);
-  return { entries: whole(row.entries), entries_cap: whole(row.entries_cap ?? row.entriesCap) };
+  const pnl = finiteNumber(row.pnl);
+  return {
+    entries: whole(row.entries),
+    entries_cap: whole(row.entries_cap ?? row.entriesCap),
+    pnl: pnl ?? finiteNumber(row.pnl_equity ?? row.pnlEquity),
+    equity_now: finiteNumber(row.equity_now ?? row.equityNow),
+    equity_midnight: finiteNumber(row.equity_midnight ?? row.equityMidnight),
+    baseline_source: optionalText(row.baseline_source ?? row.baselineSource),
+    pnl_day: optionalText(row.pnl_day ?? row.pnlDay),
+  };
+}
+
+/** Map a stored today block onto the names `/api/state` returns. Missing equity fields stay null. */
+export function strategyTodayView(today: StoredStrategyToday | null | undefined): StrategyTodayView | null {
+  if (!today) return null;
+  return {
+    entries: today.entries ?? null,
+    entriesCap: today.entries_cap ?? null,
+    pnl: finiteNumber(today.pnl),
+    equityNow: finiteNumber(today.equity_now),
+    equityMidnight: finiteNumber(today.equity_midnight),
+    baselineSource: optionalText(today.baseline_source),
+    pnlDay: optionalText(today.pnl_day),
+  };
 }
 
 /** Light check of the box payload. CamelCase and snake_case field names are both accepted. */

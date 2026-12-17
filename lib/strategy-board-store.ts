@@ -1,6 +1,6 @@
 import fs from "fs";
 import path from "path";
-import { strategyBoard, type StoredStrategyBoard, type StrategyBoardView } from "./strategy-board";
+import { strategyBoard, strategyTodayView, type StoredStrategyBoard, type StrategyBoardView } from "./strategy-board";
 
 const EMPTY: StoredStrategyBoard = { generated_at: null, day_start: null, strategies: [] };
 
@@ -35,7 +35,7 @@ function readStored(): StoredStrategyBoard {
 
 export function readStrategyBoard(): StrategyBoardView {
   const stored = readStored();
-  return { generated_at: stored.generated_at, rows: strategyBoard(stored), health: stored.health ?? null, today: stored.today ? { entries: stored.today.entries, entriesCap: stored.today.entries_cap } : null, receivedAt: stored.received_at ?? null, positions: stored.positions ?? [] };
+  return { generated_at: stored.generated_at, rows: strategyBoard(stored), health: stored.health ?? null, today: strategyTodayView(stored.today), receivedAt: stored.received_at ?? null, positions: stored.positions ?? [] };
 }
 
 export function writeStrategyBoard(board: StoredStrategyBoard) {

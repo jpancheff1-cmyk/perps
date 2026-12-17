@@ -280,6 +280,33 @@ export function sofiaDateLabel(now: number) {
   return new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Sofia", weekday: "long", month: "short", day: "numeric" }).format(new Date(now));
 }
 
+/** Sofia calendar day as `YYYY-MM-DD`, the same form the box posts on `today.pnl_day`. */
+export function sofiaDayKey(now: number): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Sofia",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(now));
+  const pick = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${pick("year")}-${pick("month")}-${pick("day")}`;
+}
+
+/**
+ * Futures equity change since 00:00 Sofia posted by the box.
+ * When `pnlDay` is present it has to be today's Sofia date; a stale day is treated as missing.
+ */
+export function equityTodayPnl(
+  today: { pnl?: number | null; pnlDay?: string | null } | null | undefined,
+  now: number,
+): number | null {
+  const pnl = today?.pnl;
+  if (typeof pnl !== "number" || !Number.isFinite(pnl)) return null;
+  const day = today?.pnlDay?.trim();
+  if (day && day !== sofiaDayKey(now)) return null;
+  return pnl;
+}
+
 export type WalletRow = {
   name: string;
   amount: number | null;
