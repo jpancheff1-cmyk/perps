@@ -38,6 +38,12 @@ export const FEED_GRID: Record<string, { mod: number; off: number }> = {
   ema50_rej: { mod: 4, off: 0 },
   // Daily 00:00 UTC (02:00 Sofia). Live 13:06:31 Sofia on 15 Dec 2026.
   lh_daily: { mod: 24, off: 0 },
+  // Hourly. Live 19:06 Sofia on 16 Dec 2026.
+  bounce_catch: { mod: 1, off: 0 },
+  // Hourly. Live 08:15 Sofia on 17 Dec 2026.
+  btc_w2b: { mod: 1, off: 0 },
+  bounce_catch_v2: { mod: 1, off: 0 },
+  ema20_reclaim: { mod: 1, off: 0 },
   // Daily 00:00 UTC. Dormant (bull mode only): go-live is in the far future.
   rs_rot_h5: { mod: 24, off: 0 },
 };
@@ -62,6 +68,12 @@ const LIVE_FROM: Record<string, number> = {
   ema50_rej: Date.parse("2026-12-15T10:32:14Z"),
   // 13:06:31 Sofia, 15 Dec 2026.
   lh_daily: Date.parse("2026-12-15T11:06:31Z"),
+  // 19:06 Sofia, 16 Dec 2026.
+  bounce_catch: Date.parse("2026-12-16T17:06:00Z"),
+  // 08:15 Sofia, 17 Dec 2026.
+  btc_w2b: Date.parse("2026-12-17T06:15:00Z"),
+  bounce_catch_v2: Date.parse("2026-12-17T06:15:00Z"),
+  ema20_reclaim: Date.parse("2026-12-17T06:15:00Z"),
   // Dormant until bull mode. A close before 2099 is never a miss.
   rs_rot_h5: Date.parse("2099-01-01T00:00:00Z"),
 };

@@ -8,7 +8,7 @@ import { POST as postBoard } from "../app/api/strategy-board/route.ts";
 import { formatStrategySignal, formatWinRate, parseStrategyBoard, strategyBoard, STRATEGIES } from "../lib/strategy-board.ts";
 import { readStrategyBoard, resetStrategyBoardForTests } from "../lib/strategy-board-store.ts";
 
-const NAMES = ["trend (4h)", "bb_fade", "btc_catchup", "trend_8h", "trend_off1", "trend_off2", "trend_off3", "short_lh", "short_fund", "cap_long", "TSMOM short", "TSMOM long", "VWAP rejection", "Donchian 55", "Cap bounce", "ADX breakout", "Ichimoku TK", "Div hidden bear", "EMA50 rejection", "LH daily", "RS rotation (dormant)"];
+const NAMES = ["trend (4h)", "bb_fade", "btc_catchup", "trend_8h", "trend_off1", "trend_off2", "trend_off3", "short_lh", "short_fund", "cap_long", "TSMOM short", "TSMOM long", "VWAP rejection", "Donchian 55", "Cap bounce", "ADX breakout", "Ichimoku TK", "Div hidden bear", "EMA50 rejection", "LH daily", "Bounce catch", "BTC w2b", "Bounce catch v2", "EMA20 reclaim", "RS rotation (dormant)"];
 
 test("equity panel is gone and the merged panel keeps the page fixed", () => {
   const desk = fs.readFileSync(new URL("../components/desk.tsx", import.meta.url), "utf8");
@@ -51,7 +51,7 @@ test("equity panel is gone and the merged panel keeps the page fixed", () => {
   assert.equal(desktop.includes("minmax(0, 1.2fr)"), true);
 
   const table = fs.readFileSync(new URL("../components/strategy-board.tsx", import.meta.url), "utf8");
-  for (const label of ["Strategy", "Open", "Today", "Trades", "Win", "P&L today", "P&L all", "Last signal", "Trend 4h", "BB fade", "BTC catch-up", "Trend 8h", "Trend off1", "Trend off2", "Trend off3", "Short LH", "Short fund", "cap_long", "TSMOM short", "TSMOM long", "VWAP rejection", "Donchian 55", "Cap bounce", "ADX breakout", "Ichimoku TK", "Div hidden bear", "EMA50 rejection", "LH daily", "RS rotation (dormant)"]) {
+  for (const label of ["Strategy", "Open", "Today", "Trades", "Win", "P&L today", "P&L all", "Last signal", "Trend 4h", "BB fade", "BTC catch-up", "Trend 8h", "Trend off1", "Trend off2", "Trend off3", "Short LH", "Short fund", "cap_long", "TSMOM short", "TSMOM long", "VWAP rejection", "Donchian 55", "Cap bounce", "ADX breakout", "Ichimoku TK", "Div hidden bear", "EMA50 rejection", "LH daily", "Bounce catch", "BTC w2b", "Bounce catch v2", "EMA20 reclaim", "RS rotation (dormant)"]) {
     assert.equal(table.includes(label), true, label);
   }
 });
@@ -75,6 +75,10 @@ test("the merged panel lists every strategy and fills only posted numbers", () =
       { name: "Div hidden bear", open: 0, closes_today: 0, win_rate: null, pnl_today: 0, pnl_all: 0 },
       { key: "ema50_rej", open: 2, closes_today: 0, win_rate: null, pnl_today: 0, pnl_all: 0 },
       { key: "lh_daily", open: 0, closesToday: 0, winRate: null, pnlToday: 0, pnlAll: 0, lastSignal: "2026-12-16T00:00:00Z" },
+      { key: "bounce_catch", open: 1, closes_today: 2, win_rate: 0.5, pnl_today: 4.5, pnl_all: 6.25, last_signal: "2026-12-16T18:00:00Z" },
+      { name: "BTC w2b", open: 0, closes_today: 1, win_rate: 0, pnl_today: -2, pnl_all: -2 },
+      { key: "bounce_catch_v2", open: 1, closesToday: 0, winRate: null, pnlToday: 0, pnlAll: 3 },
+      { key: "ema20_reclaim", open: 0, closes_today: 2, win_rate: 0.5, pnl_today: 1, pnl_all: 1, lastSignal: "2026-12-17T07:00:00Z" },
       { key: "rs_rot_h5", open: 0, closes_today: 0, win_rate: null, pnl_today: 0, pnl_all: 0 },
       { key: "not_a_strategy", open: 9 },
     ],
@@ -129,6 +133,29 @@ test("the merged panel lists every strategy and fills only posted numbers", () =
   assert.equal(div.open, 0);
   assert.equal(ema.open, 2);
   assert.equal(lhDaily.lastSignal, Date.parse("2026-12-16T00:00:00Z"));
+  const bounceCatch = rows.find((row) => row.id === "bounce_catch");
+  const w2b = rows.find((row) => row.id === "btc_w2b");
+  const bounceV2 = rows.find((row) => row.id === "bounce_catch_v2");
+  const ema20 = rows.find((row) => row.id === "ema20_reclaim");
+  assert.ok(bounceCatch && w2b && bounceV2 && ema20);
+  assert.equal(bounceCatch.name, "Bounce catch");
+  assert.equal(bounceCatch.open, 1);
+  assert.equal(bounceCatch.closedToday, 2);
+  assert.equal(bounceCatch.winRate, 0.5);
+  assert.equal(bounceCatch.pnlToday, 4.5);
+  assert.equal(bounceCatch.pnlAll, 6.25);
+  assert.equal(bounceCatch.lastSignal, Date.parse("2026-12-16T18:00:00Z"));
+  assert.equal(w2b.name, "BTC w2b");
+  assert.equal(w2b.open, 0);
+  assert.equal(w2b.closedToday, 1);
+  assert.equal(w2b.pnlAll, -2);
+  assert.equal(bounceV2.name, "Bounce catch v2");
+  assert.equal(bounceV2.open, 1);
+  assert.equal(bounceV2.pnlAll, 3);
+  assert.equal(ema20.name, "EMA20 reclaim");
+  assert.equal(ema20.closedToday, 2);
+  assert.equal(ema20.winRate, 0.5);
+  assert.equal(ema20.lastSignal, Date.parse("2026-12-17T07:00:00Z"));
   assert.equal(rotation.name, "RS rotation (dormant)");
   assert.equal(rotation.open, 0);
   assert.equal(rows.some((row) => row.id === "not_a_strategy"), false);
