@@ -16,7 +16,11 @@ test("phone Apex layout uses dvh and leaves the 1280px desktop shell alone", () 
   assert.match(desktop, /\.apex \{[^}]*height:\s*100vh/);
   assert.equal(desktop.includes("100dvh"), false);
   assert.equal(desktop.includes(".nav-toggle"), true);
-  assert.match(desktop, /\.nav-toggle,\s*\.nav-backdrop \{\s*display:\s*none;/);
+  // 18 Dec 2026: desktop menu is a dropdown behind the 3-line button; the page uses the full width.
+  assert.match(desktop, /\.nav-toggle \{[^}]*display:\s*inline-grid/);
+  assert.match(desktop, /\.apex \{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
+  assert.match(desktop, /\.sidebar \{[^}]*position:\s*absolute[^}]*visibility:\s*hidden/);
+  assert.match(desktop, /\.apex\.nav-open \.sidebar \{[^}]*visibility:\s*visible/);
 
   assert.match(phone, /100dvh/);
   assert.match(phone, /min-width:\s*0/);
