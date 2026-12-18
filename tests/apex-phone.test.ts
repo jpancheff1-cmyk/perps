@@ -21,6 +21,8 @@ test("phone Apex layout uses dvh and leaves the 1280px desktop shell alone", () 
   assert.match(desktop, /\.apex \{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
   assert.match(desktop, /\.sidebar \{[^}]*position:\s*absolute[^}]*visibility:\s*hidden/);
   assert.match(desktop, /\.apex\.nav-open \.sidebar \{[^}]*visibility:\s*visible/);
+  // 18 Dec 2026: Open Positions header row is frozen while the rows scroll.
+  assert.match(desktop, /\.table th \{[^}]*position:\s*sticky[^}]*top:\s*0[^}]*background:\s*var\(--card\)/);
 
   assert.match(phone, /100dvh/);
   assert.match(phone, /min-width:\s*0/);
