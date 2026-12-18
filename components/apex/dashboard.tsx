@@ -235,9 +235,9 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
             aria-controls="mission-nav"
             onClick={() => setNavOpen((open) => !open)}
           >
-            {/* 18 Dec 2026: the bot logo replaces the 3 lines, at twice their 16px width. */}
+            {/* 18 Dec 2026: the bot logo (white, black eyes) replaces the 3 lines. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="nav-logo" src="/paperboy.png" alt="" width={32} height={32} draggable={false} />
+            <img className="nav-logo" src="/paperboy-white.png" alt="" width={48} height={48} draggable={false} />
           </button>
           <div className="greet">
             <h1>Crypto Matrix</h1>
