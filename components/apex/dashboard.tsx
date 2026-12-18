@@ -12,6 +12,7 @@ import { formatLeverage, formatPct, formatPrice, formatQty, formatUsd } from "@/
 import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
 import { CLIENT_POLL_MS } from "@/lib/poll";
 import { applyLiveCloseStats } from "@/lib/strategy-live-stats";
+import { localLogo, normalizeCoin } from "@/lib/coin-logos";
 import { positionStrategy } from "@/lib/position-strategy";
 import { formatUsdAmount, positionValue, signedSize, tpSlParts } from "@/lib/position-view";
 import { strategyFromCliOrdIds } from "@/lib/strategy-cid";
@@ -882,7 +883,42 @@ function Tri({ up }: { up: boolean }) {
   );
 }
 
+let coinLogoRequest: Promise<Record<string, string>> | null = null;
+
+/** One request per page load for the logos of coins without a real logo in public/coins. */
+function loadCoinLogos(): Promise<Record<string, string>> {
+  coinLogoRequest ??= fetch("/api/coin-logos", { cache: "no-store" })
+    .then((response) => (response.ok ? response.json() : null))
+    .then((data) => (data && typeof data.logos === "object" && data.logos ? (data.logos as Record<string, string>) : {}))
+    .catch(() => ({}));
+  return coinLogoRequest;
+}
+
+/** Coin logo like on Kraken: a real logo from public/coins, else CoinGecko's, else the letter mark. */
 function CoinMark({ symbol }: { symbol: string }) {
+  const coin = normalizeCoin(symbol);
+  const local = localLogo(coin);
+  const [remote, setRemote] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (local) return;
+    let live = true;
+    loadCoinLogos().then((logos) => {
+      if (live) setRemote(logos[coin] ?? null);
+    });
+    return () => {
+      live = false;
+    };
+  }, [coin, local]);
+  const src = local ?? remote;
+  if (src && !failed) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img className="coin coin-img" src={src} alt="" width={18} height={18} loading="lazy" decoding="async" onError={() => setFailed(true)} />;
+  }
+  return <CoinLetter symbol={coin} />;
+}
+
+function CoinLetter({ symbol }: { symbol: string }) {
   if (symbol === "BTC") {
     return (
       <svg className="coin" viewBox="0 0 18 18" aria-hidden>
