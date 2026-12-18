@@ -15,6 +15,9 @@ import { applyLiveCloseStats } from "@/lib/strategy-live-stats";
 import { logoSources, normalizeCoin } from "@/lib/coin-logos";
 import { positionStrategy } from "@/lib/position-strategy";
 import { formatUsdAmount, positionValue, signedSize, tpSlParts } from "@/lib/position-view";
+import type { BtcdSummary } from "@/lib/btcd";
+import { riskAtStop } from "@/lib/top-strip";
+import { compactUsd, kPrice, type LiqSummary } from "@/lib/liq-clusters";
 import { strategyFromCliOrdIds } from "@/lib/strategy-cid";
 import { STRATEGIES, formatStrategySignal, formatWinRate, strategyBoard, type StrategyBoardView, type StrategyStat } from "@/lib/strategy-board";
 import { coinFromPerp } from "@/lib/universe";
@@ -85,6 +88,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const [earn, setEarn] = useState<EarnPayload | null>(null);
   const [strategyRows, setStrategyRows] = useState<StrategyStat[] | null>(null);
   const [strategyToday, setStrategyToday] = useState<StrategyBoardView["today"]>(null);
+  const [regime, setRegime] = useState<StrategyBoardView["regime"]>(null);
   const [prices, setPrices] = useState<DeskPayload["tickerPrices"]>([]);
   const [serverTime, setServerTime] = useState<number | null>(null);
   const [deskReady, setDeskReady] = useState(false);
@@ -139,6 +143,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
         setEarn(payload.earn);
         setStrategyRows(payload.strategyBoard?.rows ?? null);
         setStrategyToday(payload.strategyBoard?.today ?? null);
+        setRegime(payload.strategyBoard?.regime ?? null);
         setPrices(payload.tickerPrices ?? []);
         setServerTime(payload.serverTime);
         setArmed(Boolean(payload.forceStopArmed));
@@ -254,6 +259,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
               aria-label="Search for BTC, ETH, SOL..."
             />
           </label>
+          <TopStrip prices={prices} regime={regime} positions={positionBook} positionsKnown={positionsKnown} />
           <div className="top-actions">
             <div className="force-slot">
               <ForceStop armed={armed} onDone={() => undefined} />
@@ -663,6 +669,121 @@ function positionStrategyLabel(cids: readonly string[]) {
   if (id === "manual") return "Manual";
   if (!id) return "—";
   return LABEL[id] ?? STRATEGIES.find((row) => row.id === id)?.name ?? id;
+}
+
+const STAGE_TEXT: Record<string, string> = {
+  WATCH: "BTC.D WATCH: dominance rolling over (alt rotation forming)",
+  GO: "BTC.D GO: dominance breakdown (altseason signal)",
+  LATE: "BTC.D LATE: late, euphoric stage of an alt run",
+};
+
+/** Whole dollars from 1,000 up (BTC 89,420), the normal price format below that. */
+function stripPrice(price: number) {
+  return Math.abs(price) >= 1000 ? price.toLocaleString("en-US", { maximumFractionDigits: 0 }) : formatPrice(price);
+}
+
+/** Top strip (18 Dec 2026): BTC, BTC.D, BTC liquidation clusters, regime and $ at risk, in one pill shaped like the search bar. */
+function TopStrip({
+  prices,
+  regime,
+  positions,
+  positionsKnown,
+}: {
+  prices: DeskPayload["tickerPrices"];
+  regime: StrategyBoardView["regime"];
+  positions: ReturnType<typeof buildOpenFutures>["rows"];
+  positionsKnown: boolean;
+}) {
+  const [btcd, setBtcd] = useState<BtcdSummary | null>(null);
+  const [liq, setLiq] = useState<LiqSummary | null>(null);
+  useEffect(() => {
+    let live = true;
+    const poll = <T,>(url: string, key: string, set: (value: T | null) => void, everyMs: number) => {
+      const load = () =>
+        fetch(url, { cache: "no-store" })
+          .then((response) => (response.ok ? response.json() : null))
+          .then((data) => {
+            if (live && data && key in data) set((data[key] as T) ?? null);
+          })
+          .catch(() => undefined);
+      void load();
+      return window.setInterval(load, everyMs);
+    };
+    const ids = [poll<BtcdSummary>("/api/btcd", "btcd", setBtcd, 10 * 60_000), poll<LiqSummary>("/api/liq", "liq", setLiq, 2 * 60_000)];
+    return () => {
+      live = false;
+      ids.forEach((id) => window.clearInterval(id));
+    };
+  }, []);
+  const btc = (prices ?? []).find((row) => row.symbol === "PF_XBTUSD");
+  const risk = riskAtStop(positions, null);
+  const atRisk = risk.longUsd + risk.shortUsd;
+  const regimeText = regime ? `${regime.label[0].toUpperCase()}${regime.label.slice(1)}` : "—";
+  const bullMode = regime?.mode === "bull";
+  const liqLine = (c: LiqSummary["above"]) => (c ? `${kPrice(c.low)}–${kPrice(c.high)} ${compactUsd(c.usd)} (${c.distPct >= 0 ? "+" : ""}${c.distPct.toFixed(1)}%)` : "none");
+  const liqTitle = liq
+    ? [
+        `BTC liquidation clusters, Hyperliquid on-chain liquidation prices (largest ${liq.wallets} accounts, ${liq.positions} BTC positions), within ±${liq.rangePct}% of ${stripPrice(liq.mark)}.`,
+        `Shorts liquidated above: ${compactUsd(liq.totalAbove)} in total; biggest bands ${liq.topAbove.map(liqLine).join(", ") || "none"}.`,
+        `Longs liquidated below: ${compactUsd(liq.totalBelow)} in total; biggest bands ${liq.topBelow.map(liqLine).join(", ") || "none"}.`,
+        `Updated ${liq.updatedAt.slice(11, 16)} UTC. Other exchanges are not included.`,
+      ].join("\n")
+    : "BTC liquidation clusters unavailable (Hyperliquid did not answer)";
+  return (
+    <div className="top-strip" aria-label="BTC, dominance, liquidation clusters, regime and risk">
+      <span className="ts-item">
+        <span className="ts-label">BTC</span>
+        <span className="ts-value">{btc ? stripPrice(btc.price) : "—"}</span>
+        {btc?.change24 != null ? <span className={`ts-chg ${btc.change24 >= 0 ? "up" : "down"}`}>{formatPct(btc.change24, 1)}</span> : null}
+      </span>
+      <span className="ts-item" title={btcd ? `CoinMarketCap BTC dominance, close ${btcd.day}${btcd.stage ? ` · ${STAGE_TEXT[btcd.stage]} since ${btcd.stageSince}` : ""}` : "BTC dominance unavailable"}>
+        {btcd?.stage ? <i className={`ts-dot ts-${btcd.stage.toLowerCase()}`} /> : null}
+        <span className="ts-label">BTC.D</span>
+        <span className="ts-value">{btcd ? `${btcd.btcD.toFixed(1)}%` : "—"}</span>
+        {btcd?.change7d != null ? (
+          <span className={`ts-chg ${btcd.change7d <= 0 ? "down" : "up"}`}>
+            {btcd.change7d <= 0 ? "▼" : "▲"}
+            {Math.abs(btcd.change7d).toFixed(1)}
+          </span>
+        ) : null}
+      </span>
+      <i className="ts-sep" />
+      <span className="ts-item ts-liq" title={liqTitle}>
+        <span className="ts-label">Liq</span>
+        {liq ? (
+          <>
+            <span className="up" aria-label="Biggest short liquidation cluster above the price">
+              ▲ <span className="ts-value">{liq.above ? kPrice(liq.above.price) : "—"}</span> {liq.above ? <span className="ts-amt">{compactUsd(liq.above.usd)}</span> : null}
+            </span>
+            <span className="down" aria-label="Biggest long liquidation cluster below the price">
+              ▼ <span className="ts-value">{liq.below ? kPrice(liq.below.price) : "—"}</span> {liq.below ? <span className="ts-amt">{compactUsd(liq.below.usd)}</span> : null}
+            </span>
+          </>
+        ) : (
+          <span className="ts-value">—</span>
+        )}
+      </span>
+      <i className="ts-sep" />
+      <span className="ts-item ts-regime" title={regime ? `Daily regime label${regime.day ? ` for ${regime.day}` : ""}; bull mode ${bullMode ? "on" : "off"}` : "The box does not send its regime label yet"}>
+        <span className="ts-label">Regime</span>
+        <span className="ts-value">{regimeText}</span>
+        {bullMode ? <span className="ts-tag">bull mode</span> : null}
+      </span>
+      <i className="ts-sep" />
+      <span
+        className="ts-item"
+        title={
+          positionsKnown
+            ? `Lost if every open position hit its stop (or trailing stop) from the mark: longs $${risk.longUsd.toFixed(2)}, shorts $${risk.shortUsd.toFixed(2)}.${risk.noStop ? ` ${risk.noStop} position${risk.noStop === 1 ? " has" : "s have"} no stop and ${risk.noStop === 1 ? "is" : "are"} not in this total.` : ""}`
+            : "Positions unavailable"
+        }
+      >
+        <span className="ts-label">At risk</span>
+        <span className="ts-value">{positionsKnown ? formatUsdAmount(atRisk) : "—"}</span>
+        {positionsKnown && risk.noStop > 0 ? <span className="down">+{risk.noStop} no stop</span> : null}
+      </span>
+    </div>
+  );
 }
 
 function openCounts(rows: ReturnType<typeof buildOpenFutures>["rows"]) {

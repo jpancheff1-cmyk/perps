@@ -272,7 +272,7 @@ html:has(.apex-root) body {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 320px;
+  width: 260px;
   height: 38px;
   padding: 0 14px;
   border-radius: 999px;
@@ -296,6 +296,118 @@ html:has(.apex-root) body {
 
 .search input::placeholder {
   color: #8d8f96;
+}
+
+/* Top strip (18 Dec 2026): BTC | BTC.D | BTC liquidation clusters | regime | $ at risk, in a pill shaped like
+   the search bar. On narrower screens regime goes first, then the cluster $ amounts, the clusters, and the % changes;
+   hidden on the phone layout. */
+.top-strip {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #262626;
+  border: 1px solid #343434;
+  color: #9a9ca3;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.ts-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ts-label {
+  color: #8d8f96;
+}
+
+.ts-value {
+  color: #f4f5f6;
+  font-weight: 600;
+}
+
+.ts-tag {
+  padding: 0 6px;
+  border-radius: 4px;
+  background: rgba(26, 214, 160, 0.14);
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 17px;
+}
+
+.ts-sep {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  background: #3a3a3a;
+}
+
+.ts-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.ts-watch {
+  background: #f5c84c;
+}
+
+.ts-go {
+  background: var(--green);
+  box-shadow: 0 0 0 3px rgba(26, 214, 160, 0.18);
+}
+
+.ts-late {
+  background: #ff9f43;
+}
+
+.top-strip .up {
+  color: var(--green);
+}
+
+.top-strip .down {
+  color: var(--red);
+}
+
+.ts-liq > .up,
+.ts-liq > .down {
+  margin-left: 3px;
+}
+
+@media (max-width: 1699px) {
+  .ts-regime,
+  .ts-regime + .ts-sep {
+    display: none;
+  }
+}
+
+@media (max-width: 1519px) {
+  .ts-liq .ts-amt {
+    display: none;
+  }
+}
+
+@media (max-width: 1429px) {
+  .ts-liq,
+  .ts-liq + .ts-sep {
+    display: none;
+  }
+}
+
+@media (max-width: 1299px) {
+  .top-strip .ts-chg {
+    display: none;
+  }
 }
 
 .top-actions {
@@ -1851,6 +1963,10 @@ html:has(.apex-root) body {
     grid-area: live;
     justify-self: end;
     margin-left: 0;
+  }
+
+  .top-strip {
+    display: none;
   }
 
   .card {
