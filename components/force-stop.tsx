@@ -21,13 +21,18 @@ export function ForceStop({ armed, onDone, companion, compact = false }: { armed
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
       });
-      const payload = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; positions?: { ok: boolean }[]; cancel?: { ok: boolean } } | null;
+      const payload = (await response.json().catch(() => null)) as { ok?: boolean; error?: string; positions?: { ok: boolean }[]; cancel?: { ok: boolean }; remaining?: string[] } | null;
       if (!response.ok || !payload?.ok) {
         setMessage(payload?.error || "Force stop did not run.");
         return;
       }
       const closed = payload.positions?.filter((position) => position.ok).length ?? 0;
-      setMessage(payload.cancel?.ok ? `Orders cancelled. ${closed} positions closed.` : `Cancel reported a problem. ${closed} positions closed.`);
+      const left = payload.remaining ?? [];
+      setMessage(
+        left.length
+          ? `${closed} positions closed. STILL OPEN: ${left.join(", ")}. Close them on Kraken.`
+          : `All ${closed} positions closed.${payload.cancel?.ok ? " Orders cancelled." : " Cancelling orders reported a problem."}`,
+      );
       onDone();
     } catch {
       setMessage("Force stop did not run.");
