@@ -73,7 +73,6 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const [ring, setRing] = useState(false);
   const [bell, setBell] = useState(false);
   const [navOpen, setNavOpen] = useState(false);
-  const [phoneLayout, setPhoneLayout] = useState(false);
   const [closes, setCloses] = useState(initialCloses);
   const [live, setLive] = useState(liveCloses);
   const [fills, setFills] = useState<VolumeFill[] | null>(initialFills);
@@ -95,8 +94,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   useEffect(() => {
     const media = window.matchMedia(PHONE_LAYOUT);
     const apply = () => {
-      setPhoneLayout(media.matches);
-      if (!media.matches) setNavOpen(false);
+      setNavOpen(false);
     };
     apply();
     media.addEventListener("change", apply);
@@ -181,7 +179,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
 
   return (
     <div className={navOpen ? "apex nav-open" : "apex"} data-desk-ready={deskReady ? "true" : "false"} data-close-source={live ? "live" : "snapshot"}>
-      <aside className="sidebar" id="mission-nav" inert={phoneLayout && !navOpen ? true : undefined} aria-hidden={phoneLayout && !navOpen ? true : undefined}>
+      <aside className="sidebar" id="mission-nav" inert={!navOpen ? true : undefined} aria-hidden={!navOpen ? true : undefined}>
         <div className="brand">
           <Logo />
           <span>Mission Control</span>
@@ -223,7 +221,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
           </div>
         </nav>
       </aside>
-      {phoneLayout && navOpen ? (
+      {navOpen ? (
         <button type="button" className="nav-backdrop" aria-label="Close menu" onClick={() => setNavOpen(false)} />
       ) : null}
       <div className="main">
