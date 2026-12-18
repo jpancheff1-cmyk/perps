@@ -302,6 +302,7 @@ export function demoDesk(now = Date.now()): DeskPayload {
       today: null,
       positions: [],
       regime: { label: "bull", mode: "normal", overlay: "neutral", day: null },
+      caps: { total: 100, longs: 50, shorts: 30 },
       receivedAt: now,
     },
     signals: demoSignals(now),
