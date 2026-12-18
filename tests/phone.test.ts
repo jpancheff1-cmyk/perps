@@ -13,7 +13,9 @@ test("phone layout keeps the viewport, a closable dock, and a lighter background
   assert.match(layout, /width:\s*"device-width"/);
   assert.match(layout, /initialScale:\s*1/);
   assert.match(layout, /viewportFit:\s*"cover"/);
-  assert.match(layout, /JetBrains_Mono\(/);
+  // 18 Dec 2026: Inter is the only font.
+  assert.match(layout, /Inter\(/);
+  assert.equal(/IBM_Plex_Sans|JetBrains_Mono|Plus_Jakarta_Sans/.test(layout), false);
   assert.equal(layout.includes("Roboto"), false);
 
   const desk = read("components/desk.tsx");
