@@ -1160,10 +1160,6 @@ html:has(.apex-root) body {
   font-size: 12px;
 }
 
-.positions-table td.pos-liq {
-  color: #f0b45a;
-}
-
 .positions-table .muted {
   color: var(--muted);
 }
