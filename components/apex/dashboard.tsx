@@ -12,7 +12,7 @@ import { formatLeverage, formatPct, formatPrice, formatQty, formatUsd } from "@/
 import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
 import { CLIENT_POLL_MS } from "@/lib/poll";
 import { applyLiveCloseStats } from "@/lib/strategy-live-stats";
-import { localLogo, normalizeCoin } from "@/lib/coin-logos";
+import { logoSources, normalizeCoin } from "@/lib/coin-logos";
 import { positionStrategy } from "@/lib/position-strategy";
 import { formatUsdAmount, positionValue, signedSize, tpSlParts } from "@/lib/position-view";
 import { strategyFromCliOrdIds } from "@/lib/strategy-cid";
@@ -883,37 +883,15 @@ function Tri({ up }: { up: boolean }) {
   );
 }
 
-let coinLogoRequest: Promise<Record<string, string>> | null = null;
-
-/** One request per page load for the logos of coins without a real logo in public/coins. */
-function loadCoinLogos(): Promise<Record<string, string>> {
-  coinLogoRequest ??= fetch("/api/coin-logos", { cache: "no-store" })
-    .then((response) => (response.ok ? response.json() : null))
-    .then((data) => (data && typeof data.logos === "object" && data.logos ? (data.logos as Record<string, string>) : {}))
-    .catch(() => ({}));
-  return coinLogoRequest;
-}
-
-/** Coin logo like on Kraken: a real logo from public/coins, else CoinGecko's, else the letter mark. */
+/** Coin logo like on Kraken: CoinMarketCap's logo, else a real logo in public/coins, else the letter mark. */
 function CoinMark({ symbol }: { symbol: string }) {
   const coin = normalizeCoin(symbol);
-  const local = localLogo(coin);
-  const [remote, setRemote] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (local) return;
-    let live = true;
-    loadCoinLogos().then((logos) => {
-      if (live) setRemote(logos[coin] ?? null);
-    });
-    return () => {
-      live = false;
-    };
-  }, [coin, local]);
-  const src = local ?? remote;
-  if (src && !failed) {
+  const sources = logoSources(coin);
+  const [attempt, setAttempt] = useState(0);
+  const src = sources[attempt];
+  if (src) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img className="coin coin-img" src={src} alt="" width={18} height={18} loading="lazy" decoding="async" onError={() => setFailed(true)} />;
+    return <img key={src} className="coin coin-img" src={src} alt="" width={18} height={18} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setAttempt((n) => n + 1)} />;
   }
   return <CoinLetter symbol={coin} />;
 }
