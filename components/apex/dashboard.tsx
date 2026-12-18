@@ -14,7 +14,7 @@ import { CLIENT_POLL_MS } from "@/lib/poll";
 import { applyLiveCloseStats } from "@/lib/strategy-live-stats";
 import { logoSources, normalizeCoin } from "@/lib/coin-logos";
 import { positionStrategy } from "@/lib/position-strategy";
-import { formatUsdAmount, positionValue, signedSize, tpSlParts } from "@/lib/position-view";
+import { estimateLiquidations, formatUsdAmount, positionValue, signedSize, tpSlParts } from "@/lib/position-view";
 import { strategyFromCliOrdIds } from "@/lib/strategy-cid";
 import { STRATEGIES, formatStrategySignal, formatWinRate, strategyBoard, type StrategyBoardView, type StrategyStat } from "@/lib/strategy-board";
 import { coinFromPerp } from "@/lib/universe";
@@ -169,6 +169,8 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const wallets = walletRows(account, spot, earn);
   const positionBook = account ? withLivePrices(buildOpenFutures(account.positions, account.orders ?? []).rows, prices) : [];
   const positionsKnown = Boolean(account && (account.connected || account.staleAt));
+  // Kraken's REST positions carry no liquidation price on a multi-collateral account, so estimate one (cross margin).
+  const liqEstimates = estimateLiquidations(positionBook, account?.portfolioValue, account?.maintenanceMargin);
   const openCount = positionsKnown ? positionBook.length : null;
   const longCount = positionBook.filter((row) => row.side === "long").length;
   const shortCount = positionBook.filter((row) => row.side === "short").length;
@@ -347,6 +349,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
               live={live}
               positions={positionBook}
               positionsKnown={positionsKnown}
+              liqEstimates={liqEstimates}
               wallets={wallets}
               strategies={strategies}
               now={now}
@@ -374,6 +377,7 @@ function Board({
   live,
   positions,
   positionsKnown,
+  liqEstimates,
   wallets,
   strategies,
   now,
@@ -383,6 +387,7 @@ function Board({
   live: boolean;
   positions: ReturnType<typeof buildOpenFutures>["rows"];
   positionsKnown: boolean;
+  liqEstimates: Map<string, number | null>;
   wallets: ReturnType<typeof walletRows>;
   strategies: StrategyStat[];
   now: number;
@@ -469,7 +474,9 @@ function Board({
                       <td>{formatUsdAmount(positionValue(row.size, row.mark))}</td>
                       <td>{formatPrice(row.entry)}</td>
                       <td>{formatPrice(row.mark)}</td>
-                      <td className="pos-liq">{row.liquidation != null && row.liquidation > 0 ? formatPrice(row.liquidation) : "—"}</td>
+                      <td className="pos-liq">
+                        <LiqCell kraken={row.liquidation} estimate={liqEstimates.has(row.id) ? liqEstimates.get(row.id)! : undefined} />
+                      </td>
                       <td>{formatUsdAmount(row.margin)}</td>
                       <td className={`pnl ${tone}`}>
                         <span className="pos-two">
@@ -665,6 +672,20 @@ function positionStrategyLabel(cids: readonly string[]) {
   if (id === "manual") return "Manual";
   if (!id) return "—";
   return LABEL[id] ?? STRATEGIES.find((row) => row.id === id)?.name ?? id;
+}
+
+/** Liq. price cell: Kraken's own figure when it sends one, else the cross-margin estimate ("≈"), else "None" / "—". */
+function LiqCell({ kraken, estimate }: { kraken: number | null; estimate: number | null | undefined }) {
+  if (kraken != null && kraken > 0) return <>{formatPrice(kraken)}</>;
+  if (estimate === undefined) return <span className="muted">—</span>;
+  if (estimate === null) {
+    return (
+      <span className="muted" title="This coin alone cannot liquidate the account: equity covers it falling to zero">
+        None
+      </span>
+    );
+  }
+  return <span title="Estimate: the price at which, if only this coin moved, account equity would fall to the maintenance margin (cross margin)">≈ {formatPrice(estimate)}</span>;
 }
 
 function openCounts(rows: ReturnType<typeof buildOpenFutures>["rows"]) {
