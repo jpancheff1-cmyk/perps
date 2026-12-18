@@ -17,7 +17,7 @@ import { positionStrategy } from "@/lib/position-strategy";
 import { formatUsdAmount, positionValue, signedSize, tpSlParts } from "@/lib/position-view";
 import type { BtcdSummary } from "@/lib/btcd";
 import { riskAtStop } from "@/lib/top-strip";
-import { compactUsd, kPrice, type LiqSummary } from "@/lib/liq-clusters";
+import { compactUsd, kPrice, snapshotAgeMin, STALE_MIN, type LiqSummary } from "@/lib/liq-clusters";
 import { strategyFromCliOrdIds } from "@/lib/strategy-cid";
 import { DEFAULT_CAPS, STRATEGIES, formatStrategySignal, formatWinRate, strategyBoard, type StrategyBoardView, type StrategyStat } from "@/lib/strategy-board";
 import { coinFromPerp } from "@/lib/universe";
@@ -708,7 +708,8 @@ function TopStrip({
         fetch(url, { cache: "no-store" })
           .then((response) => (response.ok ? response.json() : null))
           .then((data) => {
-            if (live && data && key in data) set((data[key] as T) ?? null);
+            // keep the last good value: a failed or empty answer never blanks the strip
+            if (live && data && data[key] != null) set(data[key] as T);
           })
           .catch(() => undefined);
       void load();
@@ -736,14 +737,17 @@ function TopStrip({
     caps ? "Caps read from the box (kx.py)." : "Caps are kx.py's values of 18 Dec 2026 until the box sends its own.",
   ].join("\n");
   const liqLine = (c: LiqSummary["above"]) => (c ? `${kPrice(c.low)}–${kPrice(c.high)} ${compactUsd(c.usd)} (${c.distPct >= 0 ? "+" : ""}${c.distPct.toFixed(1)}%)` : "none");
+  const liqAge = liq ? snapshotAgeMin(liq, Date.now()) : null;
+  const liqStale = liqAge != null && liqAge > STALE_MIN;
   const liqTitle = liq
     ? [
+        ...(liqStale ? [`Last updated ${liqAge} min ago: Hyperliquid has not answered since, showing the last snapshot.`] : []),
         `BTC liquidation clusters from Hyperliquid's on-chain liquidation prices: ${liq.wallets} accounts (the largest plus the most active), ${liq.btcPositions} open BTC positions, ${liq.positions} with a liquidation price; bands within ±${liq.rangePct}% of ${stripPrice(liq.mark)}.`,
         `Shorts liquidated above: ${compactUsd(liq.totalAbove)} in total; biggest bands ${liq.topAbove.map(liqLine).join(", ") || "none"}.`,
         `Longs liquidated below: ${compactUsd(liq.totalBelow)} in total; biggest bands ${liq.topBelow.map(liqLine).join(", ") || "none"}.`,
         `Updated ${liq.updatedAt.slice(11, 16)} UTC. Other exchanges are not included.`,
       ].join("\n")
-    : "BTC liquidation clusters unavailable (Hyperliquid did not answer)";
+    : "Building the first BTC liquidation snapshot (about 3 minutes)";
   return (
     <div className="top-strip" aria-label="BTC, dominance, liquidation clusters, regime, open positions and risk">
       <span className="ts-item">
@@ -763,7 +767,7 @@ function TopStrip({
         ) : null}
       </span>
       <i className="ts-sep" />
-      <span className="ts-item ts-liq" title={liqTitle}>
+      <span className={`ts-item ts-liq${liqStale ? " ts-stale" : ""}`} title={liqTitle}>
         <span className="ts-label">Liq</span>
         {liq ? (
           <>
