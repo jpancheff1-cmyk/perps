@@ -23,7 +23,7 @@ test("phone layout keeps the viewport, a closable dock, and a lighter background
   assert.equal(desk.includes(">DEMO<"), false);
   assert.equal(desk.includes("pspspsps"), false);
   assert.equal(desk.includes(">PS<"), false);
-  assert.match(desk, /Mission Control/);
+  assert.match(desk, /Crypto Matrix Smart Stream One/);
   assert.equal(desk.includes("State-space"), false);
   assert.equal(desk.includes("Decision trace"), false);
   assert.equal(desk.includes('placeholder="SEARCH"'), false);

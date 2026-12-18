@@ -70,7 +70,7 @@ export function ForceStop({ armed, onDone, companion, compact = false }: { armed
     return (
       <div className={shell}>
         <button type="button" disabled className={`${face} cursor-not-allowed bg-[#7f1d1d] text-white/70`}>
-          {compact ? "STOP" : "FORCE STOP"}
+          FORCE STOP
         </button>
         {companion}
       </div>
@@ -89,7 +89,7 @@ export function ForceStop({ armed, onDone, companion, compact = false }: { armed
           aria-describedby="force-stop-hold"
           className={`${face} touch-none text-white ${holding ? "bg-[#ef4444]" : "bg-[#dc2626]"}`}
         >
-          {holding ? "HOLD" : compact ? "STOP" : "FORCE STOP"}
+          {holding ? "HOLD" : "FORCE STOP"}
         </button>
         {companion}
       </div>
