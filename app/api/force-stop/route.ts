@@ -17,17 +17,20 @@ export async function POST(request: NextRequest) {
     const closed = result.positions.filter((position) => position.ok).map((position) => position.symbol);
     const failed = result.positions.filter((position) => !position.ok);
     const summary = [
-      result.cancel.ok ? "Cancelled open orders." : `Cancel failed: ${result.cancel.error ?? "unknown"}.`,
-      closed.length ? `Closed ${closed.join(", ")}.` : "No position was closed.",
+      closed.length ? `Closed ${closed.join(", ")} in one batch.` : "No position was closed.",
       failed.length ? `Failed ${failed.map((position) => `${position.symbol}: ${position.error ?? "error"}`).join("; ")}.` : "",
+      result.remaining.length ? `STILL OPEN: ${result.remaining.join(", ")}.` : "",
+      result.cancel.ok ? "Cancelled open orders." : `Cancel failed: ${result.cancel.error ?? "unknown"}.`,
     ]
       .filter(Boolean)
       .join(" ");
     logForceStop(summary);
+    console.log(`[force-stop] ${summary}`);
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Force stop failed.";
     logForceStop(message);
+    console.warn(`[force-stop] failed: ${message.replace(/APIKey|Authent|secret/gi, "credentials")}`);
     return NextResponse.json({ ok: false, error: message.replace(/APIKey|Authent|secret/gi, "credentials") }, { status: 502 });
   }
 }
