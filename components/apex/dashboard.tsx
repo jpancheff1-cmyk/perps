@@ -750,7 +750,7 @@ function TopStrip({
     : "Building the first BTC liquidation snapshot (about 3 minutes)";
   return (
     <div className="top-strip" aria-label="BTC, dominance, liquidation clusters, regime, open positions and risk">
-      <span className="ts-item">
+      <span className="ts-item ts-btc">
         <span className="ts-label">BTC</span>
         <span className="ts-value">{btc ? stripPrice(btc.price) : "—"}</span>
         {btc?.change24 != null ? <span className={`ts-chg ${btc.change24 >= 0 ? "up" : "down"}`}>{formatPct(btc.change24, 1)}</span> : null}
@@ -795,7 +795,7 @@ function TopStrip({
       </span>
       <i className="ts-sep" />
       <span
-        className="ts-item"
+        className="ts-item ts-risk"
         title={
           positionsKnown
             ? `Lost if every open position hit its stop (or trailing stop) from the mark: longs $${risk.longUsd.toFixed(2)}, shorts $${risk.shortUsd.toFixed(2)}.${risk.noStop ? ` ${risk.noStop} position${risk.noStop === 1 ? " has" : "s have"} no stop and ${risk.noStop === 1 ? "is" : "are"} not in this total.` : ""}`
