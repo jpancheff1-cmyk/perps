@@ -1056,6 +1056,17 @@ html:has(.apex-root) body {
   flex: none;
 }
 
+/* Open Positions: which strategy opened the trade (18 Dec 2026). */
+.pos-strategy {
+  color: #c6c7cc;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.pos-strategy.unknown {
+  color: var(--muted);
+}
+
 .side {
   display: inline-flex;
   min-width: 52px;
