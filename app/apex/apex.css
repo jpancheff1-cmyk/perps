@@ -379,6 +379,10 @@ html:has(.apex-root) body {
   color: var(--red);
 }
 
+.top-strip .ts-stale {
+  opacity: 0.5;
+}
+
 .top-strip .ts-warn {
   color: #f5c84c;
 }

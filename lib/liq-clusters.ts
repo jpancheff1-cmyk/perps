@@ -34,7 +34,7 @@ export const BY_VALUE = 200;
 export const BY_VOLUME = 400;
 const MIN_ACCOUNT_USD = 10_000;
 
-const num = (value: unknown) => {
+export const num = (value: unknown) => {
   const n = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
   return Number.isFinite(n) ? n : null;
 };
@@ -156,108 +156,21 @@ export function compactUsd(usd: number) {
   return `$${usd.toFixed(0)}`;
 }
 
-// ---- server side: fetch + cache (Node runtime only) ----
-
-const HL_INFO = "https://api.hyperliquid.xyz/info";
-const HL_LEADERBOARD = "https://stats-data.hyperliquid.xyz/Mainnet/leaderboard";
-const WALLETS_TTL = 12 * 3_600_000;
-const LEVELS_TTL = 5 * 60_000;
-const FAIL_TTL = 2 * 60_000;
-const CONCURRENCY = 4;
-const PER_WORKER_GAP_MS = 800; // 4 workers -> about 5 requests/s, 600 weight/min, half Hyperliquid's 1200/min per IP
-
-let wallets: { list: string[]; at: number } | null = null;
-let cache: { value: LiqSummary | null; at: number; ok: boolean } | null = null;
-let inflight: Promise<LiqSummary | null> | null = null;
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function info(body: unknown, retry = true): Promise<unknown> {
-  const response = await fetch(HL_INFO, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(body),
-    cache: "no-store",
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (response.status === 429 && retry) {
-    await sleep(3_000);
-    return info(body, false);
-  }
-  if (!response.ok) throw new Error(`hyperliquid info ${response.status}`);
-  return response.json();
+/** A saved snapshot read back from disk: the shape is checked, anything else is treated as no snapshot. */
+export function asLiqSummary(value: unknown): LiqSummary | null {
+  const v = value as Partial<LiqSummary> | null;
+  if (!v || typeof v !== "object") return null;
+  const finite = (x: unknown) => typeof x === "number" && Number.isFinite(x);
+  if (!finite(v.mark) || !finite(v.step) || !finite(v.totalAbove) || !finite(v.totalBelow) || typeof v.updatedAt !== "string") return null;
+  if (!Array.isArray(v.topAbove) || !Array.isArray(v.topBelow) || Number.isNaN(Date.parse(v.updatedAt))) return null;
+  return v as LiqSummary;
 }
 
-async function loadWallets() {
-  if (wallets && Date.now() - wallets.at < WALLETS_TTL && wallets.list.length) return wallets.list;
-  const response = await fetch(HL_LEADERBOARD, { cache: "no-store", signal: AbortSignal.timeout(90_000) });
-  if (!response.ok) throw new Error(`hyperliquid leaderboard ${response.status}`);
-  const list = pickWallets(await response.json());
-  if (!list.length) throw new Error("hyperliquid leaderboard: no accounts");
-  wallets = { list, at: Date.now() };
-  return list;
+/** Snapshot age in whole minutes at `now` (null when the time is unreadable). */
+export function snapshotAgeMin(summary: Pick<LiqSummary, "updatedAt">, now: number) {
+  const at = Date.parse(summary.updatedAt);
+  return Number.isFinite(at) ? Math.max(0, Math.floor((now - at) / 60_000)) : null;
 }
 
-async function build(): Promise<LiqSummary | null> {
-  const started = Date.now();
-  const [mids, list] = await Promise.all([info({ type: "allMids" }), loadWallets()]);
-  const mark = num((mids as Record<string, unknown>)?.BTC);
-  if (mark == null || mark <= 0) throw new Error("hyperliquid allMids: no BTC");
-  const positions: LiqPosition[] = [];
-  let btcPositions = 0;
-  let answered = 0;
-  let failed = "";
-  let next = 0;
-  const worker = async () => {
-    while (next < list.length) {
-      const user = list[next++];
-      try {
-        const state = await info({ type: "clearinghouseState", user });
-        positions.push(...btcLiqPositions(state));
-        btcPositions += countCoin(state);
-        answered += 1;
-      } catch (error) {
-        // one account failing does not sink the snapshot
-        failed = error instanceof Error ? error.message : String(error);
-      }
-      await sleep(PER_WORKER_GAP_MS);
-    }
-  };
-  await Promise.all(Array.from({ length: CONCURRENCY }, worker));
-  if (answered < list.length / 2) throw new Error(`hyperliquid: only ${answered}/${list.length} accounts answered (${failed})`);
-  const levels = clusterLevels(positions, mark);
-  const inRange = levels.topAbove.length + levels.topBelow.length;
-  console.log(
-    `[liq-clusters] mark ${mark} accounts ${answered}/${list.length} btc positions ${btcPositions} with liq price ${positions.length} ` +
-      `bands in range ${inRange} above ${levels.totalAbove.toFixed(0)} below ${levels.totalBelow.toFixed(0)} in ${Date.now() - started} ms${failed ? ` last error: ${failed}` : ""}`,
-  );
-  return { mark, rangePct: RANGE_PCT, positions: positions.length, btcPositions, wallets: answered, updatedAt: new Date().toISOString(), ...levels };
-}
-
-function refresh() {
-  if (!inflight) {
-    inflight = build()
-      .then((value) => {
-        cache = { value, at: Date.now(), ok: true };
-        return value;
-      })
-      .catch((error) => {
-        console.warn("[liq-clusters]", error instanceof Error ? error.message : error);
-        // keep the last good snapshot on screen; retry sooner
-        cache = { value: cache?.value ?? null, at: Date.now(), ok: false };
-        return cache.value;
-      })
-      .finally(() => {
-        inflight = null;
-      });
-  }
-  return inflight;
-}
-
-/** Last snapshot at once if there is one (refreshing in the background when stale), else waits for the first. */
-export async function getLiqClusters(): Promise<LiqSummary | null> {
-  if (!cache) return refresh();
-  const ttl = cache.ok ? LEVELS_TTL : FAIL_TTL;
-  if (Date.now() - cache.at >= ttl) void refresh();
-  return cache.value;
-}
+/** Older than this the strip greys the clusters out and the hover says how old they are. */
+export const STALE_MIN = 20;
