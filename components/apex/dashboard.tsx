@@ -12,8 +12,9 @@ import { formatPct, formatPrice, formatQty, formatUsd } from "@/lib/format";
 import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
 import { CLIENT_POLL_MS } from "@/lib/poll";
 import { applyLiveCloseStats } from "@/lib/strategy-live-stats";
+import { positionStrategy } from "@/lib/position-strategy";
 import { strategyFromCliOrdIds } from "@/lib/strategy-cid";
-import { formatStrategySignal, formatWinRate, strategyBoard, type StrategyBoardView, type StrategyStat } from "@/lib/strategy-board";
+import { STRATEGIES, formatStrategySignal, formatWinRate, strategyBoard, type StrategyBoardView, type StrategyStat } from "@/lib/strategy-board";
 import { coinFromPerp } from "@/lib/universe";
 import { formatSofiaStamp } from "@/lib/time";
 import type { AccountPayload, DeskPayload, EarnPayload, RecentClose, SpotPayload } from "@/lib/types";
@@ -387,7 +388,7 @@ function Board({
   const [sort, setSort] = useState("PnL");
   const q = query.trim().toLowerCase();
   const rows = positions
-    .filter((row) => !q || coinFromPerp(row.symbol).toLowerCase().includes(q) || row.side.includes(q))
+    .filter((row) => !q || coinFromPerp(row.symbol).toLowerCase().includes(q) || row.side.includes(q) || positionStrategyLabel(row.cids).toLowerCase().includes(q))
     .slice()
     .sort((a, b) => {
       if (sort === "Size") return Math.abs(b.size ?? 0) - Math.abs(a.size ?? 0);
@@ -409,6 +410,7 @@ function Board({
               <tr>
                 <th className="l">Asset</th>
                 <th className="l">Side</th>
+                <th className="l">Strategy</th>
                 <th>Size</th>
                 <th>Entry Price</th>
                 <th>Mark Price</th>
@@ -418,13 +420,13 @@ function Board({
             <tbody>
               {!positionsKnown ? (
                 <tr>
-                  <td className="l" colSpan={6}>
+                  <td className="l" colSpan={7}>
                     <span className="empty">Open positions are unavailable.</span>
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td className="l" colSpan={6}>
+                  <td className="l" colSpan={7}>
                     <span className="empty">{query.trim() ? `No positions match “${query.trim()}”.` : "No open Kraken positions."}</span>
                   </td>
                 </tr>
@@ -433,6 +435,7 @@ function Board({
                   const symbol = coinFromPerp(row.symbol);
                   const pnl = row.pnlUsd;
                   const pnlText = pnl == null ? "—" : `${formatUsd(pnl)}${row.pnlPct == null ? "" : ` (${formatPct(row.pnlPct)})`}`;
+                  const strategyLabel = positionStrategyLabel(row.cids);
                   return (
                     <tr key={row.id}>
                       <td className="l">
@@ -443,6 +446,11 @@ function Board({
                       </td>
                       <td className="l">
                         <span className={`side ${row.side === "long" ? "long" : "short"}`}>{row.side.toUpperCase()}</span>
+                      </td>
+                      <td className="l">
+                        <span className={`pos-strategy${strategyLabel === "—" ? " unknown" : ""}`} title={strategyLabel === "—" ? "No strategy tag on this position's orders" : strategyLabel}>
+                          {strategyLabel}
+                        </span>
                       </td>
                       <td>{formatQty(row.size)}</td>
                       <td>{formatPrice(row.entry)}</td>
@@ -619,6 +627,14 @@ function asRecentClose(trade: ApexCloseRow): RecentClose {
     estimate: trade.estimate,
     strategy: trade.strategy,
   };
+}
+
+/** Strategy column on Open Positions: same names as the Strategies card. */
+function positionStrategyLabel(cids: readonly string[]) {
+  const id = positionStrategy(cids);
+  if (id === "manual") return "Manual";
+  if (!id) return "—";
+  return LABEL[id] ?? STRATEGIES.find((row) => row.id === id)?.name ?? id;
 }
 
 function openCounts(rows: ReturnType<typeof buildOpenFutures>["rows"]) {
