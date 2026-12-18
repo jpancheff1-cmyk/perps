@@ -15,6 +15,8 @@ import { applyLiveCloseStats } from "@/lib/strategy-live-stats";
 import { logoSources, normalizeCoin } from "@/lib/coin-logos";
 import { positionStrategy } from "@/lib/position-strategy";
 import { formatUsdAmount, positionValue, signedSize, tpSlParts } from "@/lib/position-view";
+import type { BtcdSummary } from "@/lib/btcd";
+import { formatCountdown, msToNextClose, riskAtStop } from "@/lib/top-strip";
 import { strategyFromCliOrdIds } from "@/lib/strategy-cid";
 import { STRATEGIES, formatStrategySignal, formatWinRate, strategyBoard, type StrategyBoardView, type StrategyStat } from "@/lib/strategy-board";
 import { coinFromPerp } from "@/lib/universe";
@@ -85,6 +87,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const [earn, setEarn] = useState<EarnPayload | null>(null);
   const [strategyRows, setStrategyRows] = useState<StrategyStat[] | null>(null);
   const [strategyToday, setStrategyToday] = useState<StrategyBoardView["today"]>(null);
+  const [regime, setRegime] = useState<StrategyBoardView["regime"]>(null);
   const [prices, setPrices] = useState<DeskPayload["tickerPrices"]>([]);
   const [serverTime, setServerTime] = useState<number | null>(null);
   const [deskReady, setDeskReady] = useState(false);
@@ -139,6 +142,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
         setEarn(payload.earn);
         setStrategyRows(payload.strategyBoard?.rows ?? null);
         setStrategyToday(payload.strategyBoard?.today ?? null);
+        setRegime(payload.strategyBoard?.regime ?? null);
         setPrices(payload.tickerPrices ?? []);
         setServerTime(payload.serverTime);
         setArmed(Boolean(payload.forceStopArmed));
@@ -254,6 +258,15 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
               aria-label="Search for BTC, ETH, SOL..."
             />
           </label>
+          <TopStrip
+            prices={prices}
+            regime={regime}
+            entries={strategyToday?.entries ?? null}
+            entriesCap={strategyToday?.entriesCap ?? null}
+            positions={positionBook}
+            equity={account?.portfolioValue ?? null}
+            positionsKnown={positionsKnown}
+          />
           <div className="top-actions">
             <div className="force-slot">
               <ForceStop armed={armed} onDone={() => undefined} />
@@ -663,6 +676,128 @@ function positionStrategyLabel(cids: readonly string[]) {
   if (id === "manual") return "Manual";
   if (!id) return "—";
   return LABEL[id] ?? STRATEGIES.find((row) => row.id === id)?.name ?? id;
+}
+
+const STRIP_COINS = [
+  { coin: "BTC", symbol: "PF_XBTUSD" },
+  { coin: "ETH", symbol: "PF_ETHUSD" },
+  { coin: "SOL", symbol: "PF_SOLUSD" },
+] as const;
+
+const STAGE_TEXT: Record<string, string> = {
+  WATCH: "BTC.D WATCH: dominance rolling over (alt rotation forming)",
+  GO: "BTC.D GO: dominance breakdown (altseason signal)",
+  LATE: "BTC.D LATE: late, euphoric stage of an alt run",
+};
+
+/** Whole dollars from 1,000 up (BTC 89,420), the normal price format below that. */
+function stripPrice(price: number) {
+  return Math.abs(price) >= 1000 ? price.toLocaleString("en-US", { maximumFractionDigits: 0 }) : formatPrice(price);
+}
+
+/** Top strip (18 Dec 2026): market pulse, bot status and risk now, in one pill shaped like the search bar. */
+function TopStrip({
+  prices,
+  regime,
+  entries,
+  entriesCap,
+  positions,
+  equity,
+  positionsKnown,
+}: {
+  prices: DeskPayload["tickerPrices"];
+  regime: StrategyBoardView["regime"];
+  entries: number | null;
+  entriesCap: number | null;
+  positions: ReturnType<typeof buildOpenFutures>["rows"];
+  equity: number | null;
+  positionsKnown: boolean;
+}) {
+  const [clock, setClock] = useState(() => Date.now());
+  const [btcd, setBtcd] = useState<BtcdSummary | null>(null);
+  useEffect(() => {
+    const id = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  useEffect(() => {
+    let live = true;
+    const load = () =>
+      fetch("/api/btcd", { cache: "no-store" })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => {
+          if (live && data && "btcd" in data) setBtcd(data.btcd ?? null);
+        })
+        .catch(() => undefined);
+    void load();
+    const id = window.setInterval(load, 10 * 60_000);
+    return () => {
+      live = false;
+      window.clearInterval(id);
+    };
+  }, []);
+  const bySymbol = new Map((prices ?? []).map((row) => [row.symbol, row]));
+  const risk = riskAtStop(positions, equity);
+  const regimeText = regime ? `${regime.label[0].toUpperCase()}${regime.label.slice(1)}` : "—";
+  const bullMode = regime?.mode === "bull";
+  return (
+    <div className="top-strip" aria-label="Market, bot and risk status">
+      <div className="ts-group ts-market">
+        {STRIP_COINS.map(({ coin, symbol }) => {
+          const row = bySymbol.get(symbol);
+          const change = row?.change24;
+          return (
+            <span className={`ts-item ts-coin-${coin.toLowerCase()}`} key={coin}>
+              <span className="ts-label">{coin}</span>
+              <span className="ts-value">{row ? stripPrice(row.price) : "—"}</span>
+              {change != null ? <span className={change >= 0 ? "up" : "down"}>{formatPct(change, 1)}</span> : null}
+            </span>
+          );
+        })}
+        <span className="ts-item" title={btcd ? `CoinMarketCap BTC dominance, close ${btcd.day}${btcd.stage ? ` · ${STAGE_TEXT[btcd.stage]} since ${btcd.stageSince}` : ""}` : "BTC dominance unavailable"}>
+          {btcd?.stage ? <i className={`ts-dot ts-${btcd.stage.toLowerCase()}`} /> : null}
+          <span className="ts-label">BTC.D</span>
+          <span className="ts-value">{btcd ? `${btcd.btcD.toFixed(1)}%` : "—"}</span>
+          {btcd?.change7d != null ? (
+            <span className={btcd.change7d <= 0 ? "down" : "up"}>
+              {btcd.change7d <= 0 ? "▼" : "▲"}
+              {Math.abs(btcd.change7d).toFixed(1)}
+            </span>
+          ) : null}
+        </span>
+      </div>
+      <i className="ts-sep" />
+      <div className="ts-group ts-bot">
+        <span className="ts-item" title={regime ? `Daily regime label${regime.day ? ` for ${regime.day}` : ""}; bull mode ${bullMode ? "on" : "off"}` : "The box does not send its regime label yet"}>
+          <span className="ts-label">Regime</span>
+          <span className="ts-value">{regimeText}</span>
+          {bullMode ? <span className="ts-tag">bull mode</span> : null}
+        </span>
+        <span className="ts-item" title="Entries used today out of the daily cap (all strategies)">
+          <span className="ts-label">Entries</span>
+          <span className="ts-value">{entries == null ? "—" : `${entries}/${entriesCap ?? "—"}`}</span>
+        </span>
+        <span className="ts-item" title="Time to the next 1h and 4h candle close (UTC-anchored)">
+          <span className="ts-label">Close</span>
+          <span className="ts-value" suppressHydrationWarning>
+            1h {formatCountdown(msToNextClose(clock, 1))} · 4h {formatCountdown(msToNextClose(clock, 4))}
+          </span>
+        </span>
+      </div>
+      <i className="ts-sep" />
+      <div className="ts-group ts-risk">
+        <span className="ts-item" title={positionsKnown ? `Lost if every position hit its stop from the mark: long $${risk.longUsd.toFixed(2)}, short $${risk.shortUsd.toFixed(2)}` : "Positions unavailable"}>
+          <span className="ts-label">Risk</span>
+          <span className="ts-value">
+            {positionsKnown && risk.longPct != null ? `L ${risk.longPct.toFixed(1)}% · S ${risk.shortPct!.toFixed(1)}%` : "—"}
+          </span>
+        </span>
+        <span className="ts-item" title="Open positions with no stop-loss or trailing stop">
+          <span className="ts-label">No stop</span>
+          <span className={`ts-value${positionsKnown && risk.noStop > 0 ? " down" : ""}`}>{positionsKnown ? risk.noStop : "—"}</span>
+        </span>
+      </div>
+    </div>
+  );
 }
 
 function openCounts(rows: ReturnType<typeof buildOpenFutures>["rows"]) {

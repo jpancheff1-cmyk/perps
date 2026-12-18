@@ -61,6 +61,20 @@ export type StoredStrategy = {
   openList: string[];
 };
 
+/** Daily regime from trading/regime/state.json + mode.json on the box. */
+export type BoxRegime = { label: string; mode: string | null; overlay: string | null; day: string | null };
+
+const REGIME_LABELS = new Set(["bull", "bear", "chop", "crash", "recovery"]);
+
+export function parseRegime(value: unknown): BoxRegime | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  const label = typeof row.label === "string" ? row.label.trim().toLowerCase() : "";
+  if (!REGIME_LABELS.has(label)) return null;
+  const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().toLowerCase() : null);
+  return { label, mode: text(row.mode), overlay: text(row.overlay), day: typeof row.day === "string" ? row.day.slice(0, 10) : null };
+}
+
 /** Entries used today, plus the futures equity change since 00:00 Sofia when the box posts it. */
 export type StoredStrategyToday = {
   entries: number | null;
@@ -96,6 +110,8 @@ export type StoredStrategyBoard = {
   today?: StoredStrategyToday | null;
   /** Open box positions with their time stops. Optional. */
   positions?: BoxPosition[];
+  /** Daily regime label and bull-mode switch from trading/regime (18 Dec 2026). Optional: older posts do not carry it. */
+  regime?: BoxRegime | null;
   /** When the desk received this post (ms, desk clock). Drives "box offline". */
   received_at?: number | null;
 };
@@ -108,6 +124,8 @@ export type StrategyBoardView = {
   receivedAt: number | null;
   /** Open box positions. Optional: older posts do not carry them. */
   positions: BoxPosition[];
+  /** Regime label and bull mode from the box, when it sends them. */
+  regime: BoxRegime | null;
 };
 
 /** One open position from the box, keyed by its te- cid. timeStop is null when the box omitted it. */
@@ -261,6 +279,7 @@ export function parseStrategyBoard(body: unknown): { ok: true; board: StoredStra
       health: parseHealth(root.health),
       today: parseToday(root.today),
       positions: parsePositions(root.positions ?? root.records),
+      regime: parseRegime(root.regime),
     },
   };
 }
