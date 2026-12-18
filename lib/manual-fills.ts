@@ -70,8 +70,33 @@ export function baseCid(cid: string): string {
   }
 }
 
+/**
+ * Manual trades the user asked to count in Win Rate and the trade total anyway (18 Dec 2026: "add ltc long to the win rate
+ * and trades number" = the 17 Dec 2026 LTC long). Matched by the Trading.exe manual cid (Sofia timestamp) or, for a trade
+ * placed straight on Kraken with no cid, by coin + side + the Sofia day the trip opened. Only trips with no bot tag are touched.
+ */
+export const COUNTED_MANUAL = [{ coin: "LTC", side: "long", sofiaDay: "2026-12-17", cidPrefix: "te-man-LTC-20261217" }] as const;
+
+export function isCountedManualCid(cid: string | null | undefined): boolean {
+  if (!cid) return false;
+  const body = baseCid(cid);
+  return COUNTED_MANUAL.some((rule) => body.startsWith(rule.cidPrefix));
+}
+
+function sofiaDay(ms: number): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Sofia", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+}
+
+/** True for an untagged trip the user asked to count (see COUNTED_MANUAL). */
+export function isCountedManualTrip(coin: string, side: string, openedAt: number): boolean {
+  if (!Number.isFinite(openedAt)) return false;
+  const day = sofiaDay(openedAt);
+  return COUNTED_MANUAL.some((rule) => rule.coin === coin.toUpperCase() && rule.side === side && rule.sofiaDay === day);
+}
+
 export function isManualCid(cid: string | null | undefined): boolean {
   if (!cid) return false;
+  if (isCountedManualCid(cid)) return false;
   const body = baseCid(cid);
   if (MANUAL_CIDS.has(body) || MANUAL_CIDS.has(cid)) return true;
   return /^te-man-/i.test(cid);

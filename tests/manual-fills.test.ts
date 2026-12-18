@@ -507,3 +507,44 @@ test("later te-man- FET cash does not leak into the same-day tsmom short", () =>
   assert.equal(fet[0].strategy, "tsmom");
   assert.ok(Math.abs(fet[0].pnlUsd - 0.7279) < 1e-6);
 });
+
+test("the 17 Dec 2026 LTC long counts in Win Rate and the trade total; other manual trades still do not", () => {
+  assert.equal(isManualCid("te-man-LTC-20261217143000"), false);
+  assert.equal(isManualCid("te-man-LTC-20261217143000-close"), false);
+  assert.equal(isManualCid("te-man-LTC-20261218090000"), true);
+  assert.equal(isManualCid("te-man-ETH-20261217143000"), true);
+
+  const open = Date.parse("2026-12-17T12:30:00Z"); // 14:30 Sofia
+  const close = Date.parse("2026-12-17T16:00:00Z");
+  const viaCid = closedTradeBook([
+    fill({ id: "l1", symbol: "PF_LTCUSD", side: "buy", size: 5, price: 80, time: open, cliOrdId: "te-man-LTC-20261217143000" }),
+    fill({ id: "l2", symbol: "PF_LTCUSD", side: "sell", size: 5, price: 82, time: close, cliOrdId: "te-man-LTC-20261217143000-close" }),
+  ]).trips;
+  assert.equal(viaCid.length, 1);
+  assert.equal(viaCid[0].strategy, "manual");
+  assert.equal(viaCid[0].side, "long");
+
+  const direct = closedTradeBook([
+    fill({ id: "d1", symbol: "PF_LTCUSD", side: "buy", size: 5, price: 80, time: open }),
+    fill({ id: "d2", symbol: "PF_LTCUSD", side: "sell", size: 5, price: 79, time: close }),
+  ]).trips;
+  assert.equal(direct[0].strategy, "manual");
+
+  const otherDay = closedTradeBook([
+    fill({ id: "o1", symbol: "PF_LTCUSD", side: "buy", size: 5, price: 80, time: Date.parse("2026-12-16T12:00:00Z") }),
+    fill({ id: "o2", symbol: "PF_LTCUSD", side: "sell", size: 5, price: 81, time: Date.parse("2026-12-16T14:00:00Z") }),
+  ]).trips;
+  assert.equal(otherDay[0].strategy, null);
+
+  const shortSameDay = closedTradeBook([
+    fill({ id: "s1", symbol: "PF_LTCUSD", side: "sell", size: 5, price: 80, time: open }),
+    fill({ id: "s2", symbol: "PF_LTCUSD", side: "buy", size: 5, price: 79, time: close }),
+  ]).trips;
+  assert.equal(shortSameDay[0].strategy, null);
+
+  const tagged = closedTradeBook([
+    fill({ id: "t1", symbol: "PF_LTCUSD", side: "buy", size: 5, price: 80, time: open, cliOrdId: "te-sq-LTC-20261217123000" }),
+    fill({ id: "t2", symbol: "PF_LTCUSD", side: "sell", size: 5, price: 81, time: close, cliOrdId: "te-sq-LTC-20261217123000-tp" }),
+  ]).trips;
+  assert.equal(tagged[0].strategy, "squeeze_g7");
+});

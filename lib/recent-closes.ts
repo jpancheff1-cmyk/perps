@@ -2,7 +2,7 @@ import { readRememberedFees, writeRememberedFees } from "./apex-fee-store";
 import { matchedFeeRecord, volumeFeesForCard, type VolumeFill } from "./apex-volume";
 import { closesSincePanelStart, PANEL_CLOSES_SINCE_MS } from "./closed-window";
 import { fetchKrakenHistory } from "./kraken-history";
-import { baseCid, excludeManualHistory } from "./manual-fills";
+import { baseCid, excludeManualHistory, isCountedManualTrip } from "./manual-fills";
 import { signedFee, type FillInput, type LedgerInput } from "./performance";
 import { strategyFromCliOrdIds } from "./strategy-cid";
 import type { RecentClose } from "./types";
@@ -354,7 +354,9 @@ export function closedTradeBook(fills: FillInput[], ledger: LedgerInput[] = [], 
         openedAt: draft.openedAt,
         size: draft.peak,
         estimate,
-        strategy: strategyFromCliOrdIds(draft.fillIds.map((id) => cidByFill.get(id))),
+        strategy:
+          strategyFromCliOrdIds(draft.fillIds.map((id) => cidByFill.get(id))) ??
+          (isCountedManualTrip(coinFromPerp(symbol), draft.side, draft.openedAt) ? "manual" : null),
       });
       keys.push(baseKey(draft.fillIds, cidByFill));
     });
