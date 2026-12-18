@@ -29,6 +29,9 @@ export const STRATEGIES = [
   { id: "btc_w2b", name: "BTC w2b" },
   { id: "bounce_catch_v2", name: "Bounce catch v2" },
   { id: "ema20_reclaim", name: "EMA20 reclaim" },
+  // 1h squeeze-breakout longs. Live 15:50 Sofia on 17 Dec 2026. Client order tags sq (G7) and s4 (G4).
+  { id: "squeeze_g7", name: "Squeeze G7" },
+  { id: "squeeze_g4", name: "Squeeze G4" },
   // Built, but only trades in bull mode. Not live yet.
   { id: "rs_rot_h5", name: "RS rotation (dormant)" },
 ] as const;
