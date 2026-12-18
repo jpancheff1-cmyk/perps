@@ -723,7 +723,7 @@ function TopStrip({
   const liqLine = (c: LiqSummary["above"]) => (c ? `${kPrice(c.low)}–${kPrice(c.high)} ${compactUsd(c.usd)} (${c.distPct >= 0 ? "+" : ""}${c.distPct.toFixed(1)}%)` : "none");
   const liqTitle = liq
     ? [
-        `BTC liquidation clusters, Hyperliquid on-chain liquidation prices (largest ${liq.wallets} accounts, ${liq.positions} BTC positions), within ±${liq.rangePct}% of ${stripPrice(liq.mark)}.`,
+        `BTC liquidation clusters from Hyperliquid's on-chain liquidation prices: ${liq.wallets} accounts (the largest plus the most active), ${liq.btcPositions} open BTC positions, ${liq.positions} with a liquidation price; bands within ±${liq.rangePct}% of ${stripPrice(liq.mark)}.`,
         `Shorts liquidated above: ${compactUsd(liq.totalAbove)} in total; biggest bands ${liq.topAbove.map(liqLine).join(", ") || "none"}.`,
         `Longs liquidated below: ${compactUsd(liq.totalBelow)} in total; biggest bands ${liq.topBelow.map(liqLine).join(", ") || "none"}.`,
         `Updated ${liq.updatedAt.slice(11, 16)} UTC. Other exchanges are not included.`,
