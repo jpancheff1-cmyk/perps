@@ -883,7 +883,7 @@ function Stat({
 }) {
   const unavailable = value === "Unavailable";
   return (
-    <article className="card stat">
+    <article className="card stat" data-stat={sparkId}>
       <div className="stat-top">
         <span className="stat-label">
           <Icon name={icon} />
