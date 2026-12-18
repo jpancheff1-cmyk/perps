@@ -608,6 +608,28 @@ html:has(.apex-root) body {
   flex: none;
 }
 
+/* 18 Dec 2026: the three stat sparklines line up across the cards. The chart is centred in the same box in
+   every card (not against each card's own text, which has 3 or 4 lines), the same size, and sits in from the
+   right edge. Desktop and tablet only; the phone layout keeps its own rules. */
+@media (min-width: 1280px), (min-width: 768px) and (min-height: 561px) {
+  .stat .stat-main {
+    flex: 1;
+    align-items: stretch;
+  }
+
+  .stat .stat-main > div:first-child {
+    align-self: flex-start;
+    min-width: 0;
+  }
+
+  .stat .spark {
+    align-self: center;
+    width: 128px;
+    height: 46px;
+    margin-right: 18px;
+  }
+}
+
 .up {
   color: var(--green);
 }
