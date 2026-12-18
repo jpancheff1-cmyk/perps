@@ -525,28 +525,29 @@ html:has(.apex-root) body {
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(680px, 1.7fr) minmax(280px, 0.9fr) minmax(210px, 0.68fr);
-  grid-template-rows: minmax(240px, 1.15fr) minmax(220px, 0.95fr);
+  /* Top row: open positions + assets by wallet. Bottom row: strategies + closed trades. */
+  grid-template-rows: minmax(220px, 0.95fr) minmax(240px, 1.15fr);
   gap: 12px;
+}
+
+.open-positions {
+  grid-column: 1 / span 2;
+  grid-row: 1;
+}
+
+.wallets-card {
+  grid-column: 3;
+  grid-row: 1;
 }
 
 .strategies-card {
   grid-column: 1;
-  grid-row: 1;
+  grid-row: 2;
   min-width: 0;
 }
 
 .closed-card {
   grid-column: 2 / span 2;
-  grid-row: 1;
-}
-
-.open-positions {
-  grid-column: 1 / span 2;
-  grid-row: 2;
-}
-
-.wallets-card {
-  grid-column: 3;
   grid-row: 2;
 }
 

@@ -400,38 +400,6 @@ function Board({
 
   return (
     <div className="board">
-      <StrategiesCard rows={strategies} now={now} />
-
-      <article className="card closed-card">
-        <div className="card-head">
-          <h2 className="card-title">Closed trades</h2>
-          <span className="linkish">{live ? "Live Kraken" : shownCloses.length ? "Kraken snapshot" : "Unavailable"} · since 3 Dec 00:00 Sofia</span>
-        </div>
-        <div className="closes-scroll">
-          {shownCloses.length === 0 ? <p className="empty">No closed bot trades.</p> : null}
-          {shownCloses.map((trade, index) => (
-            <div className="close-row" key={`${trade.closedLabel}-${trade.coin}-${trade.side}-${trade.entry}-${index}`}>
-              <div className="close-main">
-                <b>{trade.coin}</b>
-                <span className={trade.side === "long" ? "up" : "down"}>{trade.side}</span>
-                <span className="muted">
-                  {formatPrice(trade.entry)} → {formatPrice(trade.exit)}
-                </span>
-              </div>
-              <div className="close-meta">
-                <div className={`close-pnl ${trade.pnlUsd >= 0 ? "up" : "down"}`}>
-                  {formatUsd(trade.pnlUsd)}
-                  {trade.estimate ? " est" : ""}
-                </div>
-                <time className="close-when" dateTime={new Date(trade.closedAt).toISOString()}>
-                  {formatSofiaStamp(trade.closedAt)}
-                </time>
-              </div>
-            </div>
-          ))}
-        </div>
-      </article>
-
       <article className="card open-positions">
         <div className="card-head">
           <h2 className="card-title">Open Positions</h2>
@@ -515,6 +483,38 @@ function Board({
               </div>
             );
           })}
+        </div>
+      </article>
+
+      <StrategiesCard rows={strategies} now={now} />
+
+      <article className="card closed-card">
+        <div className="card-head">
+          <h2 className="card-title">Closed trades</h2>
+          <span className="linkish">{live ? "Live Kraken" : shownCloses.length ? "Kraken snapshot" : "Unavailable"} · since 3 Dec 00:00 Sofia</span>
+        </div>
+        <div className="closes-scroll">
+          {shownCloses.length === 0 ? <p className="empty">No closed bot trades.</p> : null}
+          {shownCloses.map((trade, index) => (
+            <div className="close-row" key={`${trade.closedLabel}-${trade.coin}-${trade.side}-${trade.entry}-${index}`}>
+              <div className="close-main">
+                <b>{trade.coin}</b>
+                <span className={trade.side === "long" ? "up" : "down"}>{trade.side}</span>
+                <span className="muted">
+                  {formatPrice(trade.entry)} → {formatPrice(trade.exit)}
+                </span>
+              </div>
+              <div className="close-meta">
+                <div className={`close-pnl ${trade.pnlUsd >= 0 ? "up" : "down"}`}>
+                  {formatUsd(trade.pnlUsd)}
+                  {trade.estimate ? " est" : ""}
+                </div>
+                <time className="close-when" dateTime={new Date(trade.closedAt).toISOString()}>
+                  {formatSofiaStamp(trade.closedAt)}
+                </time>
+              </div>
+            </div>
+          ))}
         </div>
       </article>
     </div>

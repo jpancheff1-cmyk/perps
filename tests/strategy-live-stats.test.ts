@@ -86,6 +86,8 @@ test("cliOrdId prefixes map to the live strategies; manuals and unknown tags do 
     ["w2", "btc_w2b"],
     ["b2", "bounce_catch_v2"],
     ["er", "ema20_reclaim"],
+    ["sq", "squeeze_g7"],
+    ["s4", "squeeze_g4"],
   ] as const) {
     assert.equal(strategyFromCliOrdId(`te-${tag}-ETH-20261215103214`), id);
     for (const suffix of ["tp", "sl", "trail", "tstop", "mclose", "close", "slb2"]) {
@@ -98,6 +100,10 @@ test("cliOrdId prefixes map to the live strategies; manuals and unknown tags do 
   assert.equal(strategyFromCliOrdId("te-w2-BTC-20261217061500"), "btc_w2b");
   assert.equal(strategyFromCliOrdId("te-b2-SOL-20261217061500-tp"), "bounce_catch_v2");
   assert.equal(strategyFromCliOrdId("te-er-AVAX-20261217061500-sl"), "ema20_reclaim");
+  assert.equal(strategyFromCliOrdId("te-sq-FET-20261217140000-tp"), "squeeze_g7");
+  assert.equal(strategyFromCliOrdId("te-s4-SUI-20261217140000-sl"), "squeeze_g4");
+  // sf (short_fund) and s4 (squeeze_g4) must not be confused.
+  assert.equal(strategyFromCliOrdId("te-sf-SUI-20261217140000"), "short_fund");
   assert.equal(strategyFromCliOrdId("te-cb-ETH-20261208180200"), "cap_bounce");
   assert.equal(strategyFromCliOrdId("te-NEAR-20261129093431"), "trend");
   assert.equal(strategyFromCliOrdId("te-ETH-20261203120000-sl"), "trend");

@@ -30,6 +30,8 @@ export const LABEL: Record<string, string> = {
   btc_w2b: "BTC w2b",
   bounce_catch_v2: "Bounce catch v2",
   ema20_reclaim: "EMA20 reclaim",
+  squeeze_g7: "Squeeze G7",
+  squeeze_g4: "Squeeze G4",
   rs_rot_h5: "RS rotation (dormant)",
 };
 

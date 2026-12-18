@@ -44,6 +44,9 @@ export const FEED_GRID: Record<string, { mod: number; off: number }> = {
   btc_w2b: { mod: 1, off: 0 },
   bounce_catch_v2: { mod: 1, off: 0 },
   ema20_reclaim: { mod: 1, off: 0 },
+  // Hourly. Live 15:50 Sofia on 17 Dec 2026.
+  squeeze_g7: { mod: 1, off: 0 },
+  squeeze_g4: { mod: 1, off: 0 },
   // Daily 00:00 UTC. Dormant (bull mode only): go-live is in the far future.
   rs_rot_h5: { mod: 24, off: 0 },
 };
@@ -74,6 +77,9 @@ const LIVE_FROM: Record<string, number> = {
   btc_w2b: Date.parse("2026-12-17T06:15:00Z"),
   bounce_catch_v2: Date.parse("2026-12-17T06:15:00Z"),
   ema20_reclaim: Date.parse("2026-12-17T06:15:00Z"),
+  // 15:50 Sofia, 17 Dec 2026.
+  squeeze_g7: Date.parse("2026-12-17T13:50:00Z"),
+  squeeze_g4: Date.parse("2026-12-17T13:50:00Z"),
   // Dormant until bull mode. A close before 2099 is never a miss.
   rs_rot_h5: Date.parse("2099-01-01T00:00:00Z"),
 };

@@ -204,6 +204,11 @@ test("the last-close column is the most recent past close, never the next one", 
     assert.equal(lastPastClose(id, Date.parse("2026-12-17T06:20:00Z"), Date.parse("2026-12-17T06:00:00Z")), null, id);
     assert.equal(lastPastClose(id, Date.parse("2026-12-17T07:10:00Z"), null), Date.parse("2026-12-17T07:00:00Z"), id);
   }
+  // Squeeze G7 / G4 went live at 15:50 Sofia (13:50Z) on 17 Dec 2026. The 13:00Z hour is before go-live.
+  for (const id of ["squeeze_g7", "squeeze_g4"]) {
+    assert.equal(lastPastClose(id, Date.parse("2026-12-17T13:55:00Z"), null), null, id);
+    assert.equal(lastPastClose(id, Date.parse("2026-12-17T14:10:00Z"), null), Date.parse("2026-12-17T14:00:00Z"), id);
+  }
   // RS rotation is dormant until 2099-01-01, so a close is never a miss before then.
   assert.equal(lastPastClose("rs_rot_h5", Date.parse("2026-12-15T12:00:00Z"), null), null);
   assert.equal(lastPastClose("rs_rot_h5", Date.parse("2026-12-15T12:00:00Z"), Date.parse("2026-12-15T00:00:00Z")), null);
@@ -216,7 +221,7 @@ test("the last-close column is the most recent past close, never the next one", 
 test("every desk strategy has a feed grid, including the 1h bounce strategies", () => {
   assert.deepEqual([...Object.keys(FEED_GRID)].sort(), STRATEGIES.map((strategy) => strategy.id).sort());
   for (const id of ["adx_brk", "ichi_tk", "div_hbear", "ema50_rej"]) assert.deepEqual(FEED_GRID[id], { mod: 4, off: 0 });
-  for (const id of ["bounce_catch", "btc_w2b", "bounce_catch_v2", "ema20_reclaim"]) assert.deepEqual(FEED_GRID[id], { mod: 1, off: 0 });
+  for (const id of ["bounce_catch", "btc_w2b", "bounce_catch_v2", "ema20_reclaim", "squeeze_g7", "squeeze_g4"]) assert.deepEqual(FEED_GRID[id], { mod: 1, off: 0 });
   assert.deepEqual(FEED_GRID.lh_daily, { mod: 24, off: 0 });
   assert.deepEqual(FEED_GRID.rs_rot_h5, { mod: 24, off: 0 });
   const health = parseHealth({
