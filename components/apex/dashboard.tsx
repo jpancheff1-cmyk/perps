@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ForceStop } from "@/components/force-stop";
 import { LABEL } from "@/components/strategy-board";
 import { liveClosedTrades, type ApexCloseRow } from "@/lib/apex-closes";
-import { PERIODS, closeWindow, countedTrades, equityTodayPnl, pnlCompareText, sofiaDateLabel, sparkPath, strategyPanelRows, walletRows, winTradeTotalText, type CloseWindow, type Period } from "@/lib/apex-live";
+import { PERIODS, closeWindow, countedTrades, equityTodayPnl, openCountSeries, pnlCompareText, sofiaDateLabel, sparkPath, strategyPanelRows, walletRows, winTradeTotalText, type CloseWindow, type Period } from "@/lib/apex-live";
 import { PANEL_CLOSES_SINCE_MS } from "@/lib/closed-window";
 import { volumeInPeriod, volumeToday, type VolumeFill } from "@/lib/apex-volume";
 import { formatLeverage, formatPct, formatPrice, formatQty, formatUsd } from "@/lib/format";
@@ -177,6 +177,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const positionBook = account ? withLivePrices(buildOpenFutures(account.positions, account.orders ?? []).rows, prices) : [];
   const positionsKnown = Boolean(account && (account.connected || account.staleAt));
   const openCount = positionsKnown ? positionBook.length : null;
+  const openSeries = positionsKnown && live ? openCountSeries(closes, positionBook, now, openPeriod, PANEL_CLOSES_SINCE_MS) : [];
   const longCount = positionBook.filter((row) => row.side === "long").length;
   const shortCount = positionBook.filter((row) => row.side === "short").length;
   const unrealized = positionsKnown && account?.unrealizedPnl != null ? account.unrealizedPnl : null;
@@ -334,7 +335,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
                 <div>Fees paid: {volume == null ? "unavailable" : formatUsd(volume.fees).replace(/^\+/, "")}</div>
                 <div>{fills == null ? "Kraken fills could not be read" : "Kraken fills"}</div>
               </Stat>
-              <Stat icon="case" label="Active Positions" value={openCount == null ? "Unavailable" : String(openCount)} spark={null} sparkColor="#7b86e6" sparkId="active" period={openPeriod} onPeriod={setOpenPeriod}>
+              <Stat icon="case" label="Active Positions" value={openCount == null ? "Unavailable" : String(openCount)} spark={sparkPath(openSeries)} sparkColor="#7b86e6" sparkId="active" period={openPeriod} onPeriod={setOpenPeriod}>
                 <div className={unrealized == null ? "" : unrealized >= 0 ? "row up" : "row down"}>
                   {unrealized == null ? "Unrealized PnL unavailable" : <>Unrealized {formatUsd(unrealized)}</>}
                 </div>
