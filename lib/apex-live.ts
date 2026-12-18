@@ -356,14 +356,24 @@ export function walletRows(account: AccountPayload | null, spot: SpotPayload | n
       dot: "#ff8a3c",
     },
   ];
-  if (account?.usdcWallet != null && (account.connected || account.staleAt)) {
-    rows.push({
-      name: account.usdcSource === "flex" ? "USDC flex" : "USDC wallet",
-      amount: account.usdcWallet,
-      note: null,
-      color: "#c8c9ce",
-      dot: "#c8c9ce",
-    });
-  }
+  // 18 Dec 2026: the USDC wallet row is replaced by one Total balance row: everything the account holds, combined.
+  // Futures portfolio value + the USDC cash wallet (a separate Kraken Futures account; a "flex" USDC balance is already
+  // inside the futures value, so it is not added twice) + Spot + Earn. Available margin is part of futures and is not added.
+  const usdcCash = account?.usdcSource === "cash" && account.usdcWallet != null && (account.connected || Boolean(account.staleAt)) ? account.usdcWallet : null;
+  const parts: { amount: number | null; label: string }[] = [
+    { amount: rows[0].amount, label: "Futures" },
+    { amount: rows[1].amount, label: "Spot" },
+    { amount: rows[2].amount, label: "Earn" },
+  ];
+  const known = parts.filter((part): part is { amount: number; label: string } => part.amount != null && Number.isFinite(part.amount));
+  const missing = parts.filter((part) => part.amount == null).map((part) => part.label);
+  const total = known.length ? known.reduce((sum, part) => sum + part.amount, 0) + (usdcCash ?? 0) : null;
+  rows.push({
+    name: "Total balance",
+    amount: total,
+    note: total == null ? "Unavailable" : missing.length ? `excl. ${missing.join(", ")}` : account?.staleAt ? "stale" : null,
+    color: "linear-gradient(90deg,#f2f2f4,#c8c9ce)",
+    dot: "#f2f2f4",
+  });
   return rows;
 }
