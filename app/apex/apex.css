@@ -1062,6 +1062,99 @@ html:has(.apex-root) body {
   flex: none;
 }
 
+/* Open Positions laid out like Kraken Pro's futures positions table (18 Dec 2026):
+   market with side + leverage under it, signed size, two-line P&L and TP / SL,
+   a thin side-coloured bar on the left of each row. */
+.positions-table th,
+.positions-table td {
+  padding-left: 14px;
+}
+
+.table.positions-table th:first-child,
+.table.positions-table td:first-child {
+  padding-left: 10px;
+}
+
+.positions-table td {
+  padding-top: 8px;
+  padding-bottom: 8px;
+  vertical-align: middle;
+}
+
+.positions-table tbody tr {
+  transition: background 120ms ease;
+}
+
+.positions-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.positions-table tbody tr.pos-long td:first-child {
+  box-shadow: inset 2px 0 0 var(--green);
+}
+
+.positions-table tbody tr.pos-short td:first-child {
+  box-shadow: inset 2px 0 0 var(--red);
+}
+
+.pos-market {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.pos-market-text,
+.pos-two {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.pos-two {
+  align-items: flex-end;
+}
+
+.pos-pair {
+  color: #f4f5f6;
+  font-weight: 650;
+}
+
+.pos-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.pos-lev {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #c6c7cc;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+}
+
+.pos-pct {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.pos-tpsl {
+  font-size: 12px;
+}
+
+.positions-table td.pos-liq {
+  color: #f0b45a;
+}
+
+.positions-table .muted {
+  color: var(--muted);
+}
+
 /* Open Positions: which strategy opened the trade (18 Dec 2026). */
 .pos-strategy {
   color: #c6c7cc;
