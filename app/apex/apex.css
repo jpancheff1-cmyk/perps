@@ -1273,33 +1273,37 @@ html:has(.apex-root) body {
   height: 40px;
   flex: none;
   border-radius: 10px;
-  background: #2a2a2a;
+  background: transparent;
 }
 
 .nav-toggle:hover {
-  background: #333;
+  background: rgba(255, 255, 255, 0.06);
 }
 
-.nav-toggle span {
+/* The bot logo is the menu button (18 Dec 2026). A thin light ring keeps the black ball
+   visible on the dark bar; the ring turns green while the menu is open. */
+.nav-logo {
   display: block;
-  width: 16px;
-  height: 2px;
-  border-radius: 1px;
-  background: #f4f5f6;
-  transition: transform 160ms ease, opacity 160ms ease;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22);
+  transition: box-shadow 160ms ease, transform 160ms ease;
+  pointer-events: none;
+  user-select: none;
 }
 
-.apex.nav-open .nav-toggle span:nth-child(1) {
-  transform: translateY(6px) rotate(45deg);
+.nav-toggle:hover .nav-logo {
+  transform: scale(1.06);
 }
 
-.apex.nav-open .nav-toggle span:nth-child(2) {
-  opacity: 0;
+.apex.nav-open .nav-logo {
+  box-shadow: 0 0 0 2px var(--green);
 }
 
-.apex.nav-open .nav-toggle span:nth-child(3) {
-  transform: translateY(-6px) rotate(-45deg);
-}
+
+
+
 
 .nav-backdrop {
   display: block;
@@ -1393,29 +1397,12 @@ html:has(.apex-root) body {
     height: 40px;
     flex: none;
     border-radius: 10px;
-    background: #2a2a2a;
+    background: transparent;
   }
 
-  .nav-toggle span {
-    display: block;
-    width: 16px;
-    height: 2px;
-    border-radius: 1px;
-    background: #f4f5f6;
-    transition: transform 160ms ease, opacity 160ms ease;
-  }
 
-  .apex.nav-open .nav-toggle span:nth-child(1) {
-    transform: translateY(6px) rotate(45deg);
-  }
 
-  .apex.nav-open .nav-toggle span:nth-child(2) {
-    opacity: 0;
-  }
 
-  .apex.nav-open .nav-toggle span:nth-child(3) {
-    transform: translateY(-6px) rotate(-45deg);
-  }
 
   .main {
     overflow: visible;
