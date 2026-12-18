@@ -377,3 +377,35 @@ export function walletRows(account: AccountPayload | null, spot: SpotPayload | n
   });
   return rows;
 }
+
+/**
+ * Open-position count over the chosen period, for the Active Positions sparkline (18 Dec 2026).
+ * Rebuilt from trade times: a closed trade counts as open from openedAt until closedAt, an open position from its
+ * openedAt (or the whole window when Kraken gave no open time) until now. The last point is the current count.
+ * Trades opened and closed before bookStart are not in the book, so the series starts at bookStart at the earliest.
+ */
+export function openCountSeries(
+  closes: readonly { openedAt?: number | null; closedAt: number | null }[],
+  open: readonly { openedAt?: number | null }[],
+  now: number,
+  period: Period,
+  bookStart = PANEL_CLOSES_SINCE_MS,
+  points = 60,
+): number[] {
+  const start = Math.max(now - PERIOD_MS[period], bookStart);
+  if (!(now > start) || points < 2) return [];
+  const series: number[] = [];
+  for (let i = 0; i < points; i += 1) {
+    const t = start + ((now - start) * i) / (points - 1);
+    let count = 0;
+    for (const trade of closes) {
+      if (trade.openedAt == null || trade.closedAt == null || !Number.isFinite(trade.openedAt) || !Number.isFinite(trade.closedAt)) continue;
+      if (trade.openedAt <= t && t < trade.closedAt) count += 1;
+    }
+    for (const position of open) {
+      if (position.openedAt == null || !Number.isFinite(position.openedAt) || position.openedAt <= t) count += 1;
+    }
+    series.push(count);
+  }
+  return series;
+}
