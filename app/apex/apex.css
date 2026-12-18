@@ -299,8 +299,8 @@ html:has(.apex-root) body {
 }
 
 /* Top strip (18 Dec 2026): BTC | BTC.D | BTC liquidation clusters | regime | $ at risk, in a pill shaped like
-   the search bar. On narrower screens regime goes first, then the cluster $ amounts, the clusters, the % changes and
-   BTC.D; BTC, positions and $ at risk stay. Hidden on the phone layout. */
+   the search bar. On narrower screens regime goes first (and the search bar narrows), then the % changes, the cluster
+   $ amounts, BTC.D and last the clusters; BTC, positions and $ at risk always stay. Hidden on the phone layout. */
 .top-strip {
   flex: 1 1 auto;
   min-width: 0;
@@ -388,34 +388,42 @@ html:has(.apex-root) body {
   margin-left: 3px;
 }
 
+/* 1920 screens at 125% Windows scaling are 1536px wide: there the search bar narrows and only regime is
+   dropped, so BTC, BTC.D, the liquidation clusters with their $ amounts, positions and $ at risk all show. */
 @media (max-width: 1779px) {
+  .search {
+    width: 180px;
+  }
+}
+
+@media (max-width: 1699px) {
   .ts-regime,
   .ts-regime + .ts-sep {
     display: none;
   }
 }
 
-@media (max-width: 1619px) {
-  .ts-liq .ts-amt {
-    display: none;
-  }
-}
-
-@media (max-width: 1539px) {
-  .ts-liq,
-  .ts-liq + .ts-sep {
-    display: none;
-  }
-}
-
-@media (max-width: 1389px) {
+@media (max-width: 1534px) {
   .top-strip .ts-chg {
     display: none;
   }
 }
 
-@media (max-width: 1319px) {
+@media (max-width: 1461px) {
+  .ts-liq .ts-amt {
+    display: none;
+  }
+}
+
+@media (max-width: 1381px) {
   .ts-btcd {
+    display: none;
+  }
+}
+
+@media (max-width: 1281px) {
+  .ts-liq,
+  .ts-liq + .ts-sep {
     display: none;
   }
 }
