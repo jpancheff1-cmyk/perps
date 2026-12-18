@@ -1022,6 +1022,12 @@ html:has(.apex-root) body {
 }
 
 .table th {
+  /* 18 Dec 2026: the header row stays put while the positions scroll under it. */
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--card);
+  box-shadow: inset 0 -1px 0 var(--line);
   color: var(--muted);
   font-weight: 500;
   text-align: right;
@@ -1644,7 +1650,7 @@ html:has(.apex-root) body {
 
   .table thead th:first-child,
   .history-table thead th:first-child {
-    z-index: 2;
+    z-index: 3;
   }
 
   .history-table th {
