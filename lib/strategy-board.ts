@@ -75,6 +75,20 @@ export function parseRegime(value: unknown): BoxRegime | null {
   return { label, mode: text(row.mode), overlay: text(row.overlay), day: typeof row.day === "string" ? row.day.slice(0, 10) : null };
 }
 
+/** Open-position caps from trading/fast/kx.py on the box (MAX_OPEN_POSITIONS / MAX_OPEN_LONGS / MAX_OPEN_SHORTS). */
+export type BoxCaps = { total: number; longs: number | null; shorts: number | null };
+
+/** kx.py values on 18 Dec 2026, used until the box publisher sends `caps` (box deploy package of 18 Dec). */
+export const DEFAULT_CAPS: BoxCaps = { total: 100, longs: 50, shorts: 30 };
+
+export function parseCaps(value: unknown): BoxCaps | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  const count = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : null);
+  const total = count(row.total);
+  return total == null ? null : { total, longs: count(row.longs), shorts: count(row.shorts) };
+}
+
 /** Entries used today, plus the futures equity change since 00:00 Sofia when the box posts it. */
 export type StoredStrategyToday = {
   entries: number | null;
@@ -112,6 +126,8 @@ export type StoredStrategyBoard = {
   positions?: BoxPosition[];
   /** Daily regime label and bull-mode switch from trading/regime (18 Dec 2026). Optional: older posts do not carry it. */
   regime?: BoxRegime | null;
+  /** Open-position caps read from kx.py (18 Dec 2026). Optional: older posts do not carry them. */
+  caps?: BoxCaps | null;
   /** When the desk received this post (ms, desk clock). Drives "box offline". */
   received_at?: number | null;
 };
@@ -126,6 +142,7 @@ export type StrategyBoardView = {
   positions: BoxPosition[];
   /** Regime label and bull mode from the box, when it sends them. */
   regime: BoxRegime | null;
+  caps: BoxCaps | null;
 };
 
 /** One open position from the box, keyed by its te- cid. timeStop is null when the box omitted it. */
@@ -280,6 +297,7 @@ export function parseStrategyBoard(body: unknown): { ok: true; board: StoredStra
       today: parseToday(root.today),
       positions: parsePositions(root.positions ?? root.records),
       regime: parseRegime(root.regime),
+      caps: parseCaps(root.caps),
     },
   };
 }

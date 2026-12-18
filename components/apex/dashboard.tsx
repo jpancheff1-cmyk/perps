@@ -19,7 +19,7 @@ import type { BtcdSummary } from "@/lib/btcd";
 import { riskAtStop } from "@/lib/top-strip";
 import { compactUsd, kPrice, type LiqSummary } from "@/lib/liq-clusters";
 import { strategyFromCliOrdIds } from "@/lib/strategy-cid";
-import { STRATEGIES, formatStrategySignal, formatWinRate, strategyBoard, type StrategyBoardView, type StrategyStat } from "@/lib/strategy-board";
+import { DEFAULT_CAPS, STRATEGIES, formatStrategySignal, formatWinRate, strategyBoard, type StrategyBoardView, type StrategyStat } from "@/lib/strategy-board";
 import { coinFromPerp } from "@/lib/universe";
 import { formatSofiaStamp } from "@/lib/time";
 import type { AccountPayload, DeskPayload, EarnPayload, RecentClose, SpotPayload } from "@/lib/types";
@@ -89,6 +89,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
   const [strategyRows, setStrategyRows] = useState<StrategyStat[] | null>(null);
   const [strategyToday, setStrategyToday] = useState<StrategyBoardView["today"]>(null);
   const [regime, setRegime] = useState<StrategyBoardView["regime"]>(null);
+  const [caps, setCaps] = useState<StrategyBoardView["caps"]>(null);
   const [prices, setPrices] = useState<DeskPayload["tickerPrices"]>([]);
   const [serverTime, setServerTime] = useState<number | null>(null);
   const [deskReady, setDeskReady] = useState(false);
@@ -144,6 +145,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
         setStrategyRows(payload.strategyBoard?.rows ?? null);
         setStrategyToday(payload.strategyBoard?.today ?? null);
         setRegime(payload.strategyBoard?.regime ?? null);
+        setCaps(payload.strategyBoard?.caps ?? null);
         setPrices(payload.tickerPrices ?? []);
         setServerTime(payload.serverTime);
         setArmed(Boolean(payload.forceStopArmed));
@@ -259,7 +261,7 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
               aria-label="Search for BTC, ETH, SOL..."
             />
           </label>
-          <TopStrip prices={prices} regime={regime} positions={positionBook} positionsKnown={positionsKnown} />
+          <TopStrip prices={prices} regime={regime} caps={caps} positions={positionBook} positionsKnown={positionsKnown} />
           <div className="top-actions">
             <div className="force-slot">
               <ForceStop armed={armed} onDone={() => undefined} />
@@ -682,15 +684,17 @@ function stripPrice(price: number) {
   return Math.abs(price) >= 1000 ? price.toLocaleString("en-US", { maximumFractionDigits: 0 }) : formatPrice(price);
 }
 
-/** Top strip (18 Dec 2026): BTC, BTC.D, BTC liquidation clusters, regime and $ at risk, in one pill shaped like the search bar. */
+/** Top strip (18 Dec 2026): BTC, BTC.D, BTC liquidation clusters, regime, open positions vs cap and $ at risk, in one pill shaped like the search bar. */
 function TopStrip({
   prices,
   regime,
+  caps,
   positions,
   positionsKnown,
 }: {
   prices: DeskPayload["tickerPrices"];
   regime: StrategyBoardView["regime"];
+  caps: StrategyBoardView["caps"];
   positions: ReturnType<typeof buildOpenFutures>["rows"];
   positionsKnown: boolean;
 }) {
@@ -720,6 +724,16 @@ function TopStrip({
   const atRisk = risk.longUsd + risk.shortUsd;
   const regimeText = regime ? `${regime.label[0].toUpperCase()}${regime.label.slice(1)}` : "—";
   const bullMode = regime?.mode === "bull";
+  const cap = caps ?? DEFAULT_CAPS;
+  const open = positions.filter((row) => row.size != null && row.size !== 0);
+  const openShorts = open.filter((row) => row.side === "short").length;
+  const openLongs = open.length - openShorts;
+  const nearCap = open.length >= cap.total * 0.9 || (cap.longs != null && openLongs >= cap.longs) || (cap.shorts != null && openShorts >= cap.shorts);
+  const capsTitle = [
+    `Open positions now vs the most the bot may hold at once: ${open.length}/${cap.total} in total, longs ${openLongs}/${cap.longs ?? "—"}, shorts ${openShorts}/${cap.shorts ?? "—"}.`,
+    "The bot's caps also count pending entry orders, so it can stop opening a little before these numbers meet.",
+    caps ? "Caps read from the box (kx.py)." : "Caps are kx.py's values of 18 Dec 2026 until the box sends its own.",
+  ].join("\n");
   const liqLine = (c: LiqSummary["above"]) => (c ? `${kPrice(c.low)}–${kPrice(c.high)} ${compactUsd(c.usd)} (${c.distPct >= 0 ? "+" : ""}${c.distPct.toFixed(1)}%)` : "none");
   const liqTitle = liq
     ? [
@@ -730,13 +744,13 @@ function TopStrip({
       ].join("\n")
     : "BTC liquidation clusters unavailable (Hyperliquid did not answer)";
   return (
-    <div className="top-strip" aria-label="BTC, dominance, liquidation clusters, regime and risk">
+    <div className="top-strip" aria-label="BTC, dominance, liquidation clusters, regime, open positions and risk">
       <span className="ts-item">
         <span className="ts-label">BTC</span>
         <span className="ts-value">{btc ? stripPrice(btc.price) : "—"}</span>
         {btc?.change24 != null ? <span className={`ts-chg ${btc.change24 >= 0 ? "up" : "down"}`}>{formatPct(btc.change24, 1)}</span> : null}
       </span>
-      <span className="ts-item" title={btcd ? `CoinMarketCap BTC dominance, close ${btcd.day}${btcd.stage ? ` · ${STAGE_TEXT[btcd.stage]} since ${btcd.stageSince}` : ""}` : "BTC dominance unavailable"}>
+      <span className="ts-item ts-btcd" title={btcd ? `CoinMarketCap BTC dominance, close ${btcd.day}${btcd.stage ? ` · ${STAGE_TEXT[btcd.stage]} since ${btcd.stageSince}` : ""}` : "BTC dominance unavailable"}>
         {btcd?.stage ? <i className={`ts-dot ts-${btcd.stage.toLowerCase()}`} /> : null}
         <span className="ts-label">BTC.D</span>
         <span className="ts-value">{btcd ? `${btcd.btcD.toFixed(1)}%` : "—"}</span>
@@ -768,6 +782,11 @@ function TopStrip({
         <span className="ts-label">Regime</span>
         <span className="ts-value">{regimeText}</span>
         {bullMode ? <span className="ts-tag">bull mode</span> : null}
+      </span>
+      <i className="ts-sep" />
+      <span className="ts-item ts-open" title={positionsKnown ? capsTitle : "Positions unavailable"}>
+        <span className="ts-label">Positions</span>
+        <span className={`ts-value${positionsKnown && nearCap ? " ts-warn" : ""}`}>{positionsKnown ? `${open.length}/${cap.total}` : "—"}</span>
       </span>
       <i className="ts-sep" />
       <span
