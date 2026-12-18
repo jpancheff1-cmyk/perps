@@ -8,11 +8,13 @@ import { liveClosedTrades, type ApexCloseRow } from "@/lib/apex-closes";
 import { PERIODS, closeWindow, countedTrades, equityTodayPnl, pnlCompareText, sofiaDateLabel, sparkPath, strategyPanelRows, walletRows, winTradeTotalText, type CloseWindow, type Period } from "@/lib/apex-live";
 import { PANEL_CLOSES_SINCE_MS } from "@/lib/closed-window";
 import { volumeInPeriod, volumeToday, type VolumeFill } from "@/lib/apex-volume";
-import { formatPct, formatPrice, formatQty, formatUsd } from "@/lib/format";
+import { formatLeverage, formatPct, formatPrice, formatQty, formatUsd } from "@/lib/format";
 import { buildOpenFutures, withLivePrices } from "@/lib/futures-book";
 import { CLIENT_POLL_MS } from "@/lib/poll";
 import { applyLiveCloseStats } from "@/lib/strategy-live-stats";
+import { logoSources, normalizeCoin } from "@/lib/coin-logos";
 import { positionStrategy } from "@/lib/position-strategy";
+import { formatUsdAmount, positionValue, signedSize, tpSlParts } from "@/lib/position-view";
 import { strategyFromCliOrdIds } from "@/lib/strategy-cid";
 import { STRATEGIES, formatStrategySignal, formatWinRate, strategyBoard, type StrategyBoardView, type StrategyStat } from "@/lib/strategy-board";
 import { coinFromPerp } from "@/lib/universe";
@@ -391,6 +393,7 @@ function Board({
     .filter((row) => !q || coinFromPerp(row.symbol).toLowerCase().includes(q) || row.side.includes(q) || positionStrategyLabel(row.cids).toLowerCase().includes(q))
     .slice()
     .sort((a, b) => {
+      if (sort === "Value") return (positionValue(b.size, b.mark) ?? 0) - (positionValue(a.size, a.mark) ?? 0);
       if (sort === "Size") return Math.abs(b.size ?? 0) - Math.abs(a.size ?? 0);
       if (sort === "Asset") return coinFromPerp(a.symbol).localeCompare(coinFromPerp(b.symbol));
       return (b.pnlUsd ?? 0) - (a.pnlUsd ?? 0);
@@ -402,31 +405,35 @@ function Board({
       <article className="card open-positions">
         <div className="card-head">
           <h2 className="card-title">Open Positions</h2>
-          <Menu label={sort} prefix="Sort by:" options={["PnL", "Size", "Asset"]} onChange={setSort} />
+          <Menu label={sort} prefix="Sort by:" options={["PnL", "Value", "Size", "Asset"]} onChange={setSort} />
         </div>
         <div className="table-wrap">
-          <table className="table">
+          {/* 18 Dec 2026: laid out like Kraken Pro's futures positions table. */}
+          <table className="table positions-table">
             <thead>
               <tr>
-                <th className="l">Asset</th>
-                <th className="l">Side</th>
+                <th className="l">Market</th>
                 <th className="l">Strategy</th>
                 <th>Size</th>
-                <th>Entry Price</th>
-                <th>Mark Price</th>
-                <th>Unrealized PnL</th>
+                <th>Value</th>
+                <th>Entry price</th>
+                <th>Mark price</th>
+                <th>Liq. price</th>
+                <th>Margin</th>
+                <th>Unrealized P&amp;L</th>
+                <th>TP / SL</th>
               </tr>
             </thead>
             <tbody>
               {!positionsKnown ? (
                 <tr>
-                  <td className="l" colSpan={7}>
+                  <td className="l" colSpan={10}>
                     <span className="empty">Open positions are unavailable.</span>
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td className="l" colSpan={7}>
+                  <td className="l" colSpan={10}>
                     <span className="empty">{query.trim() ? `No positions match “${query.trim()}”.` : "No open Kraken positions."}</span>
                   </td>
                 </tr>
@@ -434,28 +441,51 @@ function Board({
                 rows.map((row) => {
                   const symbol = coinFromPerp(row.symbol);
                   const pnl = row.pnlUsd;
-                  const pnlText = pnl == null ? "—" : `${formatUsd(pnl)}${row.pnlPct == null ? "" : ` (${formatPct(row.pnlPct)})`}`;
+                  const tone = pnl == null ? "" : pnl >= 0 ? "up" : "down";
                   const strategyLabel = positionStrategyLabel(row.cids);
+                  const isLong = row.side === "long";
+                  const size = signedSize(row.side, row.size);
+                  const tpSl = tpSlParts(row.target, row.stop, row.trail);
                   return (
-                    <tr key={row.id}>
+                    <tr key={row.id} className={isLong ? "pos-long" : "pos-short"}>
                       <td className="l">
-                        <span className="asset">
+                        <span className="pos-market">
                           <CoinMark symbol={symbol} />
-                          {symbol}/USD
+                          <span className="pos-market-text">
+                            <span className="pos-pair">{symbol}/USD Perp</span>
+                            <span className={`pos-sub ${isLong ? "up" : "down"}`}>
+                              {isLong ? "Long" : "Short"}
+                              {row.leverage != null ? <span className="pos-lev">{formatLeverage(row.leverage)}</span> : null}
+                            </span>
+                          </span>
                         </span>
-                      </td>
-                      <td className="l">
-                        <span className={`side ${row.side === "long" ? "long" : "short"}`}>{row.side.toUpperCase()}</span>
                       </td>
                       <td className="l">
                         <span className={`pos-strategy${strategyLabel === "—" ? " unknown" : ""}`} title={strategyLabel === "—" ? "No strategy tag on this position's orders" : strategyLabel}>
                           {strategyLabel}
                         </span>
                       </td>
-                      <td>{formatQty(row.size)}</td>
+                      <td className={isLong ? "up" : "down"}>{size == null ? "—" : `${size > 0 ? "+" : ""}${formatQty(size)}`}</td>
+                      <td>{formatUsdAmount(positionValue(row.size, row.mark))}</td>
                       <td>{formatPrice(row.entry)}</td>
                       <td>{formatPrice(row.mark)}</td>
-                      <td className={`pnl ${pnl == null ? "" : pnl >= 0 ? "up" : "down"}`}>{pnlText}</td>
+                      <td className="pos-liq">{row.liquidation != null && row.liquidation > 0 ? formatPrice(row.liquidation) : "—"}</td>
+                      <td>{formatUsdAmount(row.margin)}</td>
+                      <td className={`pnl ${tone}`}>
+                        <span className="pos-two">
+                          <span>{formatUsd(pnl)}</span>
+                          <span className="pos-pct">{formatPct(row.pnlPct)}</span>
+                        </span>
+                      </td>
+                      <td>
+                        <span className="pos-two pos-tpsl">
+                          <span className={tpSl.tp === "—" ? "muted" : "up"}>{tpSl.tp}</span>
+                          <span className={tpSl.sl === "—" ? "muted" : "down"} title={tpSl.trailing ? "Trailing stop" : undefined}>
+                            {tpSl.sl}
+                            {tpSl.trailing ? " ↻" : ""}
+                          </span>
+                        </span>
+                      </td>
                     </tr>
                   );
                 })
@@ -853,7 +883,20 @@ function Tri({ up }: { up: boolean }) {
   );
 }
 
+/** Coin logo like on Kraken: CoinMarketCap's logo, else a real logo in public/coins, else the letter mark. */
 function CoinMark({ symbol }: { symbol: string }) {
+  const coin = normalizeCoin(symbol);
+  const sources = logoSources(coin);
+  const [attempt, setAttempt] = useState(0);
+  const src = sources[attempt];
+  if (src) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img key={src} className="coin coin-img" src={src} alt="" width={18} height={18} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setAttempt((n) => n + 1)} />;
+  }
+  return <CoinLetter symbol={coin} />;
+}
+
+function CoinLetter({ symbol }: { symbol: string }) {
   if (symbol === "BTC") {
     return (
       <svg className="coin" viewBox="0 0 18 18" aria-hidden>
