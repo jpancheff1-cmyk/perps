@@ -57,6 +57,8 @@ export type AccountPayload = {
   availableMargin: number | null;
   /** Flex initialMarginWithOrders, else initialMargin. Not the collateral haircut. */
   initialMargin: number | null;
+  /** Flex maintenanceMargin: total maintenance margin held for open positions (USD). Used to estimate liquidation prices. */
+  maintenanceMargin?: number | null;
   unrealizedPnl: number | null;
   positions: AccountPosition[];
   orders: FuturesOrder[];

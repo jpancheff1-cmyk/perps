@@ -169,6 +169,7 @@ export function parseKrakenAccount(accountsJson: unknown, positionsJson: unknown
   let portfolioValue: number | null = null;
   let availableMargin: number | null = null;
   let initialMargin: number | null = null;
+  let maintenanceMargin: number | null = null;
   let unrealizedPnl: number | null = null;
   let cashUsdc: number | null = null;
   let flexUsdc: number | null = null;
@@ -184,6 +185,8 @@ export function parseKrakenAccount(accountsJson: unknown, positionsJson: unknown
     if (margin != null) availableMargin = margin;
     const reserved = readInitialMargin(account);
     if (reserved != null && (name.toLowerCase() === "flex" || initialMargin == null)) initialMargin = reserved;
+    const maintenance = finite(account.maintenanceMargin);
+    if (maintenance != null && (name.toLowerCase() === "flex" || maintenanceMargin == null)) maintenanceMargin = maintenance;
     const unrealized = finite(account.totalUnrealized) ?? finite(account.pnl);
     if (unrealized != null) unrealizedPnl = unrealized;
 
@@ -253,6 +256,7 @@ export function parseKrakenAccount(accountsJson: unknown, positionsJson: unknown
       usdcSource,
       availableMargin,
       initialMargin,
+      maintenanceMargin,
       unrealizedPnl,
       positions,
       orders,
@@ -266,6 +270,7 @@ export function parseKrakenAccount(accountsJson: unknown, positionsJson: unknown
     usdcSource,
     availableMargin,
     initialMargin,
+    maintenanceMargin,
     unrealizedPnl,
     positions,
     orders,
