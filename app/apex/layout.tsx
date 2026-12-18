@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Inter } from "next/font/google";
 import "./apex.css";
 
-const jakarta = Plus_Jakarta_Sans({
+const inter = Inter({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   display: "swap",
@@ -15,5 +15,5 @@ export const metadata: Metadata = {
 };
 
 export default function ApexLayout({ children }: { children: React.ReactNode }) {
-  return <div className={`${jakarta.className} apex-root`}>{children}</div>;
+  return <div className={`${inter.className} apex-root`}>{children}</div>;
 }

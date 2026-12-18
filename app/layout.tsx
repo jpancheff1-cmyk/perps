@@ -1,17 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans, JetBrains_Mono } from "next/font/google";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import "./binance.css";
 
-const plex = IBM_Plex_Sans({
+// 18 Dec 2026: one font everywhere, Inter.
+const inter = Inter({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-  display: "swap",
-});
-
-const jetbrains = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
   display: "swap",
 });
 
@@ -31,8 +26,8 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${jetbrains.className} h-full antialiased`}>
-      <body className={`${plex.className} min-h-full`}>{children}</body>
+    <html lang="en" className={`${inter.className} h-full antialiased`}>
+      <body className={`${inter.className} min-h-full`}>{children}</body>
     </html>
   );
 }

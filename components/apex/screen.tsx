@@ -1,11 +1,11 @@
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Inter } from "next/font/google";
 import { ApexDashboard } from "@/components/apex/dashboard";
 import { liveClosedTrades, type ApexCloseRow } from "@/lib/apex-closes";
 import { snapshotClosedTrades } from "@/lib/apex-snapshot";
 import type { VolumeFill } from "@/lib/apex-volume";
 import { loadRecentCloses } from "@/lib/recent-closes";
 
-const jakarta = Plus_Jakarta_Sans({
+const inter = Inter({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   display: "swap",
@@ -31,7 +31,7 @@ export async function MissionDashboard() {
     }
   }
   return (
-    <div className={`${jakarta.className} apex-root`}>
+    <div className={`${inter.className} apex-root`}>
       <ApexDashboard initialCloses={closes} liveCloses={live} initialFills={fills} />
     </div>
   );
