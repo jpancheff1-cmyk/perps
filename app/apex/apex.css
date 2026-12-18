@@ -1506,6 +1506,31 @@ html:has(.apex-root) body {
     row-gap: 4px;
   }
 
+  /* 18 Dec 2026: the period menu stays top right on every stat card. A long title
+     ("Trading Volume", "Active Positions") wraps onto two lines instead of pushing
+     the menu down to the left. */
+  .stat-top {
+    flex-wrap: nowrap;
+  }
+
+  .stat-top .stat-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: flex-start;
+    line-height: 1.25;
+    padding-top: 11px;
+  }
+
+  .stat-top .stat-label svg {
+    flex: none;
+    margin-top: 1px;
+  }
+
+  .stat-top > .menu {
+    flex: none;
+    margin-left: auto;
+  }
+
   .stat-main {
     flex-wrap: wrap;
     align-items: flex-start;
