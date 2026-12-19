@@ -254,6 +254,11 @@ html:has(.apex-root) body {
   min-height: 48px;
 }
 
+/* 19 Dec 2026: the title never shrinks or wraps when the search bar grows */
+.topbar > .greet {
+  flex: none;
+}
+
 .greet h1 {
   margin: 0;
   font-size: 22px;
@@ -272,7 +277,9 @@ html:has(.apex-root) body {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 260px;
+  /* 19 Dec 2026: the search bar takes the space the strip does not need (strip = its content's width) */
+  flex: 1 1 260px;
+  min-width: 180px;
   height: 38px;
   padding: 0 14px;
   border-radius: 999px;
@@ -302,7 +309,7 @@ html:has(.apex-root) body {
    the search bar. On narrower screens regime goes first (and the search bar narrows), then the % changes, the cluster
    $ amounts, BTC.D and last the clusters; BTC, positions and $ at risk always stay. Hidden on the phone layout. */
 .top-strip {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -396,11 +403,6 @@ html:has(.apex-root) body {
 
 /* 1920 screens at 125% Windows scaling are 1536px wide: there the search bar narrows and only regime is
    dropped, so BTC, BTC.D, the liquidation clusters with their $ amounts, positions and $ at risk all show. */
-@media (max-width: 1779px) {
-  .search {
-    width: 180px;
-  }
-}
 
 @media (max-width: 1699px) {
   .ts-regime,
