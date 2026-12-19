@@ -322,10 +322,26 @@ function walletNote(connected: boolean, reason: string | undefined, message: str
   return "Unavailable";
 }
 
+/**
+ * Kraken's spot Balance also lists coins that sit in Earn, under a suffix: .S staked, .B bonded / yield-bearing,
+ * .F auto-earn (flexible), .M opt-in rewards, .P parachain. Earn already counts them, so the Spot Wallet row leaves them
+ * out whenever the Earn total is known (19 Dec 2026). Without an Earn total they stay in Spot, so nothing goes missing.
+ */
+export const EARN_IN_SPOT = /\.(S|B|F|M|P)$/i;
+
+export function spotOutsideEarn(spot: SpotPayload | null, earnKnown: boolean): { amount: number | null; excluded: number } {
+  if (!spot?.connected || spot.totalUsd == null) return { amount: null, excluded: 0 };
+  if (!earnKnown) return { amount: spot.totalUsd, excluded: 0 };
+  const excluded = (spot.assets ?? []).reduce((sum: number, row: { asset: string; usd: number | null }) => (EARN_IN_SPOT.test(row.asset) && row.usd != null ? sum + row.usd : sum), 0);
+  return { amount: Math.max(0, spot.totalUsd - excluded), excluded };
+}
+
 /** Futures, spot, and Earn, plus available margin. These are the balances the desk already shows. */
 export function walletRows(account: AccountPayload | null, spot: SpotPayload | null, earn: EarnPayload | null): WalletRow[] {
   const futuresKnown = account != null && account.portfolioValue != null && (account.connected || Boolean(account.staleAt));
   const availableKnown = account != null && account.connected && account.availableMargin != null;
+  const earnKnown = Boolean(earn?.connected && earn.totalUsd != null);
+  const spotOwn = spotOutsideEarn(spot, earnKnown);
   const rows: WalletRow[] = [
     {
       name: "Derivatives (Futures)",
@@ -336,8 +352,8 @@ export function walletRows(account: AccountPayload | null, spot: SpotPayload | n
     },
     {
       name: "Spot Wallet",
-      amount: spot?.connected && spot.totalUsd != null ? spot.totalUsd : null,
-      note: spot?.connected && spot.totalUsd != null ? null : walletNote(Boolean(spot?.connected), spot?.reason, spot?.message),
+      amount: spotOwn.amount,
+      note: spotOwn.amount != null ? null : walletNote(Boolean(spot?.connected), spot?.reason, spot?.message),
       color: "#2eb6ff",
       dot: "#2eb6ff",
     },

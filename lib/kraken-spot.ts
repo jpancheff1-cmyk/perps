@@ -236,6 +236,36 @@ function allocatedAmount(value: unknown, side: "native" | "converted"): number |
   return finite(total[side]) ?? finite(row[side]);
 }
 
+/** Stablecoins counted at face value (1 coin = 1 USD), as Kraken's Earn screen shows them (19 Dec 2026, Johnny). */
+const FACE_VALUE = new Set(["USDC", "USDT", "DAI", "USD", "ZUSD", "PYUSD", "USDG", "RLUSD"]);
+
+function stableAsset(asset: string) {
+  return FACE_VALUE.has(asset.toUpperCase().replace(/\.(F|S|B|M|P)$/, ""));
+}
+
+/**
+ * Earn total with stablecoins at face value: a USDC allocation of 8,016.6686 counts as $8,016.67, not at the live
+ * USDC/USD rate Kraken uses for `converted`. Other coins use Kraken's converted USD value. Falls back to Kraken's
+ * total_allocated when the per-strategy items are missing or a non-stable item has no USD value.
+ */
+export function earnTotalFaceValue(json: unknown): number | null {
+  const result = asRecord(asRecord(json)?.result);
+  const fallback = finite(result?.total_allocated);
+  if (!Array.isArray(result?.items)) return fallback;
+  let sum = 0;
+  for (const item of result.items) {
+    const row = asRecord(item);
+    if (!row) continue;
+    const asset = String(row.native_asset ?? row.asset ?? "").trim();
+    const native = allocatedAmount(row.amount_allocated, "native");
+    const converted = allocatedAmount(row.amount_allocated, "converted");
+    if (asset && stableAsset(asset) && native != null) sum += native;
+    else if (converted != null) sum += converted;
+    else if ((native ?? 0) !== 0) return fallback;
+  }
+  return sum;
+}
+
 /** Per-asset Earn balances. Read-only. A missing items list means the account total is all we know. */
 export function parseEarnHoldings(json: unknown): EarnHolding[] {
   const result = asRecord(asRecord(json)?.result);
@@ -350,5 +380,5 @@ export async function fetchKrakenEarn(): Promise<EarnPayload> {
     const message = permissionDenied(earned.detail) ? `needs Earn query permission: ${earned.detail}` : earned.detail;
     return emptyEarn({ reason: "error", message, updatedAt: Date.now() });
   }
-  return { connected: true, ...parseEarnAllocations(earned.json), holdings: parseEarnHoldings(earned.json), updatedAt: Date.now() };
+  return { connected: true, ...parseEarnAllocations(earned.json), totalUsd: earnTotalFaceValue(earned.json), holdings: parseEarnHoldings(earned.json), updatedAt: Date.now() };
 }

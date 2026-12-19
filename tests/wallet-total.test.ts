@@ -32,3 +32,21 @@ test("Total balance says which wallets are missing, and is unavailable when none
   assert.equal(none?.amount, null);
   assert.equal(none?.note, "Unavailable");
 });
+
+test("staked coins in the spot balance are not counted twice when Earn is known", () => {
+  const spotWithEarn = {
+    connected: true,
+    totalUsd: 8216.67,
+    assets: [
+      { asset: "USDC.F", balance: 8016.67, usd: 8016.67 },
+      { asset: "DOT.S", balance: 10, usd: 40 },
+      { asset: "USDC", balance: 150, usd: 150 },
+      { asset: "AAPLx.T", balance: 0.05, usd: 10 },
+    ],
+  } as unknown as Spot;
+  const rows = walletRows(account(), spotWithEarn, earn(8056.67));
+  assert.equal(rows.find((row) => row.name === "Spot Wallet")?.amount, 160);
+  assert.equal(total(rows)?.amount, 1000 + 160 + 8056.67);
+  const noEarn = walletRows(account(), spotWithEarn, earn(null));
+  assert.equal(noEarn.find((row) => row.name === "Spot Wallet")?.amount, 8216.67, "without an Earn total nothing is dropped");
+});
