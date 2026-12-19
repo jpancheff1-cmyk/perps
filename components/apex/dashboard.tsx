@@ -258,8 +258,8 @@ export function ApexDashboard({ initialCloses, liveCloses, initialFills }: { ini
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search for BTC, ETH, SOL..."
-              aria-label="Search for BTC, ETH, SOL..."
+              placeholder="Search for an open position"
+              aria-label="Search for an open position"
             />
           </label>
           <TopStrip prices={prices} regime={regime} caps={caps} positions={positionBook} positionsKnown={positionsKnown} />
